@@ -15,6 +15,10 @@ const lerp=T.MathUtils.lerp;
 const local=(g,x=0,y=0,z=0)=>g.localToWorld(vec(x,y,z));
 const Y=vec(0,1,0);
 const TAU=Math.PI*2;
+// Keep the pilot near the enemies' depth plane so perspective does not
+// dwarf the taller guards. Leave room for the wings on the left.
+const startingDepth=station=>station?1.1:1.55;
+const finisherHeight=station=>station?2.3:1.94;
 
 function beam(parent,color,r){
   const m=new T.Mesh(new T.CylinderGeometry(r*.4,r,1,6),
@@ -83,6 +87,9 @@ export class World {
     this.resize();
   }
 
+  get approachX(){return this.compact?-1.24:-2.42;}
+  get homeX(){return !this.compact&&!this.station?-3.38:this.approachX;}
+
   reset(station){
     this.station=station;
     this.stages.forEach((s,i)=>{s.base.visible=i===station;});
@@ -98,7 +105,7 @@ export class World {
     this.particles.clear();this.trail.clear();
     this.clash=null;this.kick=null;this.lastExhaust=0;
     this.foes.forEach(f=>{f.root.visible=false;f.hit=-1000;f.fall=-1000;delete f.baseX;delete f.baseZ;});
-    this.hero.root.position.set(-2.15,0,3.45);
+    this.hero.root.position.set(this.homeX,0,startingDepth(station));
     this.hero.root.rotation.set(0,0,0);
     this.eye.set(0,3.1,10.9);
     this.elapsed=0;
@@ -131,7 +138,7 @@ export class World {
   }
   contact(bot){
     const f=this.foes[bot.id];
-    return local(f.body,-.07,-.02,-(f.id===0||f.id===2?57:47)*f.scale);
+    return local(f.body,-.07,f.id===3?-.54:f.id===1?-.2:-.02,-(f.id===0||f.id===2?57:38)*f.scale);
   }
   keyPosition(game){
     if(game.slot?.danger)return this.screen(local(this.hero.limbs[0].wrist,0,0,-.12));
@@ -145,12 +152,12 @@ export class World {
       if(e.type==='counter')this.action={...e,duration:240,action:'招架反击'};
     }
     if(e.type==='execution'){
-      const middle=this.hero.root.position.clone().lerp(this.foes[e.bot.id].root.position,.55).setY(1.7);
+      const middle=this.hero.root.position.clone().lerp(this.foes[e.bot.id].root.position,.55).setY(finisherHeight(this.station));
       const score=side=>{
         const eye=middle.clone().add(vec(side*3.8,1.3,5));
         const ray=new T.Line3(eye,middle);
         return game.living.reduce((sum,b)=>{
-          const center=this.foes[b.id].root.position.clone().setY(1.7);
+          const center=this.foes[b.id].root.position.clone().setY(middle.y);
           const distance=ray.closestPointToPoint(center,true,vec()).distanceTo(center);
           return sum+Math.max(0,1.8-distance)**2;
         },0);
@@ -242,10 +249,10 @@ export class World {
     const mark=g.cinematic?.bot??g.lock??this.focus;
     const active=mark&&!onCart&&(g.lock||age<660||g.cinematic);
     const enemy=active?this.foes[mark.id].root.position:null;
-    const home=this.compact?-1.24:-2.42;
+    const home=this.approachX;
     const lunge=cut*(block?-.12:finish?.8:dash?1.05:.55);
-    const x=enemy?lerp(home,enemy.x-1.4,this.compact?.28:.65)+lunge*.35+(sidestep?pulse*.6:0):home;
-    const z=enemy?Math.max(.6,enemy.z+2.15)-lunge:3.45;
+    const x=enemy?lerp(home,enemy.x-1.4,this.compact?.28:.65)+lunge*.35+(sidestep?pulse*.6:0):this.homeX;
+    const z=enemy?Math.max(.6,enemy.z+2.15)-lunge:startingDepth(this.station);
     const to=vec(x,0,z);
     if(g.mode==='return'){
       this.returnOrigin??=root.position.clone();to.lerpVectors(this.returnOrigin,vec(0,.38,2.18),leap);
@@ -286,14 +293,16 @@ export class World {
       for(const wing of wings)this.particles.burst(local(wing,0,-.18,.18),t,0x69e6ff,2,.3);
     }
     // Separate damped eye and focus avoid snapping when targets or actions change.
-    const cameraX=this.compact?0:(root.position.x-home)*.4;
-    const eye=vec(onCart?cameraX*(1-leap):cameraX,this.compact?4.9:active?4.2:3.55,11.6-drive);
-    const look=vec(cameraX*.45,this.compact?1.9:this.station?1.75:1.5,-1.1-drive);
+    const cameraX=this.compact?0:Math.max(0,root.position.x-home)*.4;
+    const monarch=this.station&&!onCart;
+    const eye=vec(onCart?cameraX*(1-leap):cameraX,this.compact?4.9:active?4.2:3.55,
+      (monarch?12.75:11.6)-drive);
+    const look=vec(cameraX*.45,monarch?2.94:this.compact?1.9:1.5,-1.1-drive);
     let zoom=0;
     if(g.cinematic&&!this.reduced){
       const c=g.cinematic,progress=sat((t-c.t)/(c.end-c.t));
       const weight=Math.sin(Math.PI*progress)**.7;
-      const middle=root.position.clone().lerp(this.foes[c.bot.id].root.position,.55);middle.y=1.7;
+      const middle=root.position.clone().lerp(this.foes[c.bot.id].root.position,.55).setY(finisherHeight(this.station));
       const close=middle.clone().add(vec(this.compact?.3:this.shotSide*3.8,1.3,this.compact?7:5));
       eye.lerp(close,weight*.9);look.lerp(middle,weight*.9);zoom=weight*5;
     }else if(this.clash&&!this.reduced){
@@ -301,7 +310,10 @@ export class World {
       const middle=root.position.clone().lerp(this.foes[this.clash.bot.id].root.position,.5);middle.y=1.8;
       look.lerp(middle,w);eye.z-=w*.5;
     }
-    this.eye.lerp(eye,onCart?1:dt*.55);this.look.lerp(look,onCart?1:dt*.6);
+    // Ease out of the taller boss framing during the leap. Once aboard,
+    // match the cart exactly so acceleration never leaves the camera behind.
+    const followCart=this.snap||(onCart&&leap===1);
+    this.eye.lerp(eye,followCart?1:dt*.55);this.look.lerp(look,followCart?1:dt*.6);
     this.camera.position.copy(this.eye);
     if(this.kick&&!this.reduced){
       const k=(1-sat((t-this.kick.t)/180))**2*this.kick.strength;

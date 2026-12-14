@@ -11,6 +11,7 @@ const field=q('.field'), start=q('[data-start]'), boss=q('[data-boss]'), listen=
 const sound=new Sound(),game=new Combat();
 const world=new World(q('canvas'));
 const nodes=new Map();
+const hudBounds=[q('.stage'),q('.armor')];
 const reduced=world.reduced;
 const text=(node,value)=>{const s=String(value);if(node.textContent!==s)node.textContent=s;};
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
@@ -155,7 +156,11 @@ function updateStatus(){
 }
 function project(){
   const {width:w,height:h}=world;
-  const occupied=[];
+  // On the compact layout the health bar moves above the enemy heads.
+  const occupied=hudBounds.map(el=>{
+    const {left,bottom,width,height}=el.getBoundingClientRect();
+    return {x:left+width/2,bottom,w:width,h:height};
+  });
   for(const [b,{el}] of nodes){
     if(!b.hp)continue;
     const [x,y]=world.head(b);

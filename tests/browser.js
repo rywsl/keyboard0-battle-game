@@ -95,13 +95,18 @@ async page=>{
     function frame(t){if(railTest.last)railTest.frames.push(t-railTest.last);railTest.last=t;requestAnimationFrame(frame)}requestAnimationFrame(frame);
   });
   words.length=0;
-  // Capture the exact HUD frame of the contact. Taking a GPU screenshot can
-  // outlast the 190 ms counter window and otherwise observe the following move.
+  // Observe the HUD transitions themselves. A GPU screenshot can outlast a
+  // counter or the slow-motion shot and otherwise sample the following move.
   await field.evaluate(f=>{
+    railTest.heldQueue={samples:0,releasedEarly:false};
     new MutationObserver(()=>{
       if(f.dataset.contact==='parry'&&!railTest.firstParry)
         railTest.firstParry={hp:+f.querySelector('.armor b').textContent,action:f.dataset.action};
-    }).observe(f,{attributes:true,attributeFilter:['data-contact']});
+      if(f.dataset.cinematic==='true'&&f.dataset.locked){
+        if(+f.dataset.queued>0)railTest.heldQueue.samples++;
+        if(+f.dataset.executed>0)railTest.heldQueue.releasedEarly=true;
+      }
+    }).observe(f,{attributes:true,attributeFilter:['data-contact','data-cinematic','data-executed','data-queued']});
   });
   await page.locator('.bot.ready').first().waitFor({timeout:4000});
   await page.waitForTimeout(640);
@@ -123,7 +128,6 @@ async page=>{
       s=await state();
       assert(s.cinematic==='true'&&s.locked===word&&s.typed===String(word.length)&&s.executed==='0'&&+s.queued>0,'cinematic pretyping');
       await page.waitForTimeout(220);await screen('combat-upgrade-execution');
-      await page.waitForTimeout(90);assert((await state()).executed==='0','cinematic released queue early');
       await completed(before);words.push(word+'Crit.wav');ordinaryWords++;nextQueued=true;s=await state();
     }
   }
@@ -150,6 +154,7 @@ async page=>{
   assert(observed.media.length===words.length*3,'playback events '+JSON.stringify(observed.media));
   assert(observed.contacts.includes('parry')&&observed.actions.includes('招架反击'),'missing visible counter');
   assert(observed.cinematics===4,'three guards and boss executions');
+  assert(observed.heldQueue.samples>0&&!observed.heldQueue.releasedEarly,'cinematic queue '+JSON.stringify(observed.heldQueue));
   await page.keyboard.press('Space');
   await page.locator('.field[data-mode="battle"]').waitFor({timeout:3500});
   s=await state();assert(s.station==='晶矿前哨'&&s.hp===100,'station loop');
@@ -157,5 +162,5 @@ async page=>{
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;
   const performance={frames:sorted.length,medianMs:round(sorted[Math.floor(sorted.length*.5)]),p95Ms:round(sorted[Math.floor(sorted.length*.95)]),meanMs:round(sorted.reduce((a,b)=>a+b,0)/sorted.length)};
-  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,cinematics:observed.cinematics,performance,screens,errors,station:s.station};
+  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
 }
