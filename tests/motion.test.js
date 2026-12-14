@@ -5,6 +5,7 @@ import {Combat} from '../src/combat.js';
 import {RAIL,railBeat,actionBeat,angleDelta} from '../src/motion.js';
 import {player} from '../src/actors/player.js';
 import {posePilot} from '../src/actors/pose.js';
+import {Propulsion} from '../src/propulsion.js';
 
 test('boarding and travel protect the pilot and accept space only when seated',()=>{
   const g=new Combat();g.start(1);g.bots[0].hp=1;
@@ -65,4 +66,23 @@ test('attack directions alternate within one continuous flying shot',()=>{
   assert.ok(beat(0,140).bank*beat(1,540).bank<0);
   assert.ok(Math.abs(angleDelta(-3.12,3.12))<.05);
   assert.equal(beat(1,1200).orbit,0);
+});
+
+test('wing compression leads ignition, eight nozzle and vane trails stop at rest',()=>{
+  const scene=new Group(),r=player(scene),fx=new Propulsion(scene,r);
+  const sample=(t,action='展翼突进')=>actionBeat({action,t:0,index:0,duration:300},{t:0,side:1,lift:0},t);
+  const load=sample(40),fire=sample(106);
+  assert.ok(load.draw>.92&&load.drive<.1&&fire.drive>.95);
+  assert.ok(fire.stroke>.9&&sample(210).stroke<0);
+  assert.equal(sample(106,'招架').drive,0);
+  const pose=b=>posePilot(r,{...b,leap:0,idle:0,recoil:0});
+  pose(load);const rest=r.wings[1].rotation.z;
+  pose(fire);assert.ok(r.wings[1].rotation.z>rest+.7);
+  fx.update(16,.106,fire.drive);
+  assert.equal(fx.mesh.geometry.instanceCount,8);
+  assert.ok(fx.origin.array.every(Number.isFinite)&&fx.tail.array.every(Number.isFinite));
+  const tip=fx.ports.at(-1);
+  assert.ok(new Vector3().fromBufferAttribute(fx.origin,7).distanceTo(tip.node.localToWorld(tip.local.clone()))<1e-5);
+  fx.update(16,1,sample(1000).drive);
+  assert.equal(fx.mesh.visible,false);
 });

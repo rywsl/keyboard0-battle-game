@@ -61,8 +61,15 @@ export function actionBeat(a,phrase,t,cinematic){
   // strike side on a syllable boundary.
   const bank=-(phrase?.side??1)*Math.cos(Math.PI*ease(flightAge,115,565));
   const flight=flightAge<0?0:bell(flightAge,0,240,355,720)*(block?.17:1)*(1-ease(execution,0,.6));
+  // The servo first draws the vanes in, then drives a downstroke before
+  // contact (u=.56). A flight can coast across syllables without re-igniting.
+  const power=block?0:dash||counter?1:rising||sidestep?.83:finish?.68:spinning?.5:.42;
+  const draw=power*bell(u,0,.135,.135,.32);
+  const stroke=power*(bell(u,.135,.36,.36,.63)-.52*bell(u,.38,.68,.68,1));
+  const boost=power*bell(u,.12,.29,.43,.85);
+  const drive=block?0:Math.max(boost,flight*.37);
   const swing=block||thrust?0:side*(ease(u,.18,.77)*2-1)*pulse;
   return {age,u,side,life,orbit,execution,pulse,cut,anticipation,block,counter,rising,
-    spinning,sidestep,dash,finish,thrust,swing,flight,bank,release:0,
+    spinning,sidestep,dash,finish,thrust,swing,flight,bank,draw,stroke,drive,release:0,
     flourish:cinematic?ease(execution,.23,.86):0};
 }

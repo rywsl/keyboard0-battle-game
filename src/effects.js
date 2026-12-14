@@ -2,6 +2,36 @@ import * as T from 'three';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const UP=V(0,1,0);
 
+// The glint and the fading pressure front share the original hit pool.
+// Quads stay local to the point of contact, never flashing the whole frame.
+function impact(){
+  return new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+    uniforms:{age:{value:0},tint:{value:new T.Color()}},
+    vertexShader:`
+      varying vec2 disc;
+      void main(){
+        disc=uv*2.-1.;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 disc;
+      uniform vec3 tint;
+      uniform float age;
+      void main(){
+        float r=length(disc);
+        float life=1.-age;
+        float wave=.83*(1.-life*life)+.045;
+        float line=abs(r-wave);
+        float ring=(1.-smoothstep(.001,.016,line))+.16*exp(-28.*line);
+        float breakup=.5+.47*sin(atan(disc.y,disc.x)*5.+age*4.);
+        float glare=exp(-11.*r)*3.+exp(-95.*abs(disc.y)-3.*abs(disc.x))*1.8;
+        vec3 flash=(vec3(1.)+tint*3.)*glare*pow(life,7.);
+        gl_FragColor=vec4(flash+tint*ring*breakup*1.7*life*life,1.);
+      }`
+  }));
+}
+
 // Fixed-size instance pools keep repeated hits independent without allocation spikes.
 export class Particles {
   constructor(scene){
@@ -13,8 +43,7 @@ export class Particles {
     for(let i=0;i<this.max;i++){this.dummy.scale.setScalar(0);this.dummy.updateMatrix();this.mesh.setMatrixAt(i,this.dummy.matrix);}
     scene.add(this.mesh);
     this.rings=Array.from({length:7},()=>{
-      const m=new T.Mesh(new T.RingGeometry(.92,1,48),new T.MeshBasicMaterial({color:0x9affff,
-        transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}));
+      const m=impact();
       m.visible=false;scene.add(m);return {mesh:m,t:-1e9,duration:360};
     });
     this.ringIndex=0;
@@ -36,7 +65,8 @@ export class Particles {
     }
     if(count>10){
       const r=this.rings[this.ringIndex++%this.rings.length];
-      r.t=t;r.mesh.position.copy(pos);r.mesh.material.color.set(color);r.force=force;r.mesh.visible=true;
+      r.t=t;r.mesh.position.copy(pos);r.mesh.material.uniforms.tint.value.set(color);
+      r.force=force;r.mesh.visible=true;
     }
   }
   update(t,camera){
@@ -61,8 +91,9 @@ export class Particles {
       if(!r.mesh.visible)continue;
       const u=(t-r.t)/r.duration;
       if(u>=1){r.mesh.visible=false;continue;}
-      r.mesh.scale.setScalar((.1+(1-(1-u)**3)*1.1)*r.force);
-      r.mesh.material.opacity=(1-u)*.85;if(camera)r.mesh.quaternion.copy(camera.quaternion);
+      r.mesh.scale.setScalar(1.56*r.force);
+      r.mesh.material.uniforms.age.value=u;
+      if(camera)r.mesh.quaternion.copy(camera.quaternion);
     }
   }
 }
@@ -88,9 +119,9 @@ export class SwordTrail {
           float x=ribbon.x,t=ribbon.y;
           float edge=1.-smoothstep(.002,.035,abs(x-.978));
           float streak=1.-smoothstep(.0,.014,abs(x-.78-.12*(1.-t)));
-          float wake=x*x*smoothstep(.0,.4,t);
+          float wake=x*x*smoothstep(.0,.55,t);
           vec3 light=vec3(.045,.64,1.35)*wake+vec3(1.,2.6,3.)*edge+vec3(.1,.6,.9)*streak;
-          gl_FragColor=vec4(light,t*t);
+          gl_FragColor=vec4(light,t*(.48+.52*t));
         }`,
       transparent:true,side:T.DoubleSide,forceSinglePass:true,depthWrite:false,blending:T.AdditiveBlending}));
     this.mesh.frustumCulled=false;scene.add(this.mesh);

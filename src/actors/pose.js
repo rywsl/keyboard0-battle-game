@@ -84,10 +84,10 @@ export function footfall(r,l,i,target,lift){
 const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
   sidestep,dash,finish,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
-  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,bank=side}){
+  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,bank=side,draw=0,stroke=0,drive=0}){
   const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
-  const weight=.06+.12*pulse+.15*brace+.17*air+.31*landing;
+  const weight=.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw;
   const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
   const hipRoll=-.12*swing-.085*flight*bank+.09*flourish;
   const twist=wind-.42*brace-.38*flourish;
@@ -120,13 +120,15 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     const open=i?(onCart?.3:0):.21+.49*brace+.21*liftOff+.18*strike;
     l.digits.forEach((b,j)=>{b.rotation.z=s*open*(1-j*.09);b.rotation.x=(1.5-j)*open*.15;});
     l.thumb.rotation.y=s*(.12+.6*open);
-    const flare=pulse*(dash?.34:finish?.32:.15)+liftOff*.58+.23*flourish;
-    l.wing.rotation.set(-.04-.3*flare-.88*fold,s*(.04+.21*flare-.29*fold),
-      s*(-.095+flare+.035*idle-.25*fold)+.12*swing);
-    l.spar.rotation.z=s*(.04*idle+flare*.42-.09*fold);
+    const flare=pulse*(dash?.28:finish?.32:.15)+liftOff*.53+.23*flourish;
+    const flap=stroke*(1-s*bank*.13)-draw*.83;
+    l.wing.rotation.set(-.04-.3*flare-.88*fold-.32*draw+.34*stroke,s*(.04+.21*flare-.29*fold-.43*drive),
+      s*(-.095+flare+.035*idle-.25*fold+.38*flap)+.12*swing);
+    l.spar.rotation.z=s*(.04*idle+flare*.42-.09*fold+.25*flap);
+    l.spar.rotation.x=-.23*drive;
     for(const [j,f] of l.feathers.entries()){
-      f.rotation.z=s*((1-j)*(.055+.34*flare-.13*fold)+.025*idle);
-      f.rotation.y=s*(.05+j*.06)*flare;
+      f.rotation.z=s*((1-j)*(.055+.34*flare-.13*fold+.18*flap)+.025*idle);
+      f.rotation.y=s*((.05+j*.06)*flare-(.13+j*.09)*drive);
     }
     // Tuck one knee into the turn, leave the other leg trailing. On board,
     // the ankles stay on the footwell while the pelvis lowers to the seat.

@@ -10,6 +10,7 @@ import {Particles,SwordTrail} from './effects.js';
 import {actionBeat,angleDelta,ease,railBeat,RAIL} from './motion.js';
 import {Director,orbitSide} from './camera.js';
 import {Grounding} from './grounding.js';
+import {Propulsion} from './propulsion.js';
 
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const sat=x=>Math.max(0,Math.min(1,x));
@@ -59,6 +60,7 @@ export class World {
     this.director=new Director(this.camera);
     this.particles=new Particles(this.scene);
     this.trail=new SwordTrail(this.scene);
+    this.jets=new Propulsion(this.scene,this.hero);
     this.incoming=beam(this.scene,0xff5e25,.092);
     this.shield=new T.Group();this.scene.add(this.shield);
     for(let i=0;i<3;i++){
@@ -107,6 +109,7 @@ export class World {
     this.focus=null;
     this.cart.visible=false;
     this.particles.clear();this.trail.clear();
+    this.jets.mesh.visible=false;
     this.clash=null;this.kick=null;this.lastExhaust=0;
     this.foes.forEach(f=>{f.root.visible=false;f.hit=-1000;f.fall=-1000;delete f.baseX;delete f.baseZ;});
     this.hero.root.position.set(this.homeX,0,startingDepth(station));
@@ -308,7 +311,8 @@ export class World {
     // Plant both feet for the incoming hit. A cross-target counter travels
     // to the selected opponent only once the guard has actually connected.
     const next=guarding?vec(root.position.x,0,root.position.z):vec(x,g.mode==='dead'?-.52:lift,z);
-    root.position.lerp(next,1-Math.exp(-ms*(beat.counter?.011:.016)));
+    const accel=beat.dash?.1+.9*ease(beat.age,30,92):1;
+    root.position.lerp(next,1-Math.exp(-ms*(beat.counter?.011:.016)*accel));
     const yaw=enemy?-Math.atan2(enemy.x-root.position.x,root.position.z-enemy.z):0;
     const scan=g.mode==='idle'&&!this.reduced?ease(clock%8,1.2,2.55)*(1-ease(clock%8,3.6,4.8)):0;
     const targetYaw=yaw-this.shotSide*(orbit*.23+.23*flight)+flourish*.36-1.55*scan;
@@ -334,7 +338,7 @@ export class World {
       beat.release=1-ease(t-this.saluteAt,0,g.lock?165:320);
       beat.flourish=beat.release;
     }
-    const {age,u,block,flight}=beat;
+    const {age,u,block}=beat;
     const rail=['return','won','depart'].includes(g.mode)?railBeat(g.mode,t-g.since):null;
     const idle=this.reduced?0:Math.sin(clock*2.96);
     const {root,body,wings,tip,limbs}=this.hero;
@@ -364,12 +368,15 @@ export class World {
       }
     }
     this.trail.update(t,local(this.hero.edge),local(tip),!rail&&!block&&u>.13&&u<.89);
-    if(!rail&&flight>.18&&t-this.lastExhaust>32){
+    const drive=!rail&&g.mode==='battle'?beat.drive:0;
+    this.jets.update(ms,clock,drive*(this.reduced?.32:1));
+    if(drive>.27&&t-this.lastExhaust>32&&!this.reduced){
       this.lastExhaust=t;
       for(const wing of wings)this.particles.burst(local(wing,0,-.18,.18),t,0x69e6ff,2,.3);
     }
     this.particles.update(t,this.camera);
     this.heroLight.position.copy(local(body,0,.1,.5));
+    this.heroLight.intensity=.76+drive*4;
     this.pipeline.motion.active=!this.reduced&&g.mode!=='paused';
     this.pipeline.render(ms);this.snap=false;
   }

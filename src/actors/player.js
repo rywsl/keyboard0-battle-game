@@ -111,6 +111,7 @@ function wing(chest,s){
   const fan=[[114,63,112,218,234,218,34],[105,103,103,210,305,218,35],[93,146,101,185,358,198,36]];
   const feathers=fan.map(([x,y,z,u,v,d,w],i)=>{
     const p=spar.part('Vane'+i,x,y,z);
+    p.node.userData.wake=[s*(u-x),y-v,d-z];
     const len=Math.hypot(u-x,v-y),dx=(v-y)/len,dy=(x-u)/len;
     const at=(t,k,dz)=>[x+(u-x)*t+k*dx,y+(v-y)*t+k*dy,z+(d-z)*t+dz];
     spar.rod(iron,[94,70+i*12,100],[x,y,z],8);
