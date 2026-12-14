@@ -9,7 +9,7 @@ if(!Number.isInteger(port)||port<1||port>65535)throw Error('PORT must be between
 try{await access(resolve(root,'index.html'));}
 catch{console.error('Build missing. Run npm run build first.');process.exit(1);}
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript',
-  '.css':'text/css','.wav':'audio/wav','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
+  '.css':'text/css','.png':'image/png','.wav':'audio/wav','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
 const server=createServer(async(req,res)=>{
   if(!['GET','HEAD'].includes(req.method)){
     res.writeHead(405,{'Allow':'GET, HEAD'});res.end();return;
