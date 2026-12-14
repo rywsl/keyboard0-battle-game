@@ -19,16 +19,18 @@ async page=>{
     });
     if(hits.hits.length||hits.overflow)violations.push([label,hits]);
   };
-  const playOutpost=async limit=>{
+  const playOutpost=async (stopAtExecution=false)=>{
     await page.reload();
     await page.locator('[data-start]').click();
     await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
     const tags=page.locator('.bot:not([hidden]) .tag');
-    for(let i=0;i<limit&&await tags.count();i++){
+    for(let i=0;i<14&&await tags.count();i++){
       await page.locator('.field[data-open="true"]').waitFor({timeout:4000});
       const before=await page.locator('.field').getAttribute('data-completed');
       await page.keyboard.type(await tags.first().textContent());
       await page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,+before,{timeout:4000});
+      // A riposte may hit another guard, so the third word need not kill.
+      if(stopAtExecution&&await page.locator('.field').getAttribute('data-cinematic')==='true')break;
     }
   };
   const sizes=[[1366,768],[1024,700],[736,540],[571,415],[320,500],[390,820],[667,375],[1920,1080]];
@@ -47,7 +49,7 @@ async page=>{
     await page.keyboard.press('Escape');
     await collision(w+' paused');
     if([1366,320,667].includes(w)){
-      await playOutpost(3);
+      await playOutpost(true);
       await page.locator('.field[data-cinematic="true"]').waitFor({timeout:1000});
       const next=await page.locator('.bot:not([hidden]) .tag').first().textContent();
       await page.keyboard.press(next[0]);await page.waitForTimeout(220);
@@ -56,7 +58,7 @@ async page=>{
     }
   }
   // Reach the boss once by rail, then check the same lock at every size.
-  await playOutpost(14);
+  await playOutpost();
   await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
   await page.keyboard.press('Space');
   await page.locator('.field[data-mode="battle"] .crown').waitFor({timeout:7500});

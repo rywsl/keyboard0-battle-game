@@ -11,6 +11,7 @@ import {actionBeat,angleDelta,ease,railBeat,signalCue,RAIL} from './motion.js';
 import {Director} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding} from './grounding.js';
+import {SkillFX} from './skill-fx.js';
 import {Propulsion} from './propulsion.js';
 
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -18,24 +19,9 @@ const sat=x=>Math.max(0,Math.min(1,x));
 const smooth=u=>u*u*(3-2*u);
 const lerp=T.MathUtils.lerp;
 const local=(g,x=0,y=0,z=0)=>g.localToWorld(vec(x,y,z));
-const Y=vec(0,1,0);
 // Keep the pilot near the enemies' depth plane so perspective does not
 // dwarf the taller guards. Leave room for the wings on the left.
 const startingDepth=station=>station?1.1:1.55;
-
-function beam(parent,color,r){
-  const m=new T.Mesh(new T.CylinderGeometry(r*.4,r,1,6),
-    new T.MeshBasicMaterial({color,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
-  parent.add(m);
-  return (from,to,opacity)=>{
-    const delta=to.clone().sub(from);
-    m.visible=opacity>.015;
-    m.position.copy(from).addScaledVector(delta,.5);
-    m.scale.y=delta.length();
-    m.quaternion.setFromUnitVectors(Y,delta.normalize());
-    m.material.opacity=opacity;
-  };
-}
 
 export class World {
   constructor(canvas,{opening=true}={}){
@@ -63,7 +49,7 @@ export class World {
     this.particles=new Particles(this.scene);
     this.trail=new SwordTrail(this.scene);
     this.jets=new Propulsion(this.scene,this.hero);
-    this.incoming=beam(this.scene,0xff5e25,.092);
+    this.skills=new SkillFX(this.scene);
     this.shield=new T.Group();this.scene.add(this.shield);
     for(let i=0;i<3;i++){
       const mesh=new T.Mesh(i===2?new T.CircleGeometry(.98,6):new T.RingGeometry(.93-i*.19,.98-i*.19,6),
@@ -110,7 +96,7 @@ export class World {
     this.hurt=null;
     this.focus=null;
     this.cart.visible=false;
-    this.particles.clear();this.trail.clear();
+    this.particles.clear();this.trail.clear();this.skills.clear();
     this.jets.mesh.visible=false;
     this.clash=null;this.kick=null;this.lastExhaust=0;
     this.foes.forEach(f=>{f.root.visible=false;f.hit=-1000;f.fall=-1000;delete f.baseX;delete f.baseZ;});
@@ -178,8 +164,12 @@ export class World {
     if(e.type==='return'){
       this.boarding={start:this.hero.root.position.clone(),yaw:this.hero.root.rotation.y,angle:this.director.angle};
     }
+    if(e.type==='enemyContact'&&!e.blocked&&e.attack.ground){
+      const center=this.hero.root.position.clone().setY(.15);
+      this.particles.burst(center,e.t,0xff7023,this.reduced?8:62,1.55);
+    }
     if(e.type==='damage'){
-      this.hurt=e;this.kick={t:e.t,strength:.10};
+      this.hurt=e;this.kick={t:e.t,strength:e.damage>=30?.14:.10};
       this.particles.burst(local(this.hero.body,0,-.08,-.1),e.t,0xff8d45,38,1.2);
     }
     if(e.type==='parry'){
@@ -203,10 +193,11 @@ export class World {
       root.visible=b.hp>0||fall<1;
       if(!root.visible)continue;
       const a=b.attack,t=g.time;
-      const prep=a?sat((t-a.start)/Math.max(1,a.swing-a.start)):0;
-      const swing=a?smooth(sat((t-a.swing)/270)):0;
-      const recovery=a?smooth(sat((t-a.contact)/360)):0;
-      const attack=swing*(1-recovery);
+      const swing=a?smooth(sat((t-a.swing)/(a.contact-a.swing))):0;
+      const prep=a?smooth(sat((t-a.start)/(a.swing-a.start)))*(1-swing):0;
+      const recovery=a?smooth(sat((t-a.contact)/(a.recoverEnd-a.contact))):0;
+      const attack=swing*(1-recovery),move=a?.move,side=a?.side??-1;
+      const slam=move==='quake'||move==='rupture',cross=move==='wing'||move==='surge';
       const recoil=Math.sin(Math.PI*sat((t-f.hit)/240));
       const wobble=Math.sin(clock*2.2+b.id);
       const target=this.compact?spawnPosition(b.id,true):b.position;
@@ -216,16 +207,23 @@ export class World {
       if(b.role!=='suppress'){
         const dir=base.clone().sub(this.hero.root.position).setY(0).normalize();
         const contact=this.hero.root.position.clone().addScaledVector(dir,b.boss?1.95:1.4).setY(0);
-        base.lerp(contact,attack*.88);
+        base.lerp(contact,attack*(move==='thrust'?1:.88));
+        const flank=side*(cross?.94:move==='thrust'?.64:0)*(prep+.56*attack);
+        base.x+=dir.z*flank;base.z-=dir.x*flank;
+        if(!this.reduced){
+          if(slam)base.y+=(move==='rupture'?1.15:.62)*Math.sin(Math.PI*swing);
+          if(cross)base.y+=.58*attack+.24*prep;
+        }
       }
       root.position.copy(base);root.position.y-=2.5*fall*fall;
       root.rotation.y=Math.atan2(this.hero.root.position.x-root.position.x,this.hero.root.position.z-root.position.z);
       root.rotation.x=-.16*recoil-fall*.96+attack*.2;
-      root.rotation.z=fall*.22;
+      root.rotation.z=fall*.22+(cross?.24:move==='thrust'?.11:0)*side*(prep-attack);
       stride(f,ms,this.snap||!!fall);
       const guarding=b.parry||this.clash?.bot===b&&t-this.clash.t<150;
       const guard=guarding?local(this.hero.limbs[0].wrist,0,0,-.12):local(this.hero.body,0,0,-.13);
-      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard});
+      if(slam&&!guarding)guard.y=.18;
+      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side});
       if(isThreat(b,t)){
         this.red.position.copy(local(body,0,.26,1));this.red.intensity=3+(1+Math.sin(clock*14))*2;
       }
@@ -374,14 +372,7 @@ export class World {
       this.shield.quaternion.copy(this.camera.quaternion);this.shield.rotation.z+=.524;
       this.shield.scale.setScalar(.63+beat.pulse*.22);
     }
-    this.incoming(vec(),vec(),0);
-    for(const b of g.bots){
-      const incoming=b.attack;
-      if(b.hp&&b.role==='suppress'&&incoming&&t>=incoming.swing&&t<incoming.contact+90){
-        const from=local(this.foes[b.id].limbs[0].wrist,0,-.16,0),target=local(body,0,0,-.1);
-        this.incoming(from,target,1-sat((t-incoming.contact)/90));
-      }
-    }
+    this.skills.update(g,this.foes,this.hero,this.camera,this.reduced);
     this.trail.update(t,local(this.hero.edge),local(tip),!rail&&!block&&u>.13&&u<.89);
     const drive=!rail&&g.mode==='battle'?beat.drive:0;
     this.jets.update(ms,clock,drive*(this.reduced?.32:1));

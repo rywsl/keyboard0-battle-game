@@ -1,0 +1,74 @@
+// Step the real rigs in the isolated render fixture. All hits use the combat clock.
+async page=>{
+  const errors=[],shots=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(['warning','error'].includes(m.type()))errors.push(m.text())});
+  await page.setViewportSize({width:960,height:540});
+  await page.goto(new URL('/render-fixture.html?arena',page.url()).href);
+  await page.waitForFunction(()=>window.renderReady);
+  await page.evaluate(()=>{
+    const {world:w,game:g}=renderArena,draw=w.pipeline.render.bind(w.pipeline);
+    window.encounter=(station,hp)=>{
+      g.reset(station);g.start(station);
+      if(hp){g.bots[0].hp=hp;g.phase(g.bots[0]);}
+      return g.bots[0].due;
+    };
+    window.frame=at=>{
+      while(g.time<at){
+        const ms=Math.min(16,at-g.time);
+        g.step(ms);
+        for(const e of g.events)w.event(e,g);
+        g.events.length=0;
+        w.pipeline.render=at-g.time<=16?draw:()=>{};
+        w.update(g,ms);
+        if(g.mode!=='battle')throw Error('unexpected '+g.mode);
+      }
+      const layers=w.skills.layers.filter(m=>m.visible);
+      let calls=0;
+      for(const m of layers)m.onBeforeRender=()=>calls++;
+      draw(16);
+      for(const m of layers)m.onBeforeRender=()=>{};
+      return {time:g.time,hp:g.life,calls,layers:layers.map(m=>m.material.uniforms.kind.value),
+        attacks:g.bots.map(b=>b.attack?.move).filter(Boolean)};
+    };
+  });
+  const shot=async(name,t,hp,kinds)=>{
+    const s=await page.evaluate(t=>frame(t),t);
+    shots.push({name,...s});
+    if(s.hp!==hp||s.calls!==s.layers.length||s.calls>4||!kinds.every(k=>s.layers.includes(k))||
+      (!kinds.length&&s.calls))
+      throw Error(name+' '+JSON.stringify(s));
+    await page.screenshot({path:'output/playwright/skill-'+name+'.png'});
+  };
+  await page.evaluate(()=>encounter(0));
+  await shot('thrust',1910,100,[0,4,1]);
+  await shot('follow',2680,85,[0,4,1]);
+  await shot('pulse',3250,70,[0,1]);
+  await shot('pulse-two',3700,60,[0,1]);
+  await shot('pulse-three',4180,50,[0,1]);
+  await shot('lift',4510,40,[0,3]);
+  await shot('quake',4840,10,[3]);
+  for(const [hp,name] of [[1380,'rift'],[897,'wing'],[414,'surge']]){
+    const t=await page.evaluate(hp=>encounter(1,hp),hp);
+    await shot(name,t-54,100,[0,2]);
+    if(name==='wing')await shot('cross',t+498,85,[2]);
+    if(name==='surge')await shot('rupture',t+1010,55,[2,3]);
+  }
+  await page.evaluate(()=>encounter(0));
+  await shot('reset',100,100,[]);
+  await page.evaluate(()=>{
+    const {game:g,world:w}=renderArena;
+    w.reduced=true;
+    frame(1800);
+    for(const c of 'pro')g.input(c);
+  });
+  await shot('deflect',2040,100,[0,1]);
+  const parried=await page.evaluate(()=>{
+    const {game:g,world:w}=renderArena;
+    return g.bots[0].blocked&&g.lock.id===2&&w.shield.visible&&
+      w.skills.used===2&&w.skills.layers[0].material.uniforms.tint.value.getHex()===0x63efff;
+  });
+  if(!parried)throw Error('missing reduced-motion deflection');
+  if(errors.length)throw Error(errors.join('\n'));
+  return {shots,errors};
+}

@@ -1,0 +1,174 @@
+import * as T from 'three';
+
+const sat=x=>Math.max(0,Math.min(1,x));
+const palette={thrust:0xffa325,pulse:0xff376f,quake:0xff7714,rift:0xff4e0a,
+  wing:0xff5842,surge:0xff2252,rupture:0xff2908};
+
+// One shared shader, no offscreen targets. Local-space arcs follow the
+// strike plane, beams face the camera and pressure waves stay on the deck.
+const vertexShader=`
+  varying vec2 v;
+  uniform int kind;
+  uniform float sweep;
+  void main(){
+    v=uv;
+    vec3 p=position;
+    if(kind==2){
+      float a=position.x*1.94+sweep;
+      p=vec3(sin(a),0.,cos(a))*(.64+.45*v.y);
+    }
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  }`;
+const fragmentShader=`
+  varying vec2 v;
+  uniform int kind;
+  uniform vec3 tint;
+  uniform float gain,progress;
+  float filament(float d,float width){
+    return exp(-abs(d)/width);
+  }
+  void main(){
+    vec2 p=v*2.-1.;
+    float r=length(p),core,glow;
+    if(kind==0){
+      core=exp(-13.*r)+.12*filament(r-.38,.024);
+      glow=exp(-4.6*r)+.45*filament(p.y,.021)*exp(-3.1*abs(p.x));
+    }else if(kind==4){
+      float d=abs(p.x);
+      core=(filament(d-.36,.035)+.68*filament(d-.78,.016))*v.y;
+      glow=filament(d-.36,.21)*v.y*v.y;
+    }else if(kind==1){
+      float z=v.y-progress;
+      core=filament(p.x,.056)*(.6+2.*filament(z,.15));
+      glow=filament(p.x,.28)+.21*filament(abs(p.x)-.31,.022)*filament(z,.29);
+    }else if(kind==2){
+      float edge=abs(v.y-.78);
+      float taper=sin(v.x*3.14159265);
+      core=taper*taper*(filament(edge,.035)+.25*filament(v.y-.6-.1*v.x,.018));
+      glow=taper*(filament(edge,.14)+.21*v.y*step(v.y,.78));
+    }else{
+      float a=atan(p.y,p.x);
+      if(progress<0.){
+        // Segmented warning converges before the expanding contact wave.
+        float teeth=smoothstep(-.5,.2,sin(a*12.));
+        core=teeth*filament(r-.58,.014);
+        glow=.29*filament(r-.58,.078)+.6*filament(r-(.33-progress*.58),.018);
+      }else{
+        float front=.15+.78*(1.-pow(1.-progress,2.));
+        float cracks=sin(a*8.+.46*sin(r*28.+sin(a*17.)));
+        float fracture=filament(cracks,.092)*smoothstep(.08,.34,r)*step(r,front);
+        core=filament(r-front,.016)+fracture+.42*filament(r-front*.78,.012);
+        glow=filament(r-front,.09)+.25*step(r,front)*(1.-r);
+      }
+    }
+    gl_FragColor=vec4((tint*glow*1.8+(vec3(1.)+tint*2.)*core)*gain,1.);
+  }`;
+
+function layer(parent,geometry){
+  const material=new T.ShaderMaterial({vertexShader,fragmentShader,
+    uniforms:{kind:{value:0},tint:{value:new T.Color()},gain:{value:0},
+      progress:{value:0},sweep:{value:0}},
+    transparent:true,side:T.DoubleSide,forceSinglePass:true,
+    blending:T.AdditiveBlending,depthWrite:false});
+  const mesh=new T.Mesh(geometry,material);
+  mesh.visible=false;mesh.frustumCulled=false;parent.add(mesh);
+  return mesh;
+}
+
+const up=new T.Vector3(0,1,0);
+export class SkillFX {
+  constructor(scene){
+    // At most two overlapping guards (charge + release); a single boss can
+    // use a second blade plane. Reuse these same slots across both stations.
+    const geometry=new T.PlaneGeometry(1,1,40,1);
+    this.layers=Array.from({length:6},()=>layer(scene,geometry));
+    this.axis=new T.Vector3();this.normal=new T.Vector3();this.width=new T.Vector3();
+    this.basis=new T.Matrix4();
+    this.floor=new T.Vector3();this.groundId=null;
+    this.clear();
+  }
+  clear(){
+    for(const m of this.layers)m.visible=false;
+    this.used=0;
+  }
+  show(kind,gain,progress,sweep=0){
+    const m=this.layers[this.used++],u=m.material.uniforms;
+    u.kind.value=kind;u.tint.value.setHex(this.tint);u.gain.value=gain*this.strength;
+    u.progress.value=progress;u.sweep.value=sweep;m.visible=true;
+    return m;
+  }
+  streak(mesh,from,to,width,camera){
+    mesh.position.lerpVectors(from,to,.5);
+    this.axis.subVectors(to,from);
+    mesh.scale.set(width,this.axis.length(),1);
+    this.axis.normalize();
+    this.normal.subVectors(camera.position,mesh.position);
+    this.width.crossVectors(this.axis,this.normal).normalize();
+    this.normal.crossVectors(this.width,this.axis);
+    mesh.quaternion.setFromRotationMatrix(this.basis.makeBasis(this.width,this.axis,this.normal));
+  }
+  update(game,foes,hero,camera,reduced){
+    this.clear();
+    if(game.mode!=='battle')return;
+    this.strength=reduced?.42:1;
+    for(const bot of game.bots){
+      const a=bot.attack;
+      if(!bot.hp||!a)continue;
+      const {move,side,ground}=a,t=game.time;
+      const prep=sat((t-a.start)/(a.swing-a.start));
+      const swing=sat((t-a.swing)/(a.contact-a.swing));
+      const tail=sat((t-a.contact)/(a.recoverEnd-a.contact));
+      const f=foes[bot.id];
+      const hand=f.limbs[side<0?0:1].wrist.localToWorld(new T.Vector3(0,-.24,-.06));
+      const target=bot.parry||a.blocked?hero.limbs[0].wrist.localToWorld(new T.Vector3(0,0,-.12)):
+        hero.body.localToWorld(new T.Vector3(0,-.12,-.1));
+      this.tint=a.blocked?0x63efff:palette[move];
+      const flare=this.show(0,(.08+prep*.92)*(1-tail),prep);
+      flare.position.copy(hand);flare.quaternion.copy(camera.quaternion);
+      flare.scale.setScalar((bot.boss?2.3:1.65)*(.48+.52*prep));
+      if(ground){
+        const ring=this.show(3,a.contacted?1.34*(1-tail):.12+.3*prep,a.contacted?tail:(swing+prep)*.5-1);
+        if(!a.contacted||this.groundId!==a){
+          this.floor.copy(hero.root.position).setY(.095);
+          this.groundId=a;
+        }
+        ring.position.copy(this.floor);
+        ring.rotation.set(-Math.PI/2,0,0);
+        ring.scale.setScalar(move==='rupture'?9:move==='rift'?7.4:6.4);
+      }
+      if(t<a.swing||move==='quake')continue;
+      const power=Math.min(1,swing*4)*(1-tail);
+      if(move==='pulse'||move==='thrust'){
+        if(t-a.contact>90)continue;
+        const pulse=move==='pulse';
+        if(pulse){
+          target.x+=side*(1-swing)*1.95;
+          target.y+=.7*(1-swing);
+        }else{
+          const start=new T.Vector3(f.baseX,1.45,f.baseZ);
+          if(!reduced)this.streak(this.show(4,power,swing),start,hand,1.58,camera);
+          hand.lerp(start,.36);
+          target.lerp(hand,(1-swing)*.7);
+        }
+        const beam=this.show(1,power*(pulse?1.42:1.12)*(1-sat((t-a.contact)/90)),swing);
+        this.streak(beam,hand,target,pulse?.51:.86,camera);
+      }else{
+        const center=f.body.localToWorld(new T.Vector3(0,-.46,0));
+        this.axis.subVectors(target,center);
+        const radius=this.axis.length()+.38;
+        this.axis.normalize();
+        this.width.crossVectors(up,this.axis).normalize();
+        this.normal.crossVectors(this.axis,this.width);
+        this.basis.makeBasis(this.width,this.normal,this.axis);
+        const tilt=move==='rift'?1.46:move==='surge'?.28:.71;
+        for(let i=0;i<(move==='rupture'?2:1);i++){
+          const dir=i?-side:side;
+          const arc=this.show(2,power*1.35,swing,dir*(1.22*(1-swing)-.78*tail));
+          arc.position.copy(center);arc.scale.setScalar(radius);
+          arc.quaternion.setFromRotationMatrix(this.basis);
+          arc.rotateZ(dir*tilt);
+        }
+      }
+    }
+  }
+}

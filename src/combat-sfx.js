@@ -85,12 +85,25 @@ export function combatSfx(m,e){
   }else if(e.type==='windup'||e.type==='enemySwing'||e.type==='enemyContact'){
     // enemyContact already carries the block result. Never replay it on
     // the accompanying damage or parry notification.
-    if(e.bot.role==='suppress')beam(m,e);
-    else if(e.type==='enemyContact')steel(m,e,true);
-    else if(e.type==='enemySwing'){
-      const heavy=e.bot.boss||e.bot.role==='heavy';
-      m.effect({from:heavy?1080:2360,to:heavy?260:620,q:.83,level:heavy?.36:.23,
-        duration:.29,attack:.196,pan:e.bot.role==='flank'?.26:-.26});
+    const {move,side,ground}=e.attack,emitter=e.bot;
+    if(move==='pulse')beam(m,e);
+    else if(e.type==='enemyContact'){
+      steel(m,e,true);
+      if(ground&&!e.blocked){
+        m.effect({from:176,to:48,level:.13,duration:.32});
+        m.effect({from:840,to:185,q:.72,level:.27,duration:.35,delay:.017});
+      }
+    }else if(e.type==='windup'&&ground){
+      const duration=(e.attack.swing-e.t)/1000;
+      m.effect({emitter,from:180,to:920,q:3,level:.14,duration,attack:duration*.83});
+    }else if(e.type==='enemySwing'){
+      const pan=-side*(move==='thrust'?.26:.52);
+      m.effect({emitter,from:ground?1080:2360,to:ground?260:620,q:.83,level:ground?.36:.23,
+        duration:.29,attack:.196,pan});
+      if(move==='wing'||move==='surge'){
+        m.effect({emitter,from:move==='surge'?5600:4100,to:810,q:2.3,pan,level:.24,
+          delay:.072,attack:.13,duration:.26});
+      }
     }
   }
 }

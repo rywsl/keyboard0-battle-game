@@ -203,7 +203,7 @@ test('beam tracks actual charge, visible release and discharge across a pause; d
   const zap=log.at(-1).voices.find(v=>!v.buffer);
   assert.ok(zap.frequency.start>zap.frequency.end);
   step(460);
-  assert.deepEqual(log.slice(-3).map(x=>x.type),['windup','enemySwing','enemyContact']);
+  assert.deepEqual(log.filter(x=>x.bot===g.bots[1]).slice(-3).map(x=>x.type),['windup','enemySwing','enemyContact']);
 });
 
 test('shield redirects beam upward while a sword striking the ranged guard still cuts metal',t=>{

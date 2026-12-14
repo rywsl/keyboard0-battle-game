@@ -233,8 +233,10 @@ export class Combat {
       if(b.attack?.contacted&&this.time>=b.attack.recoverEnd){b.attack=null;b.blocked=false;}
       const start=Math.max(b.recoveredAt,b.due-b.pattern.warning);
       if(!b.attack&&this.time>=start){
+        const move=b.pattern.moves[b.strike];
         b.attack={id:++this.sequence,start,swing:b.due-SWING,contact:b.due,
-          recoverEnd:b.due+340,pattern:b.pattern,strike:b.strike,move:b.pattern.moves[b.strike],
+          recoverEnd:b.due+340,pattern:b.pattern,strike:b.strike,move,
+          ground:move==='quake'||move==='rift'||move==='rupture',
           side:b.strike%2?1:-1,contacted:false,blocked:false};
         this.emit('windup',{bot:b,attack:{...b.attack}});
       }

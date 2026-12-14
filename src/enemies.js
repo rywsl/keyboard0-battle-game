@@ -21,33 +21,49 @@ export function foe(parent,id){
   return r;
 }
 
-export function poseEnemy(f,{clock,prep,attack,wobble,recoil,guard}){
-  const wind=prep*(1-attack),turn=wind*.51-attack*.78;
-  const heavy=f.id===2,knight=!!f.waist;
-  f.pelvis.position.y=f.rest-.025-.10*wind-.056*attack+.012*wobble;
+export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1}){
+  const slam=move==='quake'||move==='rupture',chop=slam||move==='rift';
+  const wing=move==='wing'||move==='surge',aim=move==='pulse';
+  const turn=-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
+  const knight=!!f.waist;
+  f.pelvis.position.y=f.rest-.025-(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
   f.pelvis.rotation.y=-turn*.16;
   if(f.waist)f.waist.rotation.y=-turn*.33;
-  f.body.rotation.set(-.04-.18*attack+.09*recoil,-turn*(knight?.51:.84)+.04*wobble,.03*wobble-.08*wind);
+  f.body.rotation.set(-.04-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),-turn*(knight?.51:.84)+.04*wobble,.03*wobble-.08*wind);
   f.head.rotation.set(-.035+.08*wind,turn*.51,-.04*wobble);
   if(f.lantern)f.lantern.rotation.z=.084*wobble+.46*attack-.18*wind;
   f.limbs.forEach((l,i)=>{
     const s=i*2-1;
-    const lead=i===0;
+    const lead=s===side;
+    const lift=slam||lead&&chop;
+    const fan=wing&&(lead||move==='surge');
     l.shoulder.rotation.z=s*(.033*wobble+.16*wind);
     l.arm.rotation.set(-.09+.035*wobble+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
       s*(.08+wind*.22),s*((knight?.11:.045)+(lead?.49:.11)*wind+.11*attack));
     l.elbow.rotation.set(.21+(lead?1.12*wind-.10*attack:.4*wind+.51*attack),0,0);
     l.wrist.rotation.set(0,0,s*(.08*wobble-.18*attack));
-    if(lead&&guard&&attack>0)reachGuard(l,guard,attack*attack*(3-2*attack));
+    if(lift){
+      l.arm.rotation.x+=3.06*wind;
+      l.arm.rotation.z+=s*.39*wind;
+      l.elbow.rotation.x-=.57*wind;
+    }else if(fan){
+      l.arm.rotation.z+=s*(.88*wind+.62*attack);
+      l.arm.rotation.y-=s*(.82*wind-.31*attack);
+    }else if(aim&&lead){
+      l.arm.rotation.x+=1.9*wind;
+      l.elbow.rotation.x-=.95*wind;
+    }
+    if((lead||slam)&&guard&&attack>0)reachGuard(l,guard,attack*attack*(3-2*attack));
     if(l.grip)l.grip.rotation.x=.13+.33*wind;
     if(l.tool)l.tool.rotation.y=clock*2+attack*7;
     if(l.cape)l.cape.rotation.set(-.06-.22*attack+.04*wobble,.08*wind,.03*wobble);
     const y=knight?42:30,x=knight?80:65;
-    footfall(f,l,i,new Vector3(s*(x*f.scale+wind*.042),y*f.scale,s*(.08+.11*attack)),0);
+    footfall(f,l,i,new Vector3(s*(x*f.scale+wind*.042),y*f.scale,s*(.08-side*(move==='thrust'?.39:.11)*attack)),0);
   });
   f.rays?.forEach((ray,j)=>{
     const s=j<5?-1:1;
-    ray.rotation.z=s*(Math.sin(clock*1.4+j%5)*.032+wind*.16-attack*.11);
-    ray.rotation.x=-.02+.14*wind-.21*attack;
+    const unfold=wing&&s===side||move==='rupture';
+    ray.rotation.z=s*(Math.sin(clock*1.4+j%5)*.032+wind*(unfold?.48:.16)-attack*(unfold?.6:.11));
+    ray.rotation.x=-.02+.14*wind-(unfold?.7:.21)*attack;
   });
 }
