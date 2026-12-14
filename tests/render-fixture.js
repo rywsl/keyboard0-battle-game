@@ -52,9 +52,12 @@ function portrait(id){
   const view=query.get('view');
   let camera=c;
   if(view){
-    const h=id===3?5.12:id<0?3.48:3.7,w=h*innerWidth/innerHeight;
+    model.root.updateMatrixWorld(true);
+    const box=new T.Box3().setFromObject(model.root),size=box.getSize(new T.Vector3());
+    const h=Math.max(id===3?5.12:id<0?3.48:3.7,size.x*innerHeight/innerWidth*1.12),w=h*innerWidth/innerHeight;
     camera=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,35);
-    camera.position.set(0,h*.46,9);camera.lookAt(0,h*.46,0);
+    const middle=box.getCenter(new T.Vector3()).y;
+    camera.position.set(0,middle,9);camera.lookAt(0,middle,0);
     for(const b of model.bones??[])b.rotation.set(0,0,0);
     model.root.rotation.y=Number(view)*Math.PI/180;
     if(id<0){model.blade.visible=false;model.stored.visible=true;}
