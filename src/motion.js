@@ -54,11 +54,15 @@ export function actionBeat(a,phrase,t,cinematic){
   const anticipation=Math.sin(Math.PI*sat(u/.26))*.32;
   const life=phrase?t-phrase.t:0;
   const linger=cinematic?1:1-ease(age,duration,duration+530);
-  const orbit=ease(life,0,510)*linger;
+  const carry=phrase?.carry??0;
+  const orbit=(carry+(1-carry)*ease(life,0,510))*linger;
   const flightAge=phrase?.lift==null?-1:t-phrase.lift;
+  // A leg changes lead through the arc, never by snapping to the new
+  // strike side on a syllable boundary.
+  const bank=-(phrase?.side??1)*Math.cos(Math.PI*ease(flightAge,115,565));
   const flight=flightAge<0?0:bell(flightAge,0,240,355,720)*(block?.17:1)*(1-ease(execution,0,.6));
   const swing=block||thrust?0:side*(ease(u,.18,.77)*2-1)*pulse;
   return {age,u,side,life,orbit,execution,pulse,cut,anticipation,block,counter,rising,
-    spinning,sidestep,dash,finish,thrust,swing,flight,
+    spinning,sidestep,dash,finish,thrust,swing,flight,bank,release:0,
     flourish:cinematic?ease(execution,.23,.86):0};
 }

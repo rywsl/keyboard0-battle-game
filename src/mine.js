@@ -1,7 +1,36 @@
 import * as T from 'three';
 import {pivot,box,tube,shard,ring,bake,glow,radial} from './geometry.js';
+import {RAIL} from './motion.js';
 
 const pi=Math.PI;
+// The two stages share exactly the same middle span. Halfway along it the
+// track origin wraps by one stage; walls, sleepers and lights stay in phase.
+function passage(parent,center,from,to){
+  const shell=pivot(parent,0,0,center);
+  const dark=0x141f26,rail=0x48535a;
+  for(let i=0;i<12;i++){
+    const a=(i-5.5)*pi/8;
+    box(shell,i%2?dark:0x25313a,Math.sin(a)*6.55,3.5+Math.cos(a)*6.55,0,
+      2.65,.32,19.2,0,0,-a);
+  }
+  for(let i=-4;i<=4;i++){
+    const z=i*2.4,lit=i>1?from:i< -1?to:0xb0e5f7;
+    ring(shell,rail,0,3.5,z,6.24,.19,0,0,32);
+    ring(shell,-lit,0,3.5,z,6.026,.026,0,0,32);
+    for(const s of [-1,1]){
+      box(shell,rail,s*5.56,2.24,z,.42,4.5,.32);
+      box(shell,-lit,s*5.33,2.45,z,.05,1.83,.11);
+      for(let n=0;n<3;n++)box(shell,0xd79236,s*5.32,.59+n*.24,z,.06,.1,.32,.4);
+      box(shell,0x2c383c,s*2.96,.32,z,.22,.64,2.4);
+      box(shell,-lit,s*2.96,.65,z,.09,.022,1.45);
+      box(shell,-lit,s*4.37,7.6,z,.38,.07,1.66,0,0,-s*.72);
+    }
+  }
+  for(const s of [-1,1])for(const y of [1.4,1.8,4.9]){
+    tube(shell,rail,s*5.63,y,0,.15,.15,19.2,10,pi/2);
+  }
+}
+
 export function mine(scene,forge){
   const base=pivot(scene),lit=forge?0xff7436:0x7fdfec,white=0xc6d0d6;
   const steel=forge?0x393330:0x29383d,dark=0x151d21,iron=0x465052;
@@ -9,8 +38,8 @@ export function mine(scene,forge){
   let seed=149;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // The combat deck crosses a deep, multi-level open excavation.
-  box(base,dark,0,-1.55,-22,24,2.6,96);
-  for(let z=-60;z<19;z+=2.4){
+  box(base,dark,0,-1.55,-14,24,2.6,110);
+  for(let z=-60;z<38;z+=2.4){
     for(const sign of [-1,1]){
       for(let i=0;i<5;i++){
         const x=sign*(2.1+i*2.1);
@@ -30,12 +59,13 @@ export function mine(scene,forge){
         tube(base,iron,sign*11.7,.79,z,.047,.047,1.45,8);
         for(const h of [.63,1.38])tube(base,iron,sign*11.7,h,z,.036,.036,2.4,8,pi/2);
       }
-      if(Math.round(z*10)%72===0){
-        box(base,-lit,sign*1.1,.018,z,.08,.023,.65);
+      if(Math.round(z*10)%96===0){
+        const inPassage=Math.abs(Math.abs(z-RAIL.z)-RAIL.length/2)<10;
+        box(base,inPassage?-0xb0e5f7:-lit,sign*1.1,.018,z,.08,.023,.65);
         box(base,0x927948,sign*10.55,.023,z,.66,.03,1.27,0,sign*.45,0);
       }
     }
-    for(let i=0;i<4;i++)box(base,iron,0,-.06,z-1+i*.57,1.7,.1,.17);
+    for(let i=0;i<4;i++)box(base,iron,0,-.06,z-.9+i*.6,1.7,.1,.17);
   }
   // Worn landing paint, docking machinery and scattered deck fittings.
   for(const s of [-1,1]){
@@ -138,6 +168,17 @@ export function mine(scene,forge){
     for(let k=0;k<6;k++)tube(crane,iron,-s*4.3,4.1-k*.24,0,.57-k*.069,.52-k*.069,.15,16);
     glow(base,0xffb36a,s*9,4.8,-6,1.9,1.8,.19);
   }
+  const other=forge?0x7fdfec:0xff7436;
+  passage(base,RAIL.z-RAIL.length/2,lit,other);
+  passage(base,RAIL.z+RAIL.length/2,other,lit);
+  // Return shots look back at the receiving gate, not into empty sky.
+  for(const s of [-1,1]){
+    box(base,steel,s*12,7,19,11,21,1);
+    for(let i=0;i<6;i++)box(base,iron,s*(7+i*1.76),7,18.3,.45,20,.6);
+    for(const h of [2,6,11])box(base,-lit,s*11.9,h,18.4,10,.06,.09);
+  }
+  box(base,dark,0,14,19,14,8,.85);
+  box(base,dark,0,7,39,36,25,.81);
   // Reactor doors at the end of the branch.
   for(let i=0;i<4;i++){
     const z=-36-i*12;

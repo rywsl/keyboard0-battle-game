@@ -21,6 +21,19 @@ const WORDS=Object.keys(verified);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const isThreat=(b,t)=>b.hp>0&&!!b.attack&&!b.attack.contacted&&t>=b.attack.start;
 
+// The camera can scout the next formation before the first AI tick.
+export function spawnPosition(id,compact=false){
+  if(compact)return {x:[-2.95,.2,3,1.4][id],z:[-1.9,-4.6,-1.9,-3.8][id]};
+  return {x:[-.9,2,4.65,2][id],z:[-.9,-3.6,-.8,-2.1][id]};
+}
+export function formation(b,target,threatened){
+  const selected=target===b.id;
+  if(b.role==='flank'&&target!==undefined&&!selected)return {x:-3.8,z:1.05};
+  if(b.role==='suppress')return {x:selected?1.5:2.1,z:-4.1};
+  if(b.role==='heavy')return {x:selected?3.1:4.45,z:threatened?.1:-1.05};
+  return spawnPosition(b.id);
+}
+
 // Typed letters, queued syllables and physical contacts have independent clocks.
 // No keyboard operation writes an enemy's attack schedule or cancels its swing.
 export class Combat {
@@ -35,7 +48,7 @@ export class Combat {
       hp:id===3?1380:230,maxHP:id===3?1380:230,
       pattern:id===3?PHASES[0]:GUARDS[id],strike:0,due:[3200,4700,6400,3500][id],
       attack:null,parry:null,posture:0,exposedUntil:0,blocked:false,
-      position:{x:[-.9,2,4.65,2][id],z:[-.9,-3.6,-.8,-2.1][id]},tactic:ROLES[id]
+      position:spawnPosition(id),tactic:ROLES[id]
     }));
     this.events.length=0;this.emit('reset');
   }
@@ -154,14 +167,7 @@ export class Combat {
     for(const b of this.living){
       const threatened=isThreat(b,this.time);
       b.tactic=b.exposedUntil>this.time?'exposed':threatened?'attack':b.role;
-      if(b.role==='flank'){
-        b.position.x=target!==undefined&&target!==b.id?-3.8:-.9;
-        b.position.z=target!==undefined&&target!==b.id?1.05:-.9;
-      }else if(b.role==='suppress'){
-        b.position.x=target===b.id?1.5:2.1;b.position.z=-4.1;
-      }else if(b.role==='heavy'){
-        b.position.x=target===b.id?3.1:4.45;b.position.z=threatened?.1:-1.05;
-      }
+      Object.assign(b.position,formation(b,target,threatened));
     }
   }
   enemies(){

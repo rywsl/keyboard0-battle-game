@@ -84,12 +84,12 @@ export function footfall(r,l,i,target,lift){
 const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
   sidestep,dash,finish,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
-  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0}){
+  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,bank=side}){
   const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
   const weight=.06+.12*pulse+.15*brace+.17*air+.31*landing;
   const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
-  const hipRoll=-.12*swing-.085*flight*side+.09*flourish;
+  const hipRoll=-.12*swing-.085*flight*bank+.09*flourish;
   const twist=wind-.42*brace-.38*flourish;
   r.pelvis.position.set(sidestep?-.19*pulse:.04*strike,mix(1.83-weight,1.15,seat),-.06*strike);
   r.pelvis.rotation.set(.06*landing,twist*.22,hipRoll*.36);
@@ -130,9 +130,9 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     }
     // Tuck one knee into the turn, leave the other leg trailing. On board,
     // the ankles stay on the footwell while the pelvis lowers to the seat.
-    const inside=s===side;
-    const lift=(i?air*.63:air*.26)+anticipation*.45*lead+flight*(inside?.72:.29);
-    const z=-s*(.14+.2*strike+.13*flourish)-air*.3+flight*(inside?-.46:.53);
+    const inside=(s*bank+1)*.5;
+    const lift=(i?air*.63:air*.26)+anticipation*.45*lead+flight*mix(.29,.72,inside);
+    const z=-s*(.14+.2*strike+.13*flourish)-air*.3+flight*mix(.53,-.46,inside);
     const foot=v(s*mix(.45+.12*brace+.1*flourish,.35,seat),.414+lift,mix(z,-.88,seat));
     footfall(r,l,i,foot,lift);
     l.skirt.rotation.x=l.leg.rotation.x*.63;
@@ -144,7 +144,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   const x=.97-1.04*brace+(side===1?-1.88:.24)*strike-1.45*swing-.7*anticipation;
   const y=-.68+1.58*brace+(rising?1.76:finish?.33:.68)*strike+4.1*anticipation;
   const z=-.24-.36*brace-(thrust?3:1.25)*strike;
-  const blade=v(x,y,z).lerp(v(.62,1.38,.34),flourish).lerp(v(.22,-1,.46),stow);
+  const blade=v(x,y,z).lerp(v(1.15,1.03,.22),flourish).lerp(v(.22,-1,.46),stow);
   const inverse=new Quaternion();
   for(let p=r.limbs[1].wrist;p!==r.frame;p=p.parent)inverse.premultiply(p.quaternion);
   r.blade.quaternion.copy(inverse.invert()).multiply(turn(up,blade));

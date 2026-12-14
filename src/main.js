@@ -12,6 +12,7 @@ const sound=new Sound(),game=new Combat();
 const world=new World(q('canvas'));
 const nodes=new Map();
 const hudBounds=[q('.stage'),q('.armor')];
+const actionLabel=q('.action');
 const reduced=world.reduced;
 const text=(node,value)=>{const s=String(value);if(node.textContent!==s)node.textContent=s;};
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
@@ -139,7 +140,7 @@ function updateStatus(){
   }
   next.hidden=!(lock&&slot);
   if(!next.hidden){
-    text(cap,game.expected.toUpperCase());text(q('.action'),slot.action);
+    text(cap,game.expected.toUpperCase());text(actionLabel,slot.action);
     if(lastSlot!==slot)flash(cap,[{transform:'scale(.8)'},{transform:'none'}],105);
   }
   lastSlot=slot;
@@ -161,23 +162,25 @@ function project(){
     const {left,bottom,width,height}=el.getBoundingClientRect();
     return {x:left+width/2,bottom,w:width,h:height};
   });
+  if(game.mode==='battle')occupied.push(world.visorBounds());
+  const floor=game.station?q('.crown').getBoundingClientRect().bottom+8:5;
   for(const [b,{el}] of nodes){
     if(!b.hp)continue;
     const [x,y]=world.head(b);
-    const floor=b.boss?q('.crown').getBoundingClientRect().bottom+8:5;
     const seat=seatWord(x,y,el.offsetWidth,el.offsetHeight,w,h,floor,occupied);
     occupied.push(seat);
     place(el,seat.x,seat.bottom);
   }
   if(!next.hidden){
     const [x,y]=world.keyPosition(game);
-    place(next,clamp(x,38,w-38),clamp(y,50,h-129));
+    const key=cap.offsetHeight,below=key/2+9+actionLabel.offsetHeight;
+    const seat=seatWord(x,y+below+6,Math.max(key,actionLabel.offsetWidth),key/2+below,
+      w,h-clamp(.15*h,62,146),floor,occupied);
+    place(next,seat.x,seat.bottom-below);
   }
   const r=game.previous;
   const ratio=game.open||!r?1:clamp((game.time-r.t)/r.duration,0,1);
   pace.style.transform='scaleX('+ratio+')';
-  const fade=game.mode==='depart'?clamp(((game.time-game.since)/1850-.72)/.28,0,1):0;
-  q('.fade').style.opacity=fade;
 }
 function sync(){
   const t=performance.now();

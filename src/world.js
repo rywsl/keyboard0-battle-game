@@ -5,8 +5,11 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RenderPipeline} from './rendering.js';
 import {mine} from './mine.js';
 import {player,foe,cart} from './models.js';
-import {isThreat} from './combat.js';
+import {formation,isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
+import {actionBeat,angleDelta,ease,railBeat,RAIL} from './motion.js';
+import {Director,orbitSide} from './camera.js';
+import {Grounding} from './grounding.js';
 
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const sat=x=>Math.max(0,Math.min(1,x));
@@ -14,11 +17,9 @@ const smooth=u=>u*u*(3-2*u);
 const lerp=T.MathUtils.lerp;
 const local=(g,x=0,y=0,z=0)=>g.localToWorld(vec(x,y,z));
 const Y=vec(0,1,0);
-const TAU=Math.PI*2;
 // Keep the pilot near the enemies' depth plane so perspective does not
 // dwarf the taller guards. Leave room for the wings on the left.
 const startingDepth=station=>station?1.1:1.55;
-const finisherHeight=station=>station?2.3:1.94;
 
 function beam(parent,color,r){
   const m=new T.Mesh(new T.CylinderGeometry(r*.4,r,1,6),
@@ -54,9 +55,10 @@ export class World {
     this.hero=player(this.scene);
     this.foes=[0,1,2,3].map(id=>foe(this.scene,id));
     this.cart=cart(this.scene);
+    this.grounding=new Grounding(this.scene);
+    this.director=new Director(this.camera);
     this.particles=new Particles(this.scene);
     this.trail=new SwordTrail(this.scene);
-    this.swordRay=beam(this.scene,0x65ebff,.068);
     this.incoming=beam(this.scene,0xff5e25,.092);
     this.shield=new T.Group();this.scene.add(this.shield);
     for(let i=0;i<3;i++){
@@ -68,13 +70,14 @@ export class World {
     this.scene.add(new T.HemisphereLight(0xc7dbea,0x101722,.28));
     this.rim=new T.DirectionalLight(0x7bb4c6,3.25);
     this.rim.position.set(4,5,-7);
-    const sun=new T.DirectionalLight(0xffe4c7,3.8);
-    sun.position.set(-5,8,2);
+    const sun=this.sun=new T.DirectionalLight(0xffe4c7,4.35);
+    sun.position.set(-6,8,4);
     sun.castShadow=true;
-    sun.shadow.mapSize.set(2048,2048);
-    Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:1,far:40});
-    sun.shadow.bias=-.00022;
-    sun.shadow.normalBias=.025;
+    sun.shadow.mapSize.set(1536,1536);
+    Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:1,far:27});
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias=-.00014;
+    sun.shadow.normalBias=.012;
     const fill=new T.DirectionalLight(0xb5d4ff,.3);
     fill.position.set(-6,1,5);
     this.scene.add(this.rim,sun,fill);
@@ -82,7 +85,7 @@ export class World {
     this.scene.add(this.heroLight);
     this.red=new T.PointLight(0xff4018,0,7);
     this.scene.add(this.red);
-    this.eye=vec();this.look=vec(0,1.6,-1.3);
+    this.rimBase=3.25;
     this.reset(0);
     this.resize();
   }
@@ -92,13 +95,14 @@ export class World {
 
   reset(station){
     this.station=station;
-    this.stages.forEach((s,i)=>{s.base.visible=i===station;});
+    this.stages.forEach((s,i)=>{s.base.visible=i===station;s.base.position.z=0;});
     const stage=this.stages[station];
     this.scene.background=new T.Color(stage.haze);
     this.scene.fog=new T.FogExp2(stage.haze,.015);
     this.rim.color.set(stage.sky);
     this.action=null;
-    this.shotSide=-1;
+    this.shotSide=-1;this.phrase=null;this.boarding=null;this.stageIndex=station;
+    this.saluteAt=-Infinity;
     this.hurt=null;
     this.focus=null;
     this.cart.visible=false;
@@ -107,9 +111,7 @@ export class World {
     this.foes.forEach(f=>{f.root.visible=false;f.hit=-1000;f.fall=-1000;delete f.baseX;delete f.baseZ;});
     this.hero.root.position.set(this.homeX,0,startingDepth(station));
     this.hero.root.rotation.set(0,0,0);
-    this.eye.set(0,3.1,10.9);
     this.elapsed=0;
-    this.look.set(0,1.6,-1.3);
     this.snap=true;
     this.pipeline.reset();
   }
@@ -136,6 +138,11 @@ export class World {
     const f=this.foes[bot.id];
     return this.screen(local(f.root,0,f.headHeight,0));
   }
+  visorBounds(){
+    const p=local(this.hero.head,0,.08,-.08),[x,y]=this.screen(p);
+    const scale=this.height/(2*Math.tan(this.camera.fov*Math.PI/360)*p.distanceTo(this.camera.position));
+    return {x,bottom:y+.28*scale,w:.72*scale,h:.72*scale};
+  }
   contact(bot){
     const f=this.foes[bot.id];
     return local(f.body,-.07,f.id===3?-.54:f.id===1?-.2:-.02,-(f.id===0||f.id===2?57:38)*f.scale);
@@ -148,21 +155,23 @@ export class World {
   event(e,game){
     if(e.type==='reset'){this.reset(game.station);return;}
     if(e.type==='action'||e.type==='counter'){
+      const gap=this.action?e.t-this.action.t-this.action.duration:Infinity;
+      if(!this.phrase||e.type==='action'&&(e.index===0||gap>520)){
+        const scout=b=>this.compact?spawnPosition(b.id,true):formation(b,e.bot.id,isThreat(b,e.t));
+        const others=game.living.filter(b=>b!==e.bot).map(scout);
+        const chained=this.focus===e.bot&&gap<260;
+        const carry=chained?.72*actionBeat(this.action,this.phrase,e.t).orbit:0;
+        if(!chained)this.shotSide=orbitSide(scout(e.bot),others,-this.shotSide);
+        this.phrase={t:e.t,side:this.shotSide,lift:null,carry};
+      }
       this.action=e;this.focus=e.bot;
       if(e.type==='counter')this.action={...e,duration:240,action:'招架反击'};
+      if(['展翼突进','上挑','回旋斩','侧闪斩','招架反击'].includes(this.action.action)
+        &&(this.phrase.lift==null||e.t-this.phrase.lift>720))this.phrase.lift=e.t;
     }
-    if(e.type==='execution'){
-      const middle=this.hero.root.position.clone().lerp(this.foes[e.bot.id].root.position,.55).setY(finisherHeight(this.station));
-      const score=side=>{
-        const eye=middle.clone().add(vec(side*3.8,1.3,5));
-        const ray=new T.Line3(eye,middle);
-        return game.living.reduce((sum,b)=>{
-          const center=this.foes[b.id].root.position.clone().setY(middle.y);
-          const distance=ray.closestPointToPoint(center,true,vec()).distanceTo(center);
-          return sum+Math.max(0,1.8-distance)**2;
-        },0);
-      };
-      this.shotSide=score(-1)<=score(1)?-1:1;
+    if(e.type==='cinematicEnd')this.saluteAt=e.t;
+    if(e.type==='return'){
+      this.boarding={start:this.hero.root.position.clone(),yaw:this.hero.root.rotation.y,angle:this.director.angle};
     }
     if(e.type==='damage'){
       this.hurt=e;this.kick={t:e.t,strength:.10};
@@ -195,8 +204,7 @@ export class World {
       const attack=swing*(1-recovery);
       const recoil=Math.sin(Math.PI*sat((t-f.hit)/240));
       const wobble=Math.sin(clock*2.2+b.id);
-      const target=vec(b.position.x,b.position.y||0,b.position.z);
-      if(this.compact){target.x=[-2.95,.2,3,1.4][b.id];target.z=[-1.9,-4.6,-1.9,-3.8][b.id];}
+      const target=this.compact?spawnPosition(b.id,true):b.position;
       f.baseX=lerp(f.baseX??target.x,target.x,dt*.55);
       f.baseZ=lerp(f.baseZ??target.z,target.z,dt*.55);
       const base=vec(f.baseX,0,f.baseZ);
@@ -219,67 +227,135 @@ export class World {
     }
   }
 
+  // Reveal the destination crew as the platform comes into view. These
+  // rigs have no combat state or word tags until the pilot lands.
+  receivingCrew(q,clock){
+    for(const id of this.station?[0,1,2]:[3]){
+      const f=this.foes[id],{root}=f;
+      const {x,z}=spawnPosition(id,this.compact);
+      root.visible=true;
+      root.position.set(x,0,z+q.offset);
+      const hero=this.hero.root.position;
+      root.rotation.set(0,Math.atan2(hero.x-x,hero.z-root.position.z),0);
+      f.gait=null;
+      poseEnemy(f,{clock,prep:0,attack:0,recoil:0,wobble:Math.sin(clock*2.2+id)});
+    }
+  }
+
+  // Move the track under the bogies instead of letting the subjects outrun
+  // the light frustum. Only one stage is visible, even during the crossing.
+  stageFrame(rail,clock){
+    const index=rail?.arrival?1-this.station:this.station;
+    const stage=this.stages[index];
+    if(index!==this.stageIndex){
+      this.stages[this.stageIndex].base.visible=false;
+      this.stageIndex=index;stage.base.visible=true;
+      this.pipeline.reset();
+    }
+    const tunnel=rail?.tunnel??0;
+    stage.base.position.z=rail?.offset??0;
+    stage.update(clock);
+    if(rail){
+      const a=this.stages[this.station],b=this.stages[1-this.station];
+      const cross=ease(rail.distance,17,31);
+      this.scene.background.setHex(a.haze).lerp(new T.Color(b.haze),cross);
+      this.scene.fog.color.copy(this.scene.background);
+      this.rim.color.setHex(a.sky).lerp(new T.Color(b.sky),cross);
+    }
+    this.sun.intensity=4.35-tunnel*3.15;
+    this.rim.intensity=this.rimBase+tunnel*(.65+.6*Math.cos((rail?.distance??0)*Math.PI/1.2));
+    this.scene.environmentIntensity=.62-.3*tunnel;
+  }
+
+  board(q,clock,ms,idle){
+    const r=this.hero,{root}=r,cart=this.cart;
+    const {board,ride,approach,hop,exit,height,jump,seated,stow,fold,flourish,landing,speed}=q;
+    const from=this.boarding??{start:root.position.clone(),yaw:root.rotation.y};
+    const walkX=from.start.x<0?-.72:.72;
+    const step=vec(walkX,0,RAIL.z-1.76);
+    const other=1-this.station;
+    const endX=this.compact?-1.24:other?-2.42:-3.38;
+    const bob=this.reduced?0:speed*.013*Math.sin(q.distance*5.24);
+    cart.visible=board>.12;
+    cart.position.set(0,bob,RAIL.z+9*(1-ease(board,.12,.5))+8*ease(ride,.9,1));
+    for(const w of cart.userData.wheels)w.rotation.x=(cart.position.z-RAIL.z-q.distance)/.23;
+    root.position.copy(from.start).lerp(step,approach).lerp(vec(0,0,RAIL.z+RAIL.seatZ),hop)
+      .lerp(vec(endX,0,startingDepth(other)),exit);
+    root.position.y+=height+bob;
+    const walkYaw=-Math.atan2(step.x-from.start.x,from.start.z-step.z);
+    const turn=from.yaw+angleDelta(walkYaw,from.yaw)*ease(board,.09,.31);
+    const yaw=turn+angleDelta(0,turn)*ease(board,.42,.79);
+    root.rotation.set(-.09*jump-.09*landing,yaw+.42*Math.sin(exit*Math.PI),.06*jump);
+    stride(r,ms,this.snap||hop>0);
+    posePilot(r,{idle,pulse:0,cut:0,anticipation:0,side:this.shotSide,
+      onCart:stow>.52,leap:hop-exit,seat:seated,stow,fold,flourish,landing,
+      glance:-.41*flourish+seated*(-.21+.28*Math.sin(clock*1.56))+.14*idle,
+      lean:speed*.45+landing,recoil:0});
+    if(q.arrival)this.receivingCrew(q,clock);
+  }
+
+  fight(g,beat,enemy,mark,dt,ms,clock,idle){
+    const r=this.hero,{root}=r,a=this.action;
+    const {cut,block,pulse,sidestep,dash,finish,flight,side,bank,flourish,orbit,age}=beat;
+    const guarding=block&&a.danger&&beat.u<1;
+    const strideIn=cut*(block?-.06:finish?.68:dash?.87:.45);
+    const target=mark&&this.foes[mark.id];
+    const stand=enemy&&target?vec(target.baseX,0,target.baseZ):enemy;
+    const x=stand?lerp(this.approachX,stand.x-1.42,this.compact?.42:.78)+strideIn*.43
+      +(sidestep?side*pulse*.64:0)+bank*.53*flight:this.homeX;
+    const z=stand?stand.z+2.05-strideIn+.38*flourish:startingDepth(this.station);
+    const lift=flight*(dash?1.16:.99)+pulse*(sidestep?.24:0);
+    // Plant both feet for the incoming hit. A cross-target counter travels
+    // to the selected opponent only once the guard has actually connected.
+    const next=guarding?vec(root.position.x,0,root.position.z):vec(x,g.mode==='dead'?-.52:lift,z);
+    root.position.lerp(next,1-Math.exp(-ms*(beat.counter?.011:.016)));
+    const yaw=enemy?-Math.atan2(enemy.x-root.position.x,root.position.z-enemy.z):0;
+    const scan=g.mode==='idle'&&!this.reduced?ease(clock%8,1.2,2.55)*(1-ease(clock%8,3.6,4.8)):0;
+    const targetYaw=yaw-this.shotSide*(orbit*.23+.23*flight)+flourish*.36-1.55*scan;
+    root.rotation.y+=angleDelta(targetYaw,root.rotation.y)*dt;
+    const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
+    root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight;
+    root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21;
+    stride(r,ms,this.snap||flight>.08||g.mode==='dead');
+    const glance=-.78*scan-this.shotSide*orbit*(.43+.24*flight)*(1-flourish)+
+      (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-orbit);
+    posePilot(r,{...beat,idle,glance,recoil,guard:block&&age<a.duration?ease(beat.u,0,.2):0,
+      onCart:false,leap:0});
+    g.hero.x=root.position.x;g.hero.z=root.position.z;
+  }
+
   update(g,ms){
     if(g.mode==='paused'&&!this.snap)return;
     const t=g.time;
     this.elapsed+=g.mode==='paused'?0:ms*(g.cinematic?.3:1);
     const clock=this.elapsed*.001,dt=this.snap?1:1-Math.exp(-ms*.012);
-    const a=this.action,age=a?t-a.t:1e6;
-    const duration=a?.duration||300;
-    const execution=g.cinematic?.bot===a?.bot&&g.cinematic;
-    const u=execution?lerp(.56,.8,sat((t-execution.t)/(execution.end-execution.t))):sat(age/duration);
-    const anticipation=Math.sin(Math.PI*sat(u/.28))*.22;
-    const swing=smooth(sat((u-.2)/.42));
-    const follow=smooth(sat((u-.62)/.38));
-    const pulse=Math.sin(Math.PI*u),cut=swing*(1-follow);
-    const block=a?.action==='招架';
-    const counter=a?.action==='招架反击';
-    const rising=a?.action==='上挑';
-    const spinning=a?.action==='回旋斩';
-    const sidestep=a?.action==='侧闪斩';
-    const dash=a?.action==='展翼突进';
-    const finish=a?.finish&&!block;
-    const onCart=['return','won','depart'].includes(g.mode);
-    const leap=g.mode==='return'?smooth(sat((t-g.since)/1000)):onCart?1:0;
-    const depart=g.mode==='depart'?sat((t-g.since)/1850):0,drive=depart*depart*19;
+    const a=this.action,beat=actionBeat(a,this.phrase,t,g.cinematic);
+    if(!g.cinematic&&t-this.saluteAt<320){
+      beat.release=1-ease(t-this.saluteAt,0,g.lock?165:320);
+      beat.flourish=beat.release;
+    }
+    const {age,u,block,flight}=beat;
+    const rail=['return','won','depart'].includes(g.mode)?railBeat(g.mode,t-g.since):null;
     const idle=this.reduced?0:Math.sin(clock*2.96);
     const {root,body,wings,tip,limbs}=this.hero;
-    this.stages[this.station].update(clock);
+    this.stageFrame(rail,clock);
     this.placeFoes(g,clock,dt,ms);
-    const mark=g.cinematic?.bot??g.lock??this.focus;
-    const active=mark&&!onCart&&(g.lock||age<660||g.cinematic);
+    const mark=g.cinematic?.bot??(block&&u<1?a.danger:this.focus);
+    const active=!!(mark&&!rail&&(g.lock===mark||age<950||g.cinematic));
     const enemy=active?this.foes[mark.id].root.position:null;
-    const home=this.approachX;
-    const lunge=cut*(block?-.12:finish?.8:dash?1.05:.55);
-    const x=enemy?lerp(home,enemy.x-1.4,this.compact?.28:.65)+lunge*.35+(sidestep?pulse*.6:0):this.homeX;
-    const z=enemy?Math.max(.6,enemy.z+2.15)-lunge:startingDepth(this.station);
-    const to=vec(x,0,z);
-    if(g.mode==='return'){
-      this.returnOrigin??=root.position.clone();to.lerpVectors(this.returnOrigin,vec(0,.38,2.18),leap);
-      to.y+=Math.sin(leap*Math.PI)*1.15;
-    }else{this.returnOrigin=null;if(onCart)to.set(0,.38,2.18-drive);}
-    root.position.lerp(to,onCart?1:dt*.75);
-    const facing=block&&a.danger&&u<1?this.foes[a.danger.id].root.position:enemy;
-    const yaw=facing?-Math.atan2(facing.x-root.position.x,root.position.z-facing.z)*.85:0;
-    const deltaYaw=T.MathUtils.euclideanModulo(yaw-root.rotation.y+Math.PI,TAU)-Math.PI;
-    root.rotation.y+=deltaYaw*dt;
-    const hurtAge=this.hurt?t-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
-    root.rotation.x=g.mode==='dead'?-.6:recoil*.18;
-    root.rotation.z=sidestep?-pulse*.19:0;
-    if(g.mode==='dead')root.position.y+=(-.52-root.position.y)*dt;
-    const side=a?.index%2?1:-1;
-    stride(this.hero,ms,this.snap||onCart||g.mode==='dead');
-    posePilot(this.hero,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
-      sidestep,dash,finish,onCart,leap,recoil,thrust:a?.action==='破绽突刺'});
-    g.hero.x=root.position.x;g.hero.z=root.position.z;
-    this.cart.visible=onCart;this.cart.position.set(0,-.02,2.18-drive);
+    if(rail)this.board(rail,clock,ms,idle);
+    else{this.cart.visible=false;this.fight(g,beat,enemy,mark,dt,ms,clock,idle);}
+    this.director.update({root,enemy,foes:this.foes,active,station:this.station,compact:this.compact,reduced:this.reduced,
+      snap:this.snap,ms,t,beat,rail,side:this.shotSide,clash:this.clash,kick:this.kick,
+      approachX:this.approachX,returnAngle:this.boarding?.angle,clock});
+    this.grounding.update(this.hero,this.foes,this.cart,rail?.seated>.1);
     this.shield.visible=!!((block&&u<1)||(this.clash&&t-this.clash.t<150));
     if(this.shield.visible){
       this.shield.position.copy(local(limbs[0].wrist,0,0,-.12));
       this.shield.quaternion.copy(this.camera.quaternion);this.shield.rotation.z+=.524;
-      this.shield.scale.setScalar(.63+pulse*.22);
+      this.shield.scale.setScalar(.63+beat.pulse*.22);
     }
-    this.incoming(vec(),vec(),0);this.swordRay(vec(),vec(),0);
+    this.incoming(vec(),vec(),0);
     for(const b of g.bots){
       const incoming=b.attack;
       if(b.hp&&b.role==='suppress'&&incoming&&t>=incoming.swing&&t<incoming.contact+90){
@@ -287,41 +363,11 @@ export class World {
         this.incoming(from,target,1-sat((t-incoming.contact)/90));
       }
     }
-    this.trail.update(t,local(this.hero.edge),local(tip),age<duration&&!block&&u>.16&&u<.9);
-    if(dash&&u>.1&&u<.75&&t-this.lastExhaust>32){
+    this.trail.update(t,local(this.hero.edge),local(tip),!rail&&!block&&u>.13&&u<.89);
+    if(!rail&&flight>.18&&t-this.lastExhaust>32){
       this.lastExhaust=t;
       for(const wing of wings)this.particles.burst(local(wing,0,-.18,.18),t,0x69e6ff,2,.3);
     }
-    // Separate damped eye and focus avoid snapping when targets or actions change.
-    const cameraX=this.compact?0:Math.max(0,root.position.x-home)*.4;
-    const monarch=this.station&&!onCart;
-    const eye=vec(onCart?cameraX*(1-leap):cameraX,this.compact?4.9:active?4.2:3.55,
-      (monarch?12.75:11.6)-drive);
-    const look=vec(cameraX*.45,monarch?2.94:this.compact?1.9:1.5,-1.1-drive);
-    let zoom=0;
-    if(g.cinematic&&!this.reduced){
-      const c=g.cinematic,progress=sat((t-c.t)/(c.end-c.t));
-      const weight=Math.sin(Math.PI*progress)**.7;
-      const middle=root.position.clone().lerp(this.foes[c.bot.id].root.position,.55).setY(finisherHeight(this.station));
-      const close=middle.clone().add(vec(this.compact?.3:this.shotSide*3.8,1.3,this.compact?7:5));
-      eye.lerp(close,weight*.9);look.lerp(middle,weight*.9);zoom=weight*5;
-    }else if(this.clash&&!this.reduced){
-      const w=(1-sat((t-this.clash.t)/320))*.3;
-      const middle=root.position.clone().lerp(this.foes[this.clash.bot.id].root.position,.5);middle.y=1.8;
-      look.lerp(middle,w);eye.z-=w*.5;
-    }
-    // Ease out of the taller boss framing during the leap. Once aboard,
-    // match the cart exactly so acceleration never leaves the camera behind.
-    const followCart=this.snap||(onCart&&leap===1);
-    this.eye.lerp(eye,followCart?1:dt*.55);this.look.lerp(look,followCart?1:dt*.6);
-    this.camera.position.copy(this.eye);
-    if(this.kick&&!this.reduced){
-      const k=(1-sat((t-this.kick.t)/180))**2*this.kick.strength;
-      this.camera.position.x+=Math.sin((t-this.kick.t)*.08)*k;this.camera.position.z+=k*.8;
-    }
-    const baseFov=Math.max(39,2*Math.atan((this.compact?.478:.562)/this.camera.aspect)*180/Math.PI);
-    this.camera.fov=lerp(this.camera.fov,baseFov-zoom,dt*.5);this.camera.updateProjectionMatrix();
-    this.camera.lookAt(this.look);this.camera.updateMatrixWorld();
     this.particles.update(t,this.camera);
     this.heroLight.position.copy(local(body,0,.1,.5));
     this.pipeline.motion.active=!this.reduced&&g.mode!=='paused';
