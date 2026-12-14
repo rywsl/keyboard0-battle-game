@@ -51,6 +51,10 @@ npm run dev
 
 挥剑按左右手势移动声像，只有实际命中才播放切击。普通斩击、命中、格挡反击用试听 B，零失误整词的终结斩和装甲受击用 A，脉冲的蓄力、发射和放电用 C。闪避不会播放接触声，招架激光时叠加护盾碰撞。单词播报时自动压低战斗与环境音量。
 
+首领的裂地斩在落点喷出一线火焰，双翼连击用方向相反的切风和交叉刃光，过载三连先放电、再引爆火环。火焰是声画反馈，不产生持续伤害；闪避后地面的火线和冲击波不会跟随玩家。
+
+守卫击破时装甲局部爆炸，约 0.8 秒烧蚀消散。首领先后引爆两侧装甲和核心，约 1.5 秒消散，与机甲收剑归车并行。残骸不会继续影响战斗取景。爆炸碎片、余烬、地面余焰共用一批 160 个实例。
+
 展翼突进先收拢翼片再拍翼，喷口和六个翼尖分别带出蓝白尾迹；接触时才出现冲击环和局部闪光。钢板接收机翼、脚甲、车体的动态投影，金属反射按主光遮蔽程度衰减。脚底与车轮的接触阴影共用一批实例。
 
 晶矿前哨有冷蒸汽与晶尘，赤焰熔炉有双闸岩浆、熔壳和火星。发车时琥珀灯沿轨道亮起、短鸣两声，进站转为青色、提示一声。首领两次变招都会触发红灯、警报与岩浆涌动。整词播报时机械声、熔炉声和警报自动降低，队列读完再恢复。减少动态效果时关闭上浮粒子和熔炉激涌，警灯改为缓亮缓灭。
@@ -70,6 +74,7 @@ npm run dev
 | `src/rendering.js` | 多重采样 HDR、接触阴影、动态模糊、辉光、调色与 SMAA |
 | `src/motion.js`、`src/camera.js`、`src/world.js` | 动作节拍、分镜与角度限制、镜头避挡、登车与跨站时序 |
 | `src/mine.js`、`src/grounding.js`、`src/effects.js`、`src/skill-fx.js` | 两站与隧道、脚底与车轮接触阴影、粒子池、剑光和敌人技能特效 |
+| `src/wreck.js`、`src/pyro.js` | 装甲烧蚀、爆炸碎片、地面火线与火环 |
 | `src/atmosphere.js`、`src/signals.js`、`src/propulsion.js`、`src/fx-batch.js` | 熔岩与蒸汽、轨旁信号、翼尖与喷口尾焰、实例批次 |
 | `src/main.js`、`src/style.css` | 键盘门控、世界坐标键帽、HUD 与自适应布局 |
 | `src/lexicon.json`、`src/syllables.js` | 已核验单词、大纲印刷页码和拼写分组 |
@@ -88,7 +93,7 @@ npm run models
 node tools/build-render-fixture.mjs
 ```
 
-本地服务器启动后可运行 `node tests/http.mjs`，核对构建文件内容、全部语音资源响应和 HTTP 状态。
+本地服务器启动后可运行 `node tests/http.mjs`，核对构建文件内容、全部语音和战斗分轨响应和 HTTP 状态。
 
 首次启动性能需单独使用新浏览器进程，先不要打开游戏。该脚本自行打开首页，验证首屏已准备好装甲着色器、顶点缓冲和顶点数组，并记录俯冲期间的帧间隔：
 
@@ -111,6 +116,8 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/camera-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/atmosphere-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/skills-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/wreck-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/strike-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/tactics-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/sightlines-browser.js
 ```
