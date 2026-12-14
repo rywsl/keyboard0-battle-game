@@ -18,7 +18,7 @@ const NAMES=['铜甲守卫','晶翼守卫','重甲守卫','熔冠君王'];
 const FIRST=['ability','energy','protect','victory'];
 const ROLES=['flank','suppress','heavy','boss'];
 const WORDS=Object.keys(verified);
-const MAX_LIFE=100,WORD_HEAL=25;
+const MAX_LIFE=100,WORD_HEAL=10;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const isThreat=(b,t)=>b.hp>0&&!!b.attack&&!b.attack.contacted&&t>=b.attack.start;
 

@@ -71,17 +71,17 @@ test('errors preserve letter and queued work and remove this word critical',()=>
   assert.equal(e.perfect,false);assert.equal(e.damage,54);
   assert.equal(g.bots[0].hp,176);assert.equal(g.perfect,true);
 });
-test('a complete word restores 25 HP once, regardless of mistakes or station, capped at 100',()=>{
+test('a complete word restores 10 HP once, regardless of mistakes or station, capped at 100',()=>{
   for(const station of [0,1]){
     for(const miss of [false,true]){
-      const g=new Combat();g.start(station);g.life=60;
+      const g=new Combat();g.start(station);g.life=85;
       const result=playWord(g,miss);
       assert.equal(result.perfect,!miss);
-      assert.equal(result.healed,25);
-      assert.equal(g.life,85);
+      assert.equal(result.healed,10);
+      assert.equal(g.life,95);
       g.step(300);
-      assert.equal(g.life,85);
-      assert.equal(playWord(g).healed,15);
+      assert.equal(g.life,95);
+      assert.equal(playWord(g).healed,5);
       assert.equal(g.life,100);
     }
   }
@@ -94,17 +94,17 @@ test('no healing on pretyping, on nonfinal hits or before the last strike lands'
   g.step(g.inFlight.hitAt-g.time-1);
   assert.equal(g.life,60);assert.equal(g.completed,0);
   g.step(1);
-  assert.equal(g.life,85);assert.equal(g.completed,1);
+  assert.equal(g.life,70);assert.equal(g.completed,1);
 });
 test('a kill and a buffered follow-up heal once each, not during slow motion',()=>{
   const g=new Combat();g.start();g.life=40;g.bots[0].hp=1;
   playWord(g);
-  assert.equal(g.life,65);
+  assert.equal(g.life,50);
   for(const c of 'energy')assert.ok(g.input(c));
   g.step(600);
-  assert.ok(g.cinematic);assert.equal(g.life,65);
+  assert.ok(g.cinematic);assert.equal(g.life,50);
   until(g,()=>g.completed===2);
-  assert.equal(g.life,90);
+  assert.equal(g.life,60);
 });
 test('partial spellings, errors and paused input do not restore life',()=>{
   const g=new Combat();g.start();g.life=35;
@@ -114,7 +114,7 @@ test('partial spellings, errors and paused input do not restore life',()=>{
   g.pause();assert.ok(g.input('y'));
   assert.equal(g.input('y'),false);
   until(g,()=>g.completed===1);
-  assert.equal(g.life,60);
+  assert.equal(g.life,45);
 });
 test('partial syllable cannot block an autonomous attack',()=>{
   const g=new Combat();g.start();g.step(3000);
@@ -197,7 +197,7 @@ test('a last-beat cross-target riposte kills the attacker but settles and rotate
   g.step(1);
   assert.equal(g.cinematic.bot,attacker);assert.equal(attacker.hp,0);
   assert.equal(owner.hp,230);assert.notEqual(owner.word,'flight');
-  assert.equal(g.completed,1);assert.equal(g.life,75);assert.equal(g.lock,null);
+  assert.equal(g.completed,1);assert.equal(g.life,60);assert.equal(g.lock,null);
   assert.ok(g.input(owner.word[0]));assert.equal(g.lock,owner);
 });
 test('pause freezes enemy timers, current input, queue and cinematic',()=>{

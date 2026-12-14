@@ -64,7 +64,7 @@ async page=>{
   report(await armor.getAttribute('aria-valuenow')==='60','pretyping healed before contact');
   await page.locator('.field[data-completed="1"]').waitFor({timeout:3000});
   const healed=await armor.getAttribute('aria-valuenow');
-  report(healed==='85'&&await page.locator('.armor b').textContent()===healed,'word recovery');
+  report(healed==='70'&&await page.locator('.armor b').textContent()===healed,'word recovery');
   await page.keyboard.press('Escape');
   await page.reload();
   report(!errors.length,errors.join(', '));
