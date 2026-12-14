@@ -61,6 +61,8 @@ test('attack directions alternate within one continuous flying shot',()=>{
   assert.equal(beat(0,200).side,-beat(1,500).side);
   assert.ok(beat(0,280).flight>.9);
   assert.ok(Math.abs(beat(0,299).orbit-beat(1,300).orbit)<.01);
+  assert.ok(Math.abs(beat(0,299).bank-beat(1,300).bank)<.02);
+  assert.ok(beat(0,140).bank*beat(1,540).bank<0);
   assert.ok(Math.abs(angleDelta(-3.12,3.12))<.05);
   assert.equal(beat(1,1200).orbit,0);
 });

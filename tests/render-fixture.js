@@ -115,7 +115,14 @@ function studio(){
 }
 function arena(){
   const world=new World(canvas),game=new Combat(()=>.31);game.start();game.step(16);world.update(game,16);
-  window.renderArena={world,game};window.renderReady=true;
+  // Test-only visibility probe. Don't charge the game for triangle raycasts.
+  const blockedBy=()=>{
+    const p=world.hero.head.localToWorld(new T.Vector3(0,.08,-.08));
+    const eye=world.camera.position;
+    const ray=new T.Raycaster(eye,p.clone().sub(eye).normalize(),0,p.distanceTo(eye));
+    return world.foes.filter(f=>f.root.visible&&ray.intersectObject(f.root,true).length).map(f=>f.id);
+  };
+  window.renderArena={world,game,blockedBy};window.renderReady=true;
 }
 const query=new URLSearchParams(location.search);
 if(query.has('velocity'))velocityCheck().then(result=>{window.renderResult=result;});

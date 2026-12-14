@@ -1,0 +1,107 @@
+// On the separately built render fixture only. Step the actual game and rig
+// at <=16 ms, rendering the last two frames for valid shutter history.
+async page=>{
+  const errors=[],frames={};
+  const check=(ok,why)=>{if(!ok)throw Error(why+' '+JSON.stringify(frames))};
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')errors.push(m.text())});
+  await page.setViewportSize({width:960,height:540});
+  await page.goto(new URL('/render-fixture.html?arena',page.url()).href);
+  await page.waitForFunction(()=>window.renderReady,null,{timeout:8000});
+  await page.evaluate(()=>{
+    const {world:w,game:g,blockedBy}=renderArena,render=w.pipeline.render.bind(w.pipeline);
+    const round=x=>Math.round(x*100)/100;
+    window.begin=(station,finisher=false)=>{
+      g.reset(station);g.start(station);
+      // Fixture-only short route to the finisher. browser.js fights the
+      // full 1380 HP boss and verifies the two-way trip with real inputs.
+      if(finisher)g.bots[0].hp=1;
+    };
+    window.go=(ms,key)=>{
+      if(key===' ')g.depart();else if(key)for(const c of key)g.input(c);
+      do{
+        const dt=Math.min(ms,16);
+        g.step(dt);
+        for(const e of g.events)w.event(e,g);
+        g.events.length=0;
+        w.pipeline.render=ms<=32?render:()=>{};
+        w.update(g,dt);
+        ms-=dt;
+      }while(ms>0);
+      const h=w.hero.head,p=h.getWorldPosition(h.position.clone());
+      const front=h.getWorldDirection(h.position.clone()).negate();
+      const eye=w.camera.position;
+      const [x,y]=w.screen(p).map(Math.round);
+      const face=round(front.dot(eye.clone().sub(p).normalize()));
+      const hips=w.hero.pelvis.getWorldPosition(p.clone());
+      const tip=w.hero.tip.getWorldPosition(p.clone());
+      return {mode:g.mode,stage:w.stageIndex,station:g.station,x,y,face,blocked:blockedBy(),
+        angle:round(w.director.angle),elevation:round(w.hero.root.position.y),
+        crew:w.foes.filter(f=>f.root.visible).map(f=>f.id),hips:round(hips.y),tip:round(tip.y),
+        cart:w.cart.visible,contacts:w.grounding.mesh.count,
+        stages:w.stages.filter(s=>s.base.visible).length};
+    };
+  });
+  const shot=async(name,dt,key)=>{
+    const s=frames[name]=await page.evaluate(([dt,key])=>go(dt,key),[dt,key]);
+    await page.screenshot({path:'output/playwright/direction-'+name+'.png'});
+    check(s.x>22&&s.x<938&&s.y>20&&s.y<520,'pilot head clipped: '+name);
+    check(s.stages===1&&s.contacts<=20,'stage or shadow budget: '+name);
+    return s;
+  };
+  await page.evaluate(()=>renderArena.game.reset(0));
+  const glance=await shot('glance',3140);
+  check(glance.face>.4,'idle turn');
+  for(const word of ['ability','protect','energy']){
+    await page.evaluate(()=>{begin(0);go(450)});
+    if(word==='energy')await shot('flight',310,word);
+    const s=await shot(word,word==='energy'?425:700,word==='energy'?null:word);
+    check(s.face>.4&&!s.blocked.length,'face obscured: '+word);
+  }
+  check(frames.flight.elevation>.8&&!frames.flight.blocked.length,'flight');
+  check(frames.ability.angle*frames.protect.angle<0,'both orbit directions');
+  const chained=await page.evaluate(()=>{
+    const {game:g,world:w}=renderArena;
+    go(245);
+    const word=g.bots[1].word;
+    go(90,word);
+    return {word,angle:w.director.angle,carry:w.phrase.carry};
+  });
+  check(chained.carry>.5&&Math.abs(chained.angle)>1,'fast chain restarted the shot');
+  await page.evaluate(()=>{begin(1,true);go(500)});
+  await shot('boss',510,'victory');
+  await shot('finish',730);
+  const pose=await shot('pose',620);
+  check(pose.mode==='return'&&pose.face>.75&&pose.tip>3.4&&!pose.blocked.length,'raised sword');
+  await shot('boarding',1130);
+  const seated=await shot('seated',1125);
+  check(seated.mode==='won'&&seated.cart&&Math.abs(seated.hips-1.58)<.02&&seated.face>.75,'seat');
+  const before=await shot('tunnel',1950,' ');
+  const after=await shot('cross',50);
+  check(before.stage===1&&after.stage===0&&after.station===1&&after.mode==='depart','stage wrap');
+  check(Math.abs(before.x-after.x)<12&&Math.abs(before.y-after.y)<12,'camera cut in tunnel');
+  const braking=await shot('braking',1775);
+  check(braking.crew.length===3&&braking.cart&&braking.station===1,'approach');
+  const jump=await shot('jump',750);
+  check(jump.elevation>.65&&jump.mode==='depart','dismount');
+  const arrived=await shot('arrival',560);
+  check(!arrived.cart&&arrived.mode==='battle'&&arrived.station===0&&arrived.elevation===0,'landing');
+  const config=await page.evaluate(()=>{
+    const w=renderArena.world;
+    let draws=0,probe;
+    w.hero.head.traverseVisible(o=>{if(o.isMesh&&o.castShadow)probe=o;});
+    const before=probe.onBeforeShadow;
+    probe.onBeforeShadow=()=>draws++;
+    w.update(renderArena.game,16);
+    probe.onBeforeShadow=before;
+    return {casters:w.scene.children.filter(c=>c.isLight&&c.castShadow).length,
+      shadowSize:w.sun.shadow.mapSize.x,instanced:w.grounding.mesh.isInstancedMesh,draws};
+  });
+  check(config.casters===1&&config.shadowSize<=1536&&config.instanced&&config.draws===1,
+    'shadow budget '+JSON.stringify(config));
+  await page.evaluate(()=>{renderArena.world.reduced=true;begin(0);go(450)});
+  const reduced=await shot('reduced',735,'energy');
+  check(Math.abs(reduced.angle)<.22&&!await page.evaluate(()=>renderArena.world.pipeline.motion.active),'reduced motion');
+  check(!errors.length,errors.join('\n'));
+  return {frames,config,chained,errors};
+}
