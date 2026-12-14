@@ -31,7 +31,9 @@ npm run dev
 - 击破时短暂慢动作并拉近镜头，此时允许预输下一词，镜头结束后再执行。这个例外最多缓存一词。
 - 停止输入时敌人继续攻击。Esc 或右下角按钮暂停，切换到后台会自动暂停。
 - 机体生命耗尽后点击「重新挑战」重试当前站。清场后约 3 秒收翼坐稳，按空格发车，约 5 秒穿过隧道、到站并跃下矿车，落地才开始下一场战斗。
-- 首领为长血条持续战，65% 和 30% 血量阈值切换招式。没有锁血或固定完成词数。
+- 守卫错峰轮攻。铜甲左右手冲锋连刺，晶翼连续扫射三发脉冲，重甲跃起砸出地面冲击波。三只、两只、单只在场时，合计持续秒伤分别约为 22.2、20、15。
+- 首领按剩余血量切换招式：高于 65% 时熔岩裂地斩（20 秒伤），降至 65% 时双翼交叉斩（25 秒伤），降至 30% 时过载三连（30 秒伤）。每段攻击都要单独招架，没有锁血或固定完成词数。
+- 秒伤按不招架的完整攻击周期计算，不含登场等待和斩杀慢动作。两站首击都在开战 2 秒后命中。
 - 右下角可切换声音，战斗时还可暂停。语音只读预生成的整词；环境声、战斗音效与警报在本机合成，不请求麦克风权限。
 
 ## 本阶段范围
@@ -64,7 +66,7 @@ npm run dev
 | `src/geometry.js`、`src/models.js` | 场景几何缓存、材质、角色入口与矿车 |
 | `src/rendering.js` | 多重采样 HDR、接触阴影、动态模糊、辉光、调色与 SMAA |
 | `src/motion.js`、`src/camera.js`、`src/world.js` | 动作节拍、分镜与角度限制、镜头避挡、登车与跨站时序 |
-| `src/mine.js`、`src/grounding.js`、`src/effects.js` | 两站与隧道、脚底与车轮接触阴影、粒子池和剑光 |
+| `src/mine.js`、`src/grounding.js`、`src/effects.js`、`src/skill-fx.js` | 两站与隧道、脚底与车轮接触阴影、粒子池、剑光和敌人技能特效 |
 | `src/atmosphere.js`、`src/signals.js`、`src/propulsion.js`、`src/fx-batch.js` | 熔岩与蒸汽、轨旁信号、翼尖与喷口尾焰、实例批次 |
 | `src/main.js`、`src/style.css` | 键盘门控、世界坐标键帽、HUD 与自适应布局 |
 | `src/lexicon.json`、`src/syllables.js` | 已核验单词、大纲印刷页码和拼写分组 |
@@ -97,6 +99,7 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/direction-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/camera-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/atmosphere-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/skills-browser.js
 ```
 
 浏览器、页面及 CLI 需要提前可用。首次获取 CLI 可能联网。渲染检查会切换至独立测试页，重跑战斗前请先回到游戏首页。验证截图和导出模型放在忽略的 `output` 目录。测试结果、环境和覆盖边界见 `VERIFICATION.md`。
