@@ -1,0 +1,178 @@
+import * as T from 'three';
+
+// Hard-surface sheets are authored in the same axes as the character turnaround.
+// Each rigid island is attached to one bone, so neither paint nor hinges stretch.
+export const sides = [-1, 1];
+export const paint = (hex, metal=.38, rough=.32, energy=0) =>
+  ({color:new T.Color(hex), metal, rough, energy});
+export const steel=paint(0x8e98a6,.84,.28), iron=paint(0x424857,.74,.36),
+  seal=paint(0x141520,.23,.54), black=paint(0x252636,.61,.38);
+
+const alloy=new T.MeshStandardMaterial({vertexColors:true});
+alloy.onBeforeCompile=shader=>{
+  shader.vertexShader='attribute vec3 alloy; varying vec3 spec; varying vec3 rest;\n'+
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n spec=alloy;rest=position;');
+  shader.fragmentShader='varying vec3 spec; varying vec3 rest;\n'+shader.fragmentShader
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vec3 k=fract(floor(rest*vec3(430.,1260.,430.))*vec3(.147,.173,.093));
+      k+=dot(k,k.yzx+43.7);
+      float grain=(fract((k.x+k.y)*k.z)-.5)*(1.-smoothstep(.002,.012,length(fwidth(rest))));
+      roughnessFactor=spec.y+.12*grain;
+      diffuseColor.rgb*=1.+.075*grain;`)
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=spec.x;')
+    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=diffuseColor.rgb*spec.z;');
+};
+alloy.customProgramCacheKey=()=> 'articulated-metal-v2';
+
+const V=(a)=>new T.Vector3(...a);
+const center=row=>row.reduce((v,p)=>v.add(p),new T.Vector3()).divideScalar(row.length);
+const signed=(t,q)=>Math.sign(t)*Math.abs(t)**q;
+const circle=(n,fn)=>Array.from({length:n},(_,i)=>fn(2*Math.PI*i/n,i));
+const unitY=new T.Vector3(0,1,0);
+const unitZ=new T.Vector3(0,0,1);
+
+export function chassis(parent,name,scale,floor,reverse=false){
+  const root=new T.Group();
+  root.name=name; parent.add(root);
+  const frame=new T.Group();
+  root.add(frame);
+  if(reverse)frame.rotation.y=Math.PI;
+  const bones=[],parts=[];
+  const rig={root,frame,bones,parts,scale};
+  const base=new Surface(rig,frame,new T.Vector3(0,floor,0),1);
+  rig.part=(...args)=>base.part(...args);
+  rig.finish=()=>{
+    for(const p of parts)p.flush();
+    parts.length=0;
+    root.updateMatrixWorld(true);
+    rig.skeleton=new T.Skeleton(bones);
+    return rig;
+  };
+  return rig;
+}
+
+class Surface {
+  constructor(rig,node,origin,side){
+    this.rig=rig;this.node=node;this.origin=origin;this.side=side;
+    this.positions=[];this.colors=[];this.spec=[];this.normals=[];this.indices=[];
+  }
+  part(name,x,y,z,side=this.side){
+    const p=new T.Vector3(side*x,y,z),b=new T.Bone();
+    b.name=name+(side===-1?'.L':arguments.length===5||this.origin.x!==0?'.R':'');
+    b.position.copy(p).sub(this.origin).multiplyScalar(this.rig.scale);
+    b.position.y*=-1;
+    this.node.add(b);
+    this.rig.bones.push(b);
+    const part=new Surface(this.rig,b,p,side);
+    this.rig.parts.push(part);
+    return part;
+  }
+  bilateral(draw){
+    const s=this.side;
+    for(const side of sides){this.side=side;draw(this,side);}
+    this.side=s;
+  }
+  flush(){
+    if(!this.positions.length)return;
+    const g=new T.BufferGeometry();
+    for(const [name,data] of Object.entries({position:this.positions,color:this.colors,normal:this.normals,alloy:this.spec}))
+      g.setAttribute(name,new T.Float32BufferAttribute(data,3));
+    g.setIndex(this.indices);
+    g.computeBoundingSphere();
+    const mesh=new T.Mesh(g,alloy);
+    mesh.name=this.node.name+'.plates';
+    mesh.castShadow=mesh.receiveShadow=true;
+    this.node.add(mesh);
+    this.positions=this.colors=this.normals=this.spec=this.indices=null;
+  }
+  vertex(p,n,m,shade){
+    this.positions.push((p.x*this.side-this.origin.x)*this.rig.scale,(this.origin.y-p.y)*this.rig.scale,(p.z-this.origin.z)*this.rig.scale);
+    this.normals.push(n.x*this.side,-n.y,n.z);
+    this.colors.push(m.color.r*shade,m.color.g*shade,m.color.b*shade);
+    this.spec.push(m.metal,m.rough,m.energy);
+    return this.positions.length/3-1;
+  }
+  // Loft corresponding contours. Smooth around rolled sections, retaining
+  // sharp transitions between courses and hard facets at panel boundaries.
+  loft(m,rows,soft=false,tones=[]){
+    const n=rows[0].length,axis=center(rows.at(-1)).sub(center(rows[0]));
+    const first=rows[0];
+    const normal=first.reduce((v,p,i)=>v.add(p.clone().cross(first[(i+1)%n])),new T.Vector3());
+    if(normal.dot(axis)<0)for(const row of rows)row.reverse();
+    const tri=(a,b,c)=>this.side===1?this.indices.push(a,c,b):this.indices.push(a,b,c);
+    for(const end of [0,rows.length-1]){
+      const row=rows[end],c=center(row);
+      const d=new T.Vector3().subVectors(row[1],row[0]).cross(row[2].clone().sub(row[0])).normalize();
+      if(!d.lengthSq())d.copy(axis).normalize();
+      if(d.dot(axis)*(end?1:-1)<0)d.negate();
+      const tint=tones[end]??1;
+      const start=this.vertex(c,d,m,tint);
+      for(const pt of row)this.vertex(pt,d,m,tint);
+      for(let i=0;i<n;i++){
+        const a=start+1+i,b=start+1+(i+1)%n;
+        if(end)tri(start,a,b);else tri(start,b,a);
+      }
+    }
+    for(let k=1;k<rows.length;k++){
+      const a=rows[k-1],b=rows[k];
+      const normals=a.map((p,i)=>{
+        const j=(i+1)%n;
+        return b[j].clone().sub(p).cross(b[i].clone().sub(a[j])).normalize();
+      });
+      const shade=tones[k-1]??1,tone=tones[k]??1;
+      if(soft){
+        const start=this.positions.length/3;
+        for(let i=0;i<n;i++){
+          const norm=normals[i].clone().add(normals[(i+n-1)%n]).normalize();
+          this.vertex(a[i],norm,m,shade);
+          this.vertex(b[i],norm,m,tone);
+          const u=start+2*i,v=start+2*((i+1)%n);
+          tri(u,v,v+1);tri(u,v+1,u+1);
+        }
+      }else for(let i=0;i<n;i++){
+        const j=(i+1)%n,norm=normals[i],u=this.vertex(a[i],norm,m,shade);
+        this.vertex(a[j],norm,m,shade);this.vertex(b[j],norm,m,tone);this.vertex(b[i],norm,m,tone);
+        tri(u,u+1,u+2);tri(u,u+2,u+3);
+      }
+    }
+  }
+  // [height from top, lateral centre, depth, lateral radius, depth radius]
+  hull(m,sections,power=.62,count=12,smooth=false){
+    const rows=sections.map(([y,x,z,w,d])=>circle(count,a=>new T.Vector3(
+      x+w*signed(Math.cos(a),power),y,z+d*signed(Math.sin(a),power))));
+    this.loft(m,rows,smooth,sections.map((r,i)=>r[5]??(i===0||i===rows.length-1?.73:1)));
+  }
+  // Raised pressed plate, with a directional extrusion into its carrier.
+  plate(m,points,into=3,rise=1.2){
+    const delta=typeof into==='number'?new T.Vector3(0,0,into):V(into);
+    const crown=delta.clone().normalize().multiplyScalar(-rise);
+    const rim=points.map(V),mid=center(rim);
+    const chamfer=Math.min(.24,Math.max(.035,1.2/rim[0].distanceTo(mid)));
+    const row=(t,f)=>rim.map(p=>p.clone().lerp(mid,t).addScaledVector(delta,f));
+    this.loft(m,[row(.09,1),row(0,.74),row(0,.13),row(chamfer,0),
+      row(.74,0).map(v=>v.add(crown))],false,[.43,.65,.76,1.09,1]);
+  }
+  rod(m,from,to,r,end=r,n=12){
+    const a=V(from),b=V(to),dir=b.clone().sub(a).normalize();
+    const u=dir.clone().cross(Math.abs(dir.y)<.94?unitY:unitZ).normalize(),v=dir.clone().cross(u);
+    const ring=(p,size)=>circle(n,t=>p.clone().addScaledVector(u,size*Math.sin(t)).addScaledVector(v,size*Math.cos(t)));
+    this.loft(m,[ring(a,r),ring(b,end)],n>=10);
+  }
+  pipe(m,path,r,n=8){
+    const curve=new T.CatmullRomCurve3(path.map(V)),steps=(path.length-1)*3;
+    const {normals,binormals}=curve.computeFrenetFrames(steps,false);
+    this.loft(m,curve.getSpacedPoints(steps).map((p,i)=>circle(n,a=>
+      p.clone().addScaledVector(normals[i],Math.sin(a)*r).addScaledVector(binormals[i],Math.cos(a)*r))),true);
+  }
+  hinge(x,y,z,r,trim=steel){
+    const disc=(m,start,end,size)=>this.rod(m,[x+start*r,y,z],[x+end*r,y,z],size*r,size*r,20);
+    disc(seal,-1,1,1);disc(iron,.9,1.16,.87);disc(trim,1.15,1.24,.71);
+    disc(black,1.23,1.26,.57);disc(steel,1.25,1.31,.35);
+    this.rod(seal,[x+1.3*r,y,z],[x+1.35*r,y,z],r*.16,r*.16,6);
+  }
+  rivet(x,y,z,r=1.6,back=false){
+    const dz=back?1:-1;
+    this.rod(iron,[x,y,z-dz*r],[x,y,z+dz*.45],r,r*.84,8);
+    this.rod(seal,[x,y,z+dz*.45],[x,y,z+dz*.55],r*.45,r*.45,6);
+  }
+}

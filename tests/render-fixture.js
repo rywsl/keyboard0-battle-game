@@ -49,9 +49,19 @@ function portrait(id){
   model.legs[0].rotation.x=-.06;model.legs[1].rotation.x=.06;
   const height=id===3?4.6:3.4;
   const c=new T.PerspectiveCamera(34,innerWidth/innerHeight,.1,60);c.position.set(id<0?4.6:4.1,height*.8,id===3?10:8);c.lookAt(0,height*.48,0);c.updateMatrixWorld();
-  const pipeline=new RenderPipeline(r,s,c,{reduced:true});pipeline.resize(innerWidth,innerHeight);
+  const view=query.get('view');
+  let camera=c;
+  if(view){
+    const h=id===3?5.12:id<0?3.48:3.7,w=h*innerWidth/innerHeight;
+    camera=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,35);
+    camera.position.set(0,h*.46,9);camera.lookAt(0,h*.46,0);
+    for(const b of model.bones??[])b.rotation.set(0,0,0);
+    model.root.rotation.y=Number(view)*Math.PI/180;
+    if(id<0){model.blade.visible=false;model.stored.visible=true;}
+  }
+  const pipeline=new RenderPipeline(r,s,camera,{reduced:true});pipeline.resize(innerWidth,innerHeight);
   requestAnimationFrame(()=>{pipeline.render(16.667);window.renderReady=true;});
-  window.renderStudy={r,s,c,model,pipeline};
+  window.renderStudy={r,s,c:camera,model,pipeline};
 }
 function arena(){
   const world=new World(canvas),game=new Combat(()=>.31);game.start();game.step(16);world.update(game,16);

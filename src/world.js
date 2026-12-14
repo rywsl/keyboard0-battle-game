@@ -1,9 +1,7 @@
+import {posePilot} from './actors/pose.js';
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
-import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
-import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
-import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {RenderPipeline} from './rendering.js';
 import {mine} from './mine.js';
 import {player,foe,cart} from './models.js';
 import {glow} from './geometry.js';
@@ -36,22 +34,18 @@ export class World {
   constructor(canvas){
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure=1.02;
+    this.renderer.toneMappingExposure=1.07;
     this.renderer.shadowMap.enabled=true;
     this.renderer.shadowMap.type=T.PCFSoftShadowMap;
     this.scene=new T.Scene();
     const pmrem=new T.PMREMGenerator(this.renderer),env=new RoomEnvironment();
     this.environment=pmrem.fromScene(env,.025);
     this.scene.environment=this.environment.texture;
-    this.scene.environmentIntensity=.88;
+    this.scene.environmentIntensity=.62;
     env.dispose();pmrem.dispose();
-    this.composer=new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene,new T.PerspectiveCamera()));
-    this.bloom=new UnrealBloomPass(new T.Vector2(1280,720),.29,.55,1.15);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
     this.camera=new T.PerspectiveCamera(45,1,.12,190);
-    this.composer.passes[0].camera=this.camera;
+    this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.pipeline=new RenderPipeline(this.renderer,this.scene,this.camera,{reduced:this.reduced});
     this.stages=[mine(this.scene,false),mine(this.scene,true)];
     this.hero=player(this.scene);
     this.foes=[0,1,2,3].map(id=>foe(this.scene,id));
@@ -67,23 +61,24 @@ export class World {
         side:T.DoubleSide,opacity:i===2?.19:.75,depthWrite:false}));
       this.shield.add(mesh);
     }
-    this.scene.add(new T.HemisphereLight(0xc7dbea,0x10202b,.57));
-    this.rim=new T.DirectionalLight(0x7bb4c6,2.1);
-    this.rim.position.set(-3,6,-8);
-    const sun=new T.DirectionalLight(0xffead5,2.7);
-    sun.position.set(-5,10,6);
+    this.scene.add(new T.HemisphereLight(0xc7dbea,0x101722,.28));
+    this.rim=new T.DirectionalLight(0x7bb4c6,3.25);
+    this.rim.position.set(4,5,-7);
+    const sun=new T.DirectionalLight(0xffe4c7,3.8);
+    sun.position.set(-5,8,2);
     sun.castShadow=true;
     sun.shadow.mapSize.set(2048,2048);
     Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:1,far:40});
     sun.shadow.bias=-.00022;
-    sun.shadow.normalBias=.07;
-    const fill=new T.DirectionalLight(0xb5d4ff,.8);
+    sun.shadow.normalBias=.025;
+    const fill=new T.DirectionalLight(0xb5d4ff,.3);
     fill.position.set(-6,1,5);
     this.scene.add(this.rim,sun,fill);
+    this.heroLight=new T.PointLight(0x52d6ff,2.4,3.2,2);
+    this.scene.add(this.heroLight);
     this.red=new T.PointLight(0xff4018,0,7);
     this.scene.add(this.red);
     this.eye=vec();this.look=vec(0,1.6,-1.3);
-    this.reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reset(0);
     this.resize();
   }
@@ -109,6 +104,7 @@ export class World {
     this.elapsed=0;
     this.look.set(0,1.6,-1.3);
     this.snap=true;
+    this.pipeline.reset();
   }
 
   resize(){
@@ -119,10 +115,9 @@ export class World {
     this.compact=aspect<1.11;
     this.camera.fov=Math.max(38,2*Math.atan((this.compact?.478:.562)/aspect)*180/Math.PI);
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.65,Math.sqrt(2800000/(w*h))));
+    this.renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,1.25),1.75,Math.sqrt(3200000/(w*h))));
     this.renderer.setSize(w,h,false);
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.setSize(w,h);
+    this.pipeline.resize(w,h);
     this.snap=true;
   }
 
@@ -132,13 +127,13 @@ export class World {
   }
   head(bot){
     const f=this.foes[bot.id];
-    return this.screen(local(f.root,0,bot.boss?3.35:bot.id===0?2.92:bot.id===1?3.06:2.86,0));
+    return this.screen(local(f.root,0,f.headHeight,0));
   }
   contact(bot){
     return local(this.foes[bot.id].root,-.32,1.88,.61);
   }
   keyPosition(game){
-    if(game.slot?.danger)return this.screen(local(this.hero.arms[0],0,-.65,-.1));
+    if(game.slot?.danger)return this.screen(local(this.hero.limbs[0].wrist,0,0,-.12));
     if(game.slot?.action==='展翼突进')return this.screen(local(this.hero.wings[1],.45,-.15,.1));
     return this.screen(this.contact(game.lock));
   }
@@ -167,7 +162,7 @@ export class World {
     }
     if(e.type==='parry'){
       this.clash=e;this.kick={t:e.t,strength:.13};
-      this.particles.burst(local(this.hero.arms[0],0,-.56,-.16),e.t,0xe4faff,55,1.2);
+      this.particles.burst(local(this.hero.limbs[0].wrist,0,0,-.12),e.t,0xe4faff,55,1.2);
     }
     if(e.type==='hit'){
       const f=this.foes[e.bot.id];f.hit=e.t;
@@ -206,13 +201,15 @@ export class World {
       root.rotation.y=Math.atan2(this.hero.root.position.x-root.position.x,this.hero.root.position.z-root.position.z);
       root.rotation.x=-.16*recoil-fall*.96+attack*.2;
       root.rotation.z=fall*.22;
-      body.position.y=1.71+.018*wobble-.1*prep*(1-attack);
+      body.position.y=f.bodyRestY+.018*wobble-.1*prep*(1-attack);
       body.rotation.y=.025*wobble+prep*.45*(1-attack)-attack*.58;
       body.rotation.x=attack*.1;
-      arms[0].rotation.set(-.03*wobble-prep*.46+attack*.6,0,-.13-prep*.32);
-      arms[1].rotation.set(.07*wobble-prep*1.5+attack*2.95,attack*.22,.13+prep*.38-attack*.3);
+      arms[0].rotation.set(-.16-.03*wobble-prep*.46+attack*.6,.08,-.11-prep*.32);
+      arms[1].rotation.set(-.09+.07*wobble-prep*1.5+attack*2.95,attack*.22,.16+prep*.38-attack*.3);
       crown.rotation.z=.035*Math.sin(clock*1.8)+prep*.15+attack*.2;
-      for(let i=0;i<2;i++){legs[i].rotation.x=(i?1:-1)*attack*.38;legs[i].rotation.z=(i?1:-1)*prep*.05;}
+      if(f.head){f.head.rotation.y=-body.rotation.y*.38;f.head.rotation.x=-.035+prep*.07;}
+      if(f.cape){f.cape.rotation.x=.08+Math.sin(clock*2.7)*.055+attack*.18;f.cape.rotation.z=Math.sin(clock*1.9)*.035;}
+      for(let i=0;i<2;i++){legs[i].rotation.x=(i?1:-1)*(.035+attack*.38);legs[i].rotation.z=(i?1:-1)*(.04+prep*.05);}
       if(isThreat(b,t)){
         this.red.position.copy(local(body,0,.26,1));this.red.intensity=3+(1+Math.sin(clock*14))*2;
       }
@@ -243,7 +240,7 @@ export class World {
     const leap=g.mode==='return'?smooth(sat((t-g.since)/1000)):onCart?1:0;
     const depart=g.mode==='depart'?sat((t-g.since)/1850):0,drive=depart*depart*19;
     const idle=this.reduced?0:Math.sin(clock*2.96);
-    const {root,body,head,wings,arms,legs,blade,tip,elbows,knees}=this.hero;
+    const {root,body,wings,blade,tip,limbs}=this.hero;
     this.stages[this.station].update(clock);
     this.placeFoes(g,clock,dt);
     const mark=g.cinematic?.bot??g.lock??this.focus;
@@ -267,31 +264,13 @@ export class World {
     root.rotation.z=sidestep?-pulse*.19:0;
     if(g.mode==='dead')root.position.y+=(-.52-root.position.y)*dt;
     const side=a?.index%2?1:-1;
-    body.position.y=2.02+idle*.012+pulse*(dash?.17:rising?.12:.03);
-    body.rotation.y=block?-.3*pulse:spinning?cut*side*1.7:(cut*.72-anticipation)*side;
-    body.rotation.x=block?.15*pulse:finish?-.23*cut:anticipation*.3-cut*.12;
-    head.rotation.y=-body.rotation.y*.35;
-    arms[0].rotation.set(.1+idle*.025+(block?-1.25*pulse:cut*.2),0,-.13-pulse*(block?.5:.28));
-    arms[1].rotation.set(.1+(block?-1.45*pulse:rising?cut*1.35:-cut*.95)+anticipation,cut*.32,.2+(block?pulse*.45:side*cut*.65));
-    if(elbows){elbows[0].rotation.x=block?-1.0*pulse:-.12;elbows[1].rotation.x=-.24-anticipation*1.8+(counter?cut*.3:0);}
-    blade.rotation.order='YXZ';
-    blade.rotation.z=-1.05+(block?.4*pulse:(rising?1:-1)*side*(cut*2.2-anticipation*.8));
-    blade.rotation.y=.15+(spinning?cut*1.8:cut*.4);
-    blade.rotation.x=block?-.9*pulse:finish?-.5*cut:.12*cut;
-    blade.visible=!onCart;
-    for(let i=0;i<2;i++){
-      const s=i*2-1;
-      wings[i].rotation.z=s*(idle*.016-leap*.17+pulse*(dash?.46:finish?.24:.09));
-      wings[i].rotation.y=s*(.03+pulse*(dash?.28:.09));
-      legs[i].rotation.x=s*(.05+cut*.35+Math.sin(Math.PI*leap)*.6);
-      legs[i].rotation.z=s*(.02+pulse*.04);
-      if(knees)knees[i].rotation.x=.05+pulse*(i?.22:.12);
-    }
+    posePilot(this.hero,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
+      sidestep,dash,finish,onCart,leap,recoil,thrust:a?.action==='破绽突刺'});
     g.hero.x=root.position.x;g.hero.z=root.position.z;
     this.cart.visible=onCart;this.cart.position.set(0,-.02,2.18-drive);
     this.shield.visible=!!((block&&u<1)||(this.clash&&t-this.clash.t<150));
     if(this.shield.visible){
-      this.shield.position.copy(local(arms[0],0,-.55,-.12));
+      this.shield.position.copy(local(limbs[0].wrist,0,0,-.12));
       this.shield.quaternion.copy(this.camera.quaternion);this.shield.rotation.z+=.524;
       this.shield.scale.setScalar(.63+pulse*.22);
     }
@@ -334,6 +313,8 @@ export class World {
     this.camera.fov=lerp(this.camera.fov,baseFov-zoom,dt*.5);this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.look);this.camera.updateMatrixWorld();
     this.particles.update(t,this.camera);
-    this.composer.render();this.snap=false;
+    this.heroLight.position.copy(local(body,0,.1,.5));
+    this.pipeline.motion.active=!this.reduced&&g.mode!=='paused';
+    this.pipeline.render(ms);this.snap=false;
   }
 }

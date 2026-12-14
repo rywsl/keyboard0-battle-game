@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeGeometries,toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Geometry is baked once per rigid part. No draw call per panel, rivet or light.
 // A tile of brushed metal, chipped paint and grime. Project in part space
@@ -32,12 +32,39 @@ function finish(){
 }
 const grain=finish();
 const coat=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.57,
-  roughness:.43,roughnessMap:grain,bumpMap:grain,bumpScale:.0007});
+  roughness:.36,roughnessMap:grain,bumpMap:grain,bumpScale:.0013});
 const alloy=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.92,roughness:.27,bumpMap:grain,bumpScale:.0006});
 const darkMetal=new T.MeshStandardMaterial({vertexColors:true,metalness:.78,roughness:.39});
-const whiteCoat=new T.MeshPhysicalMaterial({vertexColors:true,map:grain,metalness:.24,roughness:.37,clearcoat:.25,clearcoatRoughness:.28});
-const led=new T.MeshBasicMaterial({vertexColors:true});
+const whiteCoat=new T.MeshPhysicalMaterial({vertexColors:true,map:grain,metalness:.32,roughness:.29,clearcoat:.48,clearcoatRoughness:.22});
+const led=new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(2.35,2.35,2.35)});
 const materials=[coat,led,alloy,darkMetal,whiteCoat];
+// Stable part-space variation breaks up broad plastic-looking highlights.
+// fwidth filters the micro finish when armor gets small on screen.
+for(const material of [coat,alloy,darkMetal,whiteCoat]){
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vPartPosition;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvPartPosition=position;');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',/* glsl */`#include <common>
+      varying vec3 vPartPosition;
+      float surfaceHash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+      float surfaceNoise(vec3 p){
+        vec3 cell=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+        return mix(mix(mix(surfaceHash(cell),surfaceHash(cell+vec3(1,0,0)),f.x),
+          mix(surfaceHash(cell+vec3(0,1,0)),surfaceHash(cell+vec3(1,1,0)),f.x),f.y),
+          mix(mix(surfaceHash(cell+vec3(0,0,1)),surfaceHash(cell+vec3(1,0,1)),f.x),
+          mix(surfaceHash(cell+vec3(0,1,1)),surfaceHash(cell+vec3(1,1,1)),f.x),f.y),f.z);
+      }
+    `).replace('#include <color_fragment>',/* glsl */`#include <color_fragment>
+      float patina=surfaceNoise(vPartPosition*31.0);
+      float micro=surfaceNoise(vPartPosition*vec3(180.0,940.0,180.0));
+      float microWeight=1.0-smoothstep(.002,.016,length(fwidth(vPartPosition)));
+      diffuseColor.rgb*=.90+.14*patina+.035*(micro-.5)*microWeight;
+    `).replace('#include <roughnessmap_fragment>',/* glsl */`#include <roughnessmap_fragment>
+      roughnessFactor=clamp(roughnessFactor+.10*(patina-.45)+.05*(micro-.5)*microWeight,.19,.68);
+    `);
+  };
+  material.customProgramCacheKey=()=> 'crystal-armor-finish-v1';
+}
 const shapes=new Map();
 function stock(key,build){
   if(!shapes.has(key)) shapes.set(key,build());
@@ -53,8 +80,15 @@ function paint(parent,shape,color,x,y,z,w,h,d,rx,ry,rz){
   const geo=shape.index?shape.toNonIndexed():shape.clone();
   const c=new T.Color(color<0? -color:color);
   const n=geo.attributes.position.count, colors=new Float32Array(n*3);
-  for(let i=0;i<n;i++)c.toArray(colors,i*3);
+  const wear=geo.getAttribute('wear');
+  for(let i=0;i<n;i++){
+    if(color>=0&&wear){
+      const edge=wear.getX(i);
+      c.clone().lerp(new T.Color(0x9da7a9),edge*.22).multiplyScalar(1+edge*.12).toArray(colors,i*3);
+    }else c.toArray(colors,i*3);
+  }
   geo.setAttribute('color',new T.BufferAttribute(colors,3));
+  geo.deleteAttribute('wear');
 
   geo.scale(w,h,d);
   geo.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx||0,ry||0,rz||0,'YXZ')));
@@ -105,10 +139,34 @@ export function tube(g,c,x,y,z,rt,rb,h,n=10,...rot){
   const shape=stock('c'+n+':'+ratio,()=>new T.CylinderGeometry(ratio,1,1,n));
   paint(g,shape,c,x,y,z,rb,h,rb,...rot);
 }
+export function dome(g,c,x,y,z,w,h,d,...rot){
+  paint(g,stock('dome',()=>new T.SphereGeometry(.5,24,14)),c,x,y,z,w,h,d,...rot);
+}
+// Extruded silhouettes keep shoulder, visor and skirt shapes tied to the art.
+export function panel(g,c,points,x,y,z,depth=.07,...rot){
+  const shape=new T.Shape();
+  points.forEach(([px,py],i)=>i?shape.lineTo(px,py):shape.moveTo(px,py));
+  shape.closePath();
+  const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSize:.008,bevelThickness:.009,bevelSegments:2,steps:1});
+  geo.translate(0,0,-depth/2);
+  paint(g,geo,c,x,y,z,1,1,1,...rot);geo.dispose();
+}
+export function crystal(g,c,x,y,z,w,h,d,rz=0,rx=0){
+  const shape=stock('gem',()=>{
+    const points=[],n=5;
+    const at=(i,y,r)=>[Math.cos(i*Math.PI*2/n)*r,y,Math.sin(i*Math.PI*2/n)*r];
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n,a=at(i,.15,.5),b=at(j,.15,.5),u=at(i,.7,.35),v=at(j,.7,.35);
+      points.push([0,0,0],b,a,a,b,u,b,v,u,u,v,[0,1,0]);
+    }
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));geo.computeVertexNormals();return geo;
+  });
+  paint(g,shape,c,x,y,z,w,h,d,rx,0,rz);
+}
 // Chamfered octagonal plates with independently tapered top, toe, and back.
 const outline=[[-.32,.5],[.32,.5],[.5,.30],[.5,-.33],[.30,-.5],[-.30,-.5],[-.5,-.33],[-.5,.30]];
 function shell(top,bottom,bevel){
-  const pts=[];
+  const pts=[],wear=[];
   const rings=[[-.5,1-bevel],[-.34,1],[.34,1],[.5,1-bevel]].map(([z,s])=>
     outline.map(([x,y])=>[x*s*(y>0?top:bottom),y*s,z]));
   for(let i=0;i<8;i++){
@@ -121,8 +179,10 @@ function shell(top,bottom,bevel){
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pts.flat(),3));
+  for(const p of pts)wear.push(Math.abs(p[2])<.4?1:0);
+  geo.setAttribute('wear',new T.Float32BufferAttribute(wear,1));
   geo.computeVertexNormals();
-  return geo;
+  return toCreasedNormals(geo,Math.PI*.31);
 }
 export function armor(g,c,x,y,z,w,h,d,rz=0,top=1,bottom=1,rx=0,ry=0){
   const shape=stock('p'+top+':'+bottom,()=>shell(top,bottom,.095));
