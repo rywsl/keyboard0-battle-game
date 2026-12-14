@@ -1,6 +1,7 @@
 import * as T from 'three';
-import {pivot,box,tube,shard,ring,bake,glow,radial} from './geometry.js';
+import {pivot,box,tube,shard,crystal,ring,bake,glow,radial} from './geometry.js';
 import {RAIL} from './motion.js';
+import {atmosphere} from './atmosphere.js';
 
 const pi=Math.PI;
 // The two stages share exactly the same middle span. Halfway along it the
@@ -31,6 +32,51 @@ function passage(parent,center,from,to){
   }
 }
 
+// Pressure vents at the outpost; armoured casting gates over the furnace
+// channels. Keep the spillways outside the playable rail and foot positions.
+function machinery(parent,forge){
+  const iron=0x434954,dark=0x182128;
+  for(const s of [-1,1]){
+    const x=s*6.3;
+    for(const [px,z] of [[s*8.25,2.1],[x,-6.82]]){
+      if(forge&&px===x)continue;
+      tube(parent,dark,px,.08,z,.52,.63,.16,12);
+      tube(parent,iron,px,.18,z,.39,.48,.1,12);
+      tube(parent,forge?-0xed6617:-0x59cbe9,px,.24,z,.34,.34,.03,12);
+      for(let i=-2;i<=2;i++)box(parent,dark,px+i*.125,.27,z,.061,.07,.61);
+    }
+    if(!forge){
+      for(let i=0;i<7;i++){
+        const h=[1.6,3.1,2.2,4.58,3.82,2.63,1.35][i];
+        const dx=s*(7.89+(i-3)*.19),z=-8.28+(i%3)*.52,lean=-s*(i-3)*.14;
+        crystal(parent,i%2?0x2b708e:0x1d455c,dx,-.27,z,.96,h,1.04,lean);
+        shard(parent,-0x48b6da,dx,.06,z+.4,.095,h*.72,.08,lean,-.045);
+      }
+      glow(parent,0x50d6fa,s*7.74,1.65,-6.98,4.8,5.7,.4);
+      continue;
+    }
+    const gate=pivot(parent,x,0,-7.65);
+    box(gate,dark,0,2.9,-.56,2.32,6.3,1.);
+    box(gate,iron,0,4.89,.02,2.93,1.37,.91);
+    box(gate,dark,0,4.45,.19,2.68,.64,.81);
+    box(gate,-0xff941a,0,4.17,.26,1.73,.09,.64);
+    for(let n=-3;n<=3;n++)box(gate,0xc78638,n*.32,4.57,.61,.14,.51,.03,0,0,-.47);
+    for(const d of [-1,1]){
+      tube(gate,iron,d*1.14,3.7,0,.24,.24,7.7);
+      for(let k=0;k<6;k++)tube(gate,dark,d*1.14,.44+k*1.32,0,.28,.28,.14);
+      box(parent,dark,x+d*1.06,.059,0,.17,.21,16.8);
+      box(parent,0x734636,x+d*1.06,.19,0,.15,.065,16.8);
+    }
+    for(let i=-3;i<=3;i++){
+      const z=i*2.4;
+      for(const d of [-1,1])box(parent,iron,x+d*1.06,.17,z,.22,.18,.32);
+      if(Math.abs(i)===2)for(let n=-2;n<=2;n++)box(parent,dark,x,.11,z+n*.24,2.12,.11,.11);
+    }
+    glow(parent,0xff4906,x,2.36,-6.79,5.35,7,.72);
+    glow(parent,0xff7317,x,.25,-6.41,5.22,2.2,.95);
+  }
+}
+
 export function mine(scene,forge){
   const base=pivot(scene),lit=forge?0xff7436:0x7fdfec,white=0xc6d0d6;
   const steel=forge?0x393330:0x29383d,dark=0x151d21,iron=0x465052;
@@ -42,6 +88,7 @@ export function mine(scene,forge){
   for(let z=-60;z<38;z+=2.4){
     for(const sign of [-1,1]){
       for(let i=0;i<5;i++){
+        if(forge&&i===2&&Math.abs(z)<8)continue;
         const x=sign*(2.1+i*2.1);
         box(base,i%3===0?0x404b50:0x303b40,x,-.11,z,2.078,.22,2.372);
         for(const s of [-1,1]){
@@ -67,10 +114,11 @@ export function mine(scene,forge){
     }
     for(let i=0;i<4;i++)box(base,iron,0,-.06,z-.9+i*.6,1.7,.1,.17);
   }
+  machinery(base,forge);
   // Worn landing paint, docking machinery and scattered deck fittings.
   for(const s of [-1,1]){
     for(let i=0;i<7;i++){
-      box(base,0x8e7a43,s*(6+i*.22),.017,5.6,.1,.017,1.7,0,s*.55);
+      box(base,0x8e7a43,s*((forge?7.9:6)+i*.22),.017,5.6,.1,.017,1.7,0,s*.55);
       box(base,iron,s*10.3,.44,-4-i*7,.7,.87,1.2);
       box(base,dark,s*10.3,.94,-4-i*7,.79,.1,1.3);
       box(base,-lit,s*9.94,.5,-3.39-i*7,.035,.075,.045);
@@ -214,7 +262,9 @@ export function mine(scene,forge){
   bake(base);
   // The environment has static contact shadowing and receives character shadows.
   base.traverse(n=>{if(n.isMesh)n.castShadow=false;});
-  return {base,dust,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t){
+  const air=atmosphere(base,forge);
+  return {base,dust,air,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t,alarm=0,reduced=false){
+    air.update(t,alarm,reduced);
     dust.position.y=Math.sin(t*.14)*.5;
     crane.position.x=Math.sin(t*.15)*1.8;
   }};

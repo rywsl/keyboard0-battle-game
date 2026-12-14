@@ -257,7 +257,7 @@ export class World {
     }
     const tunnel=rail?.tunnel??0;
     stage.base.position.z=rail?.offset??0;
-    stage.update(clock);
+    stage.update(clock,0,this.reduced);
     if(rail){
       const a=this.stages[this.station],b=this.stages[1-this.station];
       const cross=ease(rail.distance,17,31);

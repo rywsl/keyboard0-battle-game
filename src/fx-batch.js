@@ -3,9 +3,9 @@ import * as T from 'three';
 // One draw per effect family. Transparent meshes are depth-tested against
 // armour and scenery, but never rendered into velocity, AO or shadow maps.
 export function batch(parent,count,attributes,uniforms,vertexShader,fragmentShader,
-  {segments=1,additive=true}={}){
+  {segments=1,rows=1,additive=true}={}){
   const geometry=new T.InstancedBufferGeometry();
-  const plane=new T.PlaneGeometry(1,1,segments,1);
+  const plane=new T.PlaneGeometry(1,1,segments,rows);
   geometry.index=plane.index;
   geometry.setAttribute('position',plane.attributes.position);
   geometry.setAttribute('uv',plane.attributes.uv);
