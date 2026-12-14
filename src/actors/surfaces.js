@@ -8,21 +8,39 @@ export const paint = (hex, metal=.38, rough=.32, energy=0) =>
 export const steel=paint(0x8e98a6,.84,.28), iron=paint(0x424857,.74,.36),
   seal=paint(0x141520,.23,.54), black=paint(0x252636,.61,.38);
 
-const alloy=new T.MeshStandardMaterial({vertexColors:true});
+const alloy=new T.MeshPhysicalMaterial({vertexColors:true,clearcoat:.32,clearcoatRoughness:.26});
 alloy.onBeforeCompile=shader=>{
   shader.vertexShader='attribute vec3 alloy; varying vec3 spec; varying vec3 rest;\n'+
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n spec=alloy;rest=position;');
-  shader.fragmentShader='varying vec3 spec; varying vec3 rest;\n'+shader.fragmentShader
+  shader.fragmentShader=/* glsl */`
+    varying vec3 spec;
+    varying vec3 rest;
+    float grit(vec3 p) {
+      p=fract(p*vec3(.1031,.1030,.0973));
+      p+=dot(p,p.yxz+33.33);
+      return fract((p.x+p.y)*p.z);
+    }
+    float mottling(vec3 p){
+      vec3 i=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      vec3 a=vec3(1,0,0),b=a.zxy,c=a.yzx;
+      return mix(mix(mix(grit(i),grit(i+a),f.x),mix(grit(i+b),grit(i+a+b),f.x),f.y),
+        mix(mix(grit(i+c),grit(i+c+a),f.x),mix(grit(i+c+b),grit(i+a+b+c),f.x),f.y),f.z);
+    }
+    `+shader.fragmentShader
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       vec3 k=fract(floor(rest*vec3(430.,1260.,430.))*vec3(.147,.173,.093));
       k+=dot(k,k.yzx+43.7);
       float grain=(fract((k.x+k.y)*k.z)-.5)*(1.-smoothstep(.002,.012,length(fwidth(rest))));
-      roughnessFactor=spec.y+.12*grain;
-      diffuseColor.rgb*=1.+.075*grain;`)
+      float soil=mottling(rest*19.)*.56+mottling(rest*95.)*.44;
+      float abrasion=smoothstep(.66,.91,soil+.12*grain)*smoothstep(.28,.45,spec.x);
+      roughnessFactor=clamp(spec.y+.075*grain+.12*(soil-.36)-.07*abrasion,.17,.76);
+      diffuseColor.rgb*=.94+.09*soil+.045*grain;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.30),abrasion*.22);`)
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=spec.x;')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=diffuseColor.rgb*spec.z;');
 };
-alloy.customProgramCacheKey=()=> 'articulated-metal-v2';
+alloy.customProgramCacheKey=()=> 'articulated-metal-v4';
 
 const V=(a)=>new T.Vector3(...a);
 const center=row=>row.reduce((v,p)=>v.add(p),new T.Vector3()).divideScalar(row.length);
@@ -113,19 +131,26 @@ class Surface {
         if(end)tri(start,a,b);else tri(start,b,a);
       }
     }
+    const courses=rows.slice(1).map((b,k)=>rows[k].map((p,i)=>{
+      const j=(i+1)%n;
+      return b[j].clone().sub(p).cross(b[i].clone().sub(rows[k][j])).normalize();
+    }));
+    const smoothNormal=(k,i)=>{
+      const normal=new T.Vector3();
+      for(const row of [k-1,k])if(courses[row]){
+        normal.add(courses[row][i]).add(courses[row][(i+n-1)%n]);
+      }
+      return normal.normalize();
+    };
     for(let k=1;k<rows.length;k++){
       const a=rows[k-1],b=rows[k];
-      const normals=a.map((p,i)=>{
-        const j=(i+1)%n;
-        return b[j].clone().sub(p).cross(b[i].clone().sub(a[j])).normalize();
-      });
+      const normals=courses[k-1];
       const shade=tones[k-1]??1,tone=tones[k]??1;
       if(soft){
         const start=this.positions.length/3;
         for(let i=0;i<n;i++){
-          const norm=normals[i].clone().add(normals[(i+n-1)%n]).normalize();
-          this.vertex(a[i],norm,m,shade);
-          this.vertex(b[i],norm,m,tone);
+          this.vertex(a[i],smoothNormal(k-1,i),m,shade);
+          this.vertex(b[i],smoothNormal(k,i),m,tone);
           const u=start+2*i,v=start+2*((i+1)%n);
           tri(u,v,v+1);tri(u,v+1,u+1);
         }

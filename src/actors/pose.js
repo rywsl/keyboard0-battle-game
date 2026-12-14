@@ -12,9 +12,12 @@ export function plant({leg,knee,ankle,toe},target,forward,lift){
   const delta=target.clone().sub(hip.position).applyQuaternion(hip.quaternion.clone().invert()).sub(leg.position);
   const a=knee.position.length(),b=ankle.position.length();
   const distance=Math.max(Math.abs(a-b)+1e-6,Math.min(a+b-1e-6,delta.length()));
+  if(delta.lengthSq()<1e-12)delta.copy(knee.position).add(ankle.position);
+  if(delta.lengthSq()<1e-12)delta.set(0,-1,0);
   const reach=delta.normalize().multiplyScalar(distance);
   const along=(a*a-b*b+distance*distance)/(2*distance);
   const pole=v(0,0,forward).projectOnPlane(reach).normalize();
+  if(pole.lengthSq()<1e-10)pole.set(1,0,0).projectOnPlane(reach).normalize();
   const upper=unit(reach).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
   const lower=reach.sub(upper);
   leg.quaternion.copy(turn(knee.position,upper));
@@ -40,12 +43,12 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     l.scapula.rotation.set(.06*idle,.16*s+.26*s*brace+lead*(strike*.43-anticipation),s*(.09*pulse+.04*idle));
     l.shoulder.rotation.set(0,.12*s*brace,s*(.05+.23*pulse));
     l.arm.rotation.set(.06+.025*idle+.58*brace+(i?(rising?.54:1.08)*strike-.83*anticipation:-.47*strike),
-      s*(.08+.68*brace)+lead*strike*.33,s*(.17+.13*brace+.24*strike+anticipation));
+      s*(.08+.68*brace)+lead*strike*.33,s*(.24+.13*brace+.24*strike+anticipation));
     l.elbow.rotation.x=.24+.85*brace+(i?anticipation*3+(counter?.4:thrust?-.16:.32)*strike:.7*strike);
     l.twist.rotation.y=s*(.11+.64*brace+.3*strike);
     l.wrist.rotation.set(.04+.12*brace,.1*s,(i?1:-1)*(.18*pulse-.06));
     const flare=pulse*(dash?.6:finish?.4:.2)+air*.32;
-    l.wing.rotation.set(-.04-.25*flare,s*(.04+.28*flare),s*(.08+flare+.024*idle));
+    l.wing.rotation.set(-.04-.25*flare,s*(.04+.28*flare),s*(-.095+flare+.024*idle));
     l.spar.rotation.z=s*(.04*idle+flare*.48);
     for(const [j,f] of l.feathers.entries()){
       f.rotation.z=s*((1-j)*(.055+.38*flare)+.024*idle);
@@ -60,8 +63,8 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   r.blade.visible=!onCart;r.stored.visible=onCart;
   // The edge direction is defined in pilot space, independent of forearm roll.
   // The grip is always at the palm and the tip follows the whole chain.
-  const x=1.03-1.04*brace+(side===1?-1.95:.36)*strike-.7*anticipation;
-  const y=-.42+1.38*brace+(rising?1.47:finish?.19:.62)*strike+4.1*anticipation;
+  const x=.97-1.04*brace+(side===1?-1.95:.36)*strike-.7*anticipation;
+  const y=-.68+1.58*brace+(rising?1.47:finish?.19:.62)*strike+4.1*anticipation;
   const z=-.24-.36*brace-(thrust?3:1.1)*strike;
   const wrist=r.limbs[1].wrist;
   const inverse=new Quaternion();

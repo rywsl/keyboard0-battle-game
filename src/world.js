@@ -1,10 +1,10 @@
+import {poseEnemy} from './enemies.js';
 import {posePilot} from './actors/pose.js';
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RenderPipeline} from './rendering.js';
 import {mine} from './mine.js';
 import {player,foe,cart} from './models.js';
-import {glow} from './geometry.js';
 import {isThreat} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
 
@@ -74,7 +74,7 @@ export class World {
     const fill=new T.DirectionalLight(0xb5d4ff,.3);
     fill.position.set(-6,1,5);
     this.scene.add(this.rim,sun,fill);
-    this.heroLight=new T.PointLight(0x52d6ff,2.4,3.2,2);
+    this.heroLight=new T.PointLight(0x52d6ff,.76,2.3,2);
     this.scene.add(this.heroLight);
     this.red=new T.PointLight(0xff4018,0,7);
     this.scene.add(this.red);
@@ -130,7 +130,8 @@ export class World {
     return this.screen(local(f.root,0,f.headHeight,0));
   }
   contact(bot){
-    return local(this.foes[bot.id].root,-.32,1.88,.61);
+    const f=this.foes[bot.id];
+    return local(f.body,-.07,-.02,-(f.id===0||f.id===2?57:47)*f.scale);
   }
   keyPosition(game){
     if(game.slot?.danger)return this.screen(local(this.hero.limbs[0].wrist,0,0,-.12));
@@ -176,7 +177,7 @@ export class World {
   placeFoes(g,clock,dt){
     this.red.intensity=0;
     for(const b of g.bots){
-      const f=this.foes[b.id],{root,body,arms,crown,legs}=f;
+      const f=this.foes[b.id],{root,body}=f;
       const fall=b.hp?0:sat((g.time-f.fall)/480);
       root.visible=b.hp>0||fall<1;
       if(!root.visible)continue;
@@ -201,15 +202,7 @@ export class World {
       root.rotation.y=Math.atan2(this.hero.root.position.x-root.position.x,this.hero.root.position.z-root.position.z);
       root.rotation.x=-.16*recoil-fall*.96+attack*.2;
       root.rotation.z=fall*.22;
-      body.position.y=f.bodyRestY+.018*wobble-.1*prep*(1-attack);
-      body.rotation.y=.025*wobble+prep*.45*(1-attack)-attack*.58;
-      body.rotation.x=attack*.1;
-      arms[0].rotation.set(-.16-.03*wobble-prep*.46+attack*.6,.08,-.11-prep*.32);
-      arms[1].rotation.set(-.09+.07*wobble-prep*1.5+attack*2.95,attack*.22,.16+prep*.38-attack*.3);
-      crown.rotation.z=.035*Math.sin(clock*1.8)+prep*.15+attack*.2;
-      if(f.head){f.head.rotation.y=-body.rotation.y*.38;f.head.rotation.x=-.035+prep*.07;}
-      if(f.cape){f.cape.rotation.x=.08+Math.sin(clock*2.7)*.055+attack*.18;f.cape.rotation.z=Math.sin(clock*1.9)*.035;}
-      for(let i=0;i<2;i++){legs[i].rotation.x=(i?1:-1)*(.035+attack*.38);legs[i].rotation.z=(i?1:-1)*(.04+prep*.05);}
+      poseEnemy(f,{clock,prep,attack,wobble,recoil});
       if(isThreat(b,t)){
         this.red.position.copy(local(body,0,.26,1));this.red.intensity=3+(1+Math.sin(clock*14))*2;
       }
@@ -278,11 +271,11 @@ export class World {
     for(const b of g.bots){
       const incoming=b.attack;
       if(b.hp&&b.role==='suppress'&&incoming&&t>=incoming.swing&&t<incoming.contact+90){
-        const from=local(this.foes[b.id].arms[1],0,-.8,.1),target=local(body,0,0,-.1);
+        const from=local(this.foes[b.id].limbs[0].wrist,0,-.16,0),target=local(body,0,0,-.1);
         this.incoming(from,target,1-sat((t-incoming.contact)/90));
       }
     }
-    this.trail.update(t,local(blade,0,.48,0),local(tip),age<duration&&!block&&u>.16&&u<.9);
+    this.trail.update(t,local(this.hero.edge),local(tip),age<duration&&!block&&u>.16&&u<.9);
     if(dash&&u>.1&&u<.75&&t-this.lastExhaust>32){
       this.lastExhaust=t;
       for(const wing of wings)this.particles.burst(local(wing,0,-.18,.18),t,0x69e6ff,2,.3);
