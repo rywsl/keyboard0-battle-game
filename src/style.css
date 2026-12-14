@@ -78,9 +78,6 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 .prompt [data-boss]{background:#301c21e6;border-color:#fdb1828c;color:#ffcfb2;margin-left:.33em;box-shadow:none;padding-inline:1.01em}
 .tools{position:absolute;right:3.6%;bottom:4.4%;display:flex;gap:.43em}
 .tools button{padding:0;aspect-ratio:1}
-.tools [data-listen]{padding-inline:.72em;aspect-ratio:auto;font-size:clamp(13px,2.2vmin,22px)}
-.tools [aria-pressed=true][data-listen]{color:var(--ice);border-color:var(--ice)}
-.tools button:disabled{opacity:.4;cursor:default}
 .tools svg{width:1.31em;height:1.31em;stroke:currentColor;stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
 [aria-pressed=false] .waves,[aria-pressed=true] .mute{display:none}
 @media(max-aspect-ratio: 11/10),(max-width:750px){
@@ -91,7 +88,6 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
  .prompt{left:4%;translate:0;text-align:left}
  .prompt button{padding-inline:.65em;letter-spacing:0}
  .prompt [data-boss]{padding-inline:.65em;margin-left:0}
- .tools [data-listen] svg{display:none}
  .tag{font-size:clamp(13px,3.48vw,23px);padding-inline:.24em}
  .boss .tag{font-size:clamp(19px,4.6vw,26px)}
  .pace{margin-left:0}

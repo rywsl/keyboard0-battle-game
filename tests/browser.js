@@ -53,8 +53,14 @@ async page=>{
     }requestAnimationFrame(frame);
   });
   await screen('combat-upgrade-idle');
-  await page.locator('[data-listen]').click();
-  await page.waitForFunction(()=>railTest.media.filter(x=>x[1]==='ended').length===2,null,{timeout:8000});
+  const volume=page.locator('[data-volume]');
+  assert(await page.locator('.tools button:visible').count()===1&&await volume.isVisible(),'idle toolbar');
+  assert(await page.locator('[data-listen]').count()===0,'preview control still exists');
+  for(const value of ['false','true']){
+    await volume.click();
+    assert(await volume.getAttribute('aria-pressed')===value,'sound toggle');
+  }
+  assert(await page.evaluate(()=>!railTest.media.length),'unexpected speech before battle');
   await page.locator('[data-start]').click();
   await page.keyboard.type('ab');
   let s=await state();

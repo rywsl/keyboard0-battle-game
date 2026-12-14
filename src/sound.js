@@ -47,14 +47,14 @@ export class Sound {
       if(err?.name!=='AbortError')clip.onerror();
     });
   }
-  say(word,crit,onstart,onend){
+  say(word,crit){
     if(!this.enabled)return;
-    this.queue.push({word,crit,onstart,onend});
+    this.queue.push({word,crit});
     this.play();
   }
   play(){
     if(this.current||!this.queue.length)return;
-    const {word,crit,onstart,onend}=this.queue.shift();
+    const {word,crit}=this.queue.shift();
     const clip=new Audio('./voice/'+word+(crit?'Crit':'')+'.wav');
     this.current=clip;
     this.mix?.duck(true);
@@ -62,12 +62,10 @@ export class Sound {
     const done=()=>{
       if(clip!==this.current)return;
       this.current=null;
-      onend?.();
       this.play();
       if(!this.current)this.mix?.duck(false);
     };
     clip.onended=clip.onerror=done;
-    onstart?.();
     this.syncClip();
   }
   tone(...args){this.mix?.tone(...args);}

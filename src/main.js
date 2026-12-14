@@ -5,7 +5,7 @@ import {groupsFor} from './syllables.js';
 import {seatWord} from './word-placement.js';
 
 const q=s=>document.querySelector(s);
-const field=q('.field'), start=q('[data-start]'), boss=q('[data-boss]'), listen=q('[data-listen]'),
+const field=q('.field'), start=q('[data-start]'), boss=q('[data-boss]'),
   volume=q('[data-volume]'),pause=q('[data-pause]'), next=q('.next'), cap=q('.key'),
   pace=q('.pace i'), title=q('.prompt strong'),detail=q('.prompt small'), outcome=q('.outcome');
 const sound=new Sound(),game=new Combat();
@@ -16,7 +16,7 @@ const actionLabel=q('.action');
 const reduced=world.reduced;
 const text=(node,value)=>{const s=String(value);if(node.textContent!==s)node.textContent=s;};
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
-let listening=false,last=performance.now(),lastHUD='',lastSlot=null;
+let last=performance.now(),lastHUD='',lastSlot=null;
 function place(el,x,y){
   el.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0)';
 }
@@ -30,13 +30,7 @@ function result(word,perfect){
   text(q('.outcome b'),word);text(q('.outcome span'),perfect?'零失误 · 暴击':'完成');
   flash(outcome,[{opacity:0,transform:'scale(.81)'},{opacity:1,transform:'none',offset:.15},{opacity:1,offset:.72},{opacity:0,transform:'translateY(-12px)'}],980);
 }
-function cancelPreview(){
-  if(listening){sound.stop();outcome.getAnimations().forEach(a=>a.cancel());}
-  listening=false;
-  listen.setAttribute('aria-pressed','false');
-}
 function reset(){
-  cancelPreview();
   nodes.clear();
   q('.enemies').replaceChildren();
   field.removeAttribute('data-result');
@@ -94,7 +88,7 @@ function updateStatus(){
   pause.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M8 5v14M16 5v14');
   q('.overlay').hidden=!paused&&mode!=='dead';
   text(q('.overlay'),paused?'暂停':'机体损毁');
-  boss.hidden=listen.hidden=mode!=='idle';
+  boss.hidden=mode!=='idle';
   start.hidden=!['idle','dead','won'].includes(mode);
   text(start,mode==='won'?(game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始战斗');
   text(q('.armor b'),life);
@@ -207,17 +201,8 @@ function toggle(){
   sync();
   game.pause();dispatch();updateStatus();
 }
-listen.onclick=()=>{
-  if(listening)return cancelPreview();
-  listening=true;
-  listen.setAttribute('aria-pressed','true');
-  sound.say('victory',false,()=>result('victory',false));
-  sound.say('victory',true,()=>result('victory',true),cancelPreview);
-};
 volume.onclick=()=>{
-  if(sound.enabled)cancelPreview();
   sound.setEnabled(!sound.enabled);
-  listen.disabled=!sound.enabled;
   volume.setAttribute('aria-pressed',sound.enabled);
 };
 pause.onclick=toggle;
