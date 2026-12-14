@@ -44,8 +44,17 @@ async page=>{
       userAgent:navigator.userAgent
     };
   });
+  // Take two full swings before completing victory. The entire word can
+  // be typed now; life must not change until its pending hits finish.
+  const armor=page.locator('.armor div');
+  await page.locator('.armor [aria-valuenow="60"]').waitFor({timeout:8000});
+  await page.keyboard.type('ctory');
+  report(await armor.getAttribute('aria-valuenow')==='60','pretyping healed before contact');
+  await page.locator('.field[data-completed="1"]').waitFor({timeout:3000});
+  const healed=await armor.getAttribute('aria-valuenow');
+  report(healed==='85'&&await page.locator('.armor b').textContent()===healed,'word recovery');
   await page.keyboard.press('Escape');
   await page.reload();
   report(!errors.length,errors.join(', '));
-  return {death:true,retry:true,heldKeyIgnored:true,uppercase:true,performance,errors};
+  return {death:true,retry:true,heldKeyIgnored:true,uppercase:true,healed,performance,errors};
 }

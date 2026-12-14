@@ -18,6 +18,7 @@ const NAMES=['铜甲守卫','晶翼守卫','重甲守卫','熔冠君王'];
 const FIRST=['ability','energy','protect','victory'];
 const ROLES=['flank','suppress','heavy','boss'];
 const WORDS=Object.keys(verified);
+const MAX_LIFE=100,WORD_HEAL=25;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const isThreat=(b,t)=>b.hp>0&&!!b.attack&&!b.attack.contacted&&t>=b.attack.start;
 
@@ -39,7 +40,7 @@ export function formation(b,target,threatened){
 export class Combat {
   constructor(random=Math.random){this.random=random;this.events=[];this.reset(0);}
   reset(station){
-    Object.assign(this,{station,mode:'idle',time:0,since:0,life:100,completed:0,
+    Object.assign(this,{station,mode:'idle',time:0,since:0,life:MAX_LIFE,completed:0,
       lock:null,at:0,perfect:true,readyAt:0,previous:null,slot:null,bag:[],
       queue:[],executed:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
       cinematic:null,sequence:0,hero:{x:-2.15,z:3.45}});
@@ -154,7 +155,9 @@ export class Combat {
     if(!token.finish)return;
     const perfect=this.perfect,word=token.word;
     this.completed++;
-    this.emit('word',{bot,word,perfect,damage:this.wordDamage,killed:!bot.hp});
+    const healed=Math.min(WORD_HEAL,MAX_LIFE-this.life);
+    this.life+=healed;
+    this.emit('word',{bot,word,perfect,healed,damage:this.wordDamage,killed:!bot.hp});
     if(!bot.hp){
       this.cinematic={bot,t:this.time,end:this.time+240,word};
       this.emit('execution',{bot,word});

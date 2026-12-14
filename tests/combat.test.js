@@ -71,6 +71,51 @@ test('errors preserve letter and queued work and remove this word critical',()=>
   assert.equal(e.perfect,false);assert.equal(e.damage,54);
   assert.equal(g.bots[0].hp,176);assert.equal(g.perfect,true);
 });
+test('a complete word restores 25 HP once, regardless of mistakes or station, capped at 100',()=>{
+  for(const station of [0,1]){
+    for(const miss of [false,true]){
+      const g=new Combat();g.start(station);g.life=60;
+      const result=playWord(g,miss);
+      assert.equal(result.perfect,!miss);
+      assert.equal(result.healed,25);
+      assert.equal(g.life,85);
+      g.step(300);
+      assert.equal(g.life,85);
+      assert.equal(playWord(g).healed,15);
+      assert.equal(g.life,100);
+    }
+  }
+});
+test('no healing on pretyping, on nonfinal hits or before the last strike lands',()=>{
+  const g=new Combat();g.start();g.life=60;
+  for(const c of 'ability')g.input(c);
+  assert.equal(g.life,60);
+  until(g,()=>g.inFlight?.finish);
+  g.step(g.inFlight.hitAt-g.time-1);
+  assert.equal(g.life,60);assert.equal(g.completed,0);
+  g.step(1);
+  assert.equal(g.life,85);assert.equal(g.completed,1);
+});
+test('a kill and a buffered follow-up heal once each, not during slow motion',()=>{
+  const g=new Combat();g.start();g.life=40;g.bots[0].hp=1;
+  playWord(g);
+  assert.equal(g.life,65);
+  for(const c of 'energy')assert.ok(g.input(c));
+  g.step(600);
+  assert.ok(g.cinematic);assert.equal(g.life,65);
+  until(g,()=>g.completed===2);
+  assert.equal(g.life,90);
+});
+test('partial spellings, errors and paused input do not restore life',()=>{
+  const g=new Combat();g.start();g.life=35;
+  for(const c of 'abilitx')g.input(c);
+  g.step(1050);assert.equal(g.life,35);
+  g.pause();assert.equal(g.input('y'),false);g.step(600);assert.equal(g.life,35);
+  g.pause();assert.ok(g.input('y'));
+  assert.equal(g.input('y'),false);
+  until(g,()=>g.completed===1);
+  assert.equal(g.life,60);
+});
 test('partial syllable cannot block an autonomous attack',()=>{
   const g=new Combat();g.start();g.step(3000);
   g.input('p');g.input('r');assert.equal(g.executed,0);
@@ -171,4 +216,3 @@ test('death discards queued attacks and retry resets all combat state',()=>{
   const time=g.time;g.step(4000);assert.equal(g.time,time);
   g.start();assert.equal(g.life,100);assert.equal(g.lock,null);assert.equal(g.cinematic,null);
 });
-
