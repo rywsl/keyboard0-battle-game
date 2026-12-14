@@ -179,7 +179,14 @@ export class Combat {
         this.emit('windup',{bot:b,attack:{...b.attack}});
       }
       const a=b.attack;
-      if(!a||a.contacted||this.time<a.contact)continue;
+      if(!a||a.contacted)continue;
+      // Use the same game clock as the visible beam and enemy rig. A windup
+      // can end in a pause or a kill before this attack is ever released.
+      if(!a.swung&&this.time>=a.swing){
+        a.swung=true;
+        this.emit('enemySwing',{bot:b,attack:{...a}});
+      }
+      if(this.time<a.contact)continue;
       a.contacted=true;
       const blocked=b.parry?.id===a.id&&b.parry.until>=this.time;
       a.blocked=b.blocked=blocked;b.parry=null;

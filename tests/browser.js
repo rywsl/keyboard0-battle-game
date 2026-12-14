@@ -108,6 +108,18 @@ async page=>{
     // Check scheduling calls only; no sample stream or media capture.
     railTest.signals=[];
     railTest.ducks=0;
+    // The persistent motors already exist. Only observe transient lifetimes;
+    // no samples, decoded buffers or recording hooks.
+    const fx=railTest.fx={sweeps:0,live:0,peak:0};
+    for(const proto of [AudioBufferSourceNode.prototype,OscillatorNode.prototype]){
+      const start=proto.start;
+      proto.start=function(...args){
+        if(this instanceof AudioBufferSourceNode)fx.sweeps++;
+        fx.peak=Math.max(fx.peak,++fx.live);
+        this.addEventListener('ended',()=>fx.live--,{once:true});
+        return start.apply(this,args);
+      };
+    }
     const set=AudioParam.prototype.setValueAtTime,target=AudioParam.prototype.setTargetAtTime;
     AudioParam.prototype.setValueAtTime=function(value,t){
       if([370,494,880,512,684].includes(value))railTest.signals.push(value);
@@ -175,6 +187,7 @@ async page=>{
   const clips=observed.media.filter(x=>x[1]==='ended').map(x=>x[0]);
   assert(JSON.stringify(clips)===JSON.stringify(words),'whole-word speech order '+JSON.stringify({clips,words}));
   assert(observed.media.length===words.length*3,'playback events '+JSON.stringify(observed.media));
+  assert(observed.fx.sweeps>=words.length*2&&observed.fx.live===0,'combat layers '+JSON.stringify(observed.fx));
   assert(observed.contacts.includes('parry')&&observed.actions.includes('招架反击'),'missing visible counter');
   assert(observed.cinematics===4,'three guards and boss executions');
   assert(observed.heldQueue.samples>0&&!observed.heldQueue.releasedEarly,'cinematic queue '+JSON.stringify(observed.heldQueue));
@@ -188,5 +201,5 @@ async page=>{
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;
   const performance={frames:sorted.length,medianMs:round(sorted[Math.floor(sorted.length*.5)]),p95Ms:round(sorted[Math.floor(sorted.length*.95)]),meanMs:round(sorted.reduce((a,b)=>a+b,0)/sorted.length)};
-  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,signals,ducks:observed.ducks,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
+  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,signals,ducks:observed.ducks,fx:observed.fx,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
 }

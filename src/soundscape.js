@@ -6,7 +6,7 @@ function gain(ctx,to,level=1){
   return node;
 }
 
-// One persistent machinery bed, two independently ducked buses and a
+// One persistent machinery bed, independently ducked buses and a
 // short-lived voice per impact or horn. No ambient files or input device.
 export class Soundscape {
   constructor(ctx){
@@ -14,7 +14,9 @@ export class Soundscape {
     this.master=gain(ctx,ctx.destination,0);
     this.ambience=gain(ctx,this.master);
     this.alert=gain(ctx,this.master);
-    this.transients=new Set();
+    this.effects=gain(ctx,this.master);
+    this.noiseOffset=0;
+    this.transients=new Map();
     this.motors=[57,114.6].map((hz,i)=>{
       const o=ctx.createOscillator();
       o.type=i?'sine':'triangle';
@@ -46,8 +48,7 @@ export class Soundscape {
     const live=enabled&&['battle','return','won','depart','arrival'].includes(mode);
     this.target(this.master.gain,live?1:0,live?.054:.008);
     if(!live){
-      for(const o of this.transients)o.stop();
-      this.transients.clear();
+      this.stopTransients();
       return;
     }
     const moving=mode==='depart',braking=mode==='arrival';
@@ -61,6 +62,56 @@ export class Soundscape {
   duck(speaking){
     this.target(this.ambience.gain,speaking?.22:1,speaking?.016:.16);
     this.target(this.alert.gain,speaking?.52:1,speaking?.016:.12);
+    // Leave the attack transient intact, then make room for consonants.
+    this.target(this.effects.gain,speaking?.62:1,speaking?.032:.1);
+  }
+  stopTransients(emitter){
+    for(const [source,owner] of this.transients){
+      if(emitter&&owner!==emitter)continue;
+      source.stop();
+      this.transients.delete(source);
+    }
+  }
+  transient(source,t,duration,nodes,offset,emitter){
+    this.transients.set(source,emitter);
+    source.onended=()=>{
+      this.transients.delete(source);
+      source.disconnect();
+      for(const n of nodes)n.disconnect();
+    };
+    if(offset===undefined)source.start(t);
+    else source.start(t,offset);
+    source.stop(t+duration+.005);
+  }
+  // A swept band of synthetic air (q) or one pitched partial. Reuse the
+  // unfiltered noise bed at different offsets, never allocate PCM per hit.
+  effect({from,to=from,level,duration,delay=0,attack=.002,q,pan=0,shape='sine',emitter}){
+    const ctx=this.ctx,t=ctx.currentTime+delay,end=t+duration;
+    const source=q?ctx.createBufferSource():ctx.createOscillator();
+    const amp=gain(ctx,this.effects,0),nodes=[amp];
+    let signal=source,offset;
+    if(q){
+      source.buffer=this.pressure.buffer;
+      offset=this.noiseOffset=(this.noiseOffset+.317)%2.4;
+      signal=ctx.createBiquadFilter();
+      signal.type='bandpass';signal.Q.value=q;
+      source.connect(signal);nodes.push(signal);
+    }else source.type=shape;
+    const limit=ctx.sampleRate*.46;
+    signal.frequency.setValueAtTime(Math.min(from,limit),t);
+    signal.frequency.exponentialRampToValueAtTime(Math.min(to,limit),end);
+    if(pan){
+      const p=ctx.createStereoPanner();
+      p.pan.setValueAtTime(-pan,t);
+      p.pan.linearRampToValueAtTime(pan,end);
+      signal.connect(p);signal=p;nodes.push(p);
+    }
+    signal.connect(amp);
+    amp.gain.setValueAtTime(0,t);
+    amp.gain.linearRampToValueAtTime(level,t+attack);
+    amp.gain.exponentialRampToValueAtTime(level*.24,t+attack+(duration-attack)*.42);
+    amp.gain.exponentialRampToValueAtTime(.0001,end);
+    this.transient(source,t,duration,nodes,offset,emitter);
   }
   tone(hz,duration,volume,delay=0,sweep=.78,bus=this.master,shape='sine'){
     const ctx=this.ctx,t=ctx.currentTime+delay;
@@ -70,9 +121,8 @@ export class Soundscape {
     amp.gain.setValueAtTime(.0001,t);amp.gain.exponentialRampToValueAtTime(volume,t+.005);
     if(bus===this.alert)amp.gain.exponentialRampToValueAtTime(volume*.71,t+duration*.37);
     amp.gain.exponentialRampToValueAtTime(.0001,t+duration);
-    o.connect(amp);this.transients.add(o);
-    o.onended=()=>{this.transients.delete(o);amp.disconnect();};
-    o.start(t);o.stop(t+duration+.005);
+    o.connect(amp);
+    this.transient(o,t,duration,[amp]);
   }
   cue(type,urgent){
     const ring=(hz,duration,volume,at=0,sweep=1)=>{

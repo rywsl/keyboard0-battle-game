@@ -1,4 +1,5 @@
 import {Soundscape} from './soundscape.js';
+import {combatSfx} from './combat-sfx.js';
 
 // Local clips only. Each reading finishes before the next starts.
 export class Sound {
@@ -68,7 +69,6 @@ export class Sound {
     clip.onended=clip.onerror=done;
     this.syncClip();
   }
-  tone(...args){this.mix?.tone(...args);}
   event(e){
     if(e.type==='reset'||e.type==='arrival')this.station=e.station;
     if(e.type==='reset'||e.type==='dead')this.stop();
@@ -79,19 +79,8 @@ export class Sound {
     }
     if(!this.enabled||this.suspended)return;
     if(['depart','arrival','phase'].includes(e.type))this.mix?.cue(e.type,e.pattern?.count===3);
-    if(e.type==='damage')this.tone(127,.24,.11,0,.32);
-    if(e.type==='miss')this.tone(153,.12,.065,0,.44);
-    if(e.type==='parry'){this.tone(920,.18,.065);this.tone(1220,.16,.04,.045);}
-    if(e.type==='action'){
-      this.tone(490+e.index*76,.085,.034);
-      if(e.action==='展翼突进')this.tone(85,.29,.073,.04,3.6);
-      if(e.action==='终结斩')this.tone(330,.21,.05,.082,.23);
-    }
-    if(e.type==='hit'){this.tone(e.counter?210:175,.12,.09,0,.36);}
-    if(e.type==='word'){
-      this.tone(180,.3,.14,0,.21);this.tone(740,.23,.069,.02,1);
-      if(e.perfect){this.tone(988,.28,.06,.052,1);this.tone(1480,.32,.037,.087,1);}
-      this.say(e.word,e.perfect);
-    }
+    if(e.type==='miss')this.mix?.tone(153,.12,.065,0,.44);
+    if(e.type==='word')this.say(e.word,e.perfect);
+    if(this.mix)combatSfx(this.mix,e);
   }
 }

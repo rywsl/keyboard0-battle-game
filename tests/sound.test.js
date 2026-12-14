@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Sound} from '../src/sound.js';
+import {Combat} from '../src/combat.js';
 import {CUE_GAP} from '../src/motion.js';
 
 // A control graph only. No file loading, decoding, rendering or sample reads.
@@ -9,22 +10,26 @@ class Param {
   cancelScheduledValues(){}
   setTargetAtTime(v){this.targets.push(v);this.value=v;}
   setValueAtTime(v){this.start=v;}
-  exponentialRampToValueAtTime(v){this.end=v;}
+  linearRampToValueAtTime(v,t){this.linear=v;this.at=t;}
+  exponentialRampToValueAtTime(v,t){assert.ok(v>0&&Number.isFinite(t));this.end=v;}
 }
 class Node {
   frequency=new Param();
   gain=new Param();
+  Q=new Param();
+  pan=new Param();
   connect(to){this.to=to;}
-  start(t){this.begin=t;}
+  start(t,offset){this.begin=t;this.offset=offset;}
   stop(t){this.stopAt=t;}
   disconnect(){this.to=null;}
 }
 class Context {
   currentTime=0;
-  sampleRate=8000;
+  sampleRate=16000;
   destination=new Node();
   createOscillator(){return new Node();}
   createGain(){return new Node();}
+  createStereoPanner(){return new Node();}
   createBiquadFilter(){return new Node();}
   createBuffer(){return {copyToChannel(){}};}
   createBufferSource(){return new Node();}
@@ -50,8 +55,8 @@ test('one synth per session, two launch horns, one arrival, stronger final phase
   s.unlock();s.unlock();assert.equal(s.mix,m);
   const cue=(type,count)=>{
     s.event({type,station:1,pattern:{count}});
-    const notes=[...m.transients].filter(o=>o.type==='triangle').map(o=>[o.begin,o.frequency.start]);
-    for(const o of m.transients)o.onended();
+    const notes=[...m.transients.keys()].filter(o=>o.type==='triangle').map(o=>[o.begin,o.frequency.start]);
+    for(const o of m.transients.keys())o.onended();
     return notes;
   };
   assert.equal(m.rumble.gain.value,.11);
@@ -73,10 +78,11 @@ test('continuous readings keep machinery and alarms ducked, including pause and 
   const first=s.current;
   assert.equal(first.paused,false);
   assert.equal(m.ambience.gain.value,.22);
+  assert.equal(m.effects.gain.value,.62);
   assert.equal(m.alert.gain.value,.52);
   s.event({type:'phase',pattern:{count:2}});
   assert.equal(m.alert.gain.value,.52);
-  const voices=[...m.transients];
+  const voices=[...m.transients.keys()];
   s.event({type:'paused'});
   assert.ok(first.paused&&m.master.gain.value===0&&voices.every(o=>o.stopAt===undefined));
   s.event({type:'battle'});assert.equal(first.paused,false);
@@ -85,6 +91,7 @@ test('continuous readings keep machinery and alarms ducked, including pause and 
   s.current.onerror();
   assert.equal(s.current,null);assert.equal(m.ambience.gain.value,1);
   assert.equal(m.alert.gain.value,1);
+  assert.equal(m.effects.gain.value,1);
 });
 
 test('mute, hidden tab and reset silence already scheduled signals; no stale alarm on retry',t=>{
@@ -103,4 +110,118 @@ test('mute, hidden tab and reset silence already scheduled signals; no stale ala
   s.event({type:'reset',station:0});s.event({type:'battle'});
   old.onended();
   assert.equal(s.mix.rumble.gain.value,.11);assert.equal(s.mix.transients.size,0);
+});
+
+// Drive the real combat clock; inspect node scheduling only.
+function encounter(t){
+  const s=start(t),m=s.mix,g=new Combat(()=>.31),log=[];
+  g.start();
+  function step(ms,letters=''){
+    for(const c of letters)g.input(c);
+    g.step(ms);
+    for(const e of g.events){
+      s.context.currentTime=e.t/1000;
+      const before=new Set(m.transients.keys());
+      s.event(e);
+      const voices=[...m.transients.keys()].filter(n=>!before.has(n));
+      if(voices.length)log.push({type:e.type,t:e.t,voices});
+    }
+    g.events.length=0;
+  }
+  step(0);
+  return {s,m,g,log,step};
+}
+
+test('sword wind precedes contact, alternate strokes pan oppositely and a word adds no bass hit',t=>{
+  const {s,m,log,step}=encounter(t);
+  step(167,'ability');
+  assert.equal(log.length,1);
+  const wind=log[0].voices;
+  assert.ok(wind.length>=2&&wind.every(v=>v.buffer===m.pressure.buffer&&v.to.type==='bandpass'));
+  assert.notEqual(wind[0].offset,wind[1].offset);
+  const first=wind[0].to;
+  assert.ok(first.frequency.start>first.frequency.end);
+  assert.equal(first.to.pan.start,-first.to.pan.linear);
+  assert.ok(first.to.to.gain.at<.168&&wind[0].stopAt>.168);
+  step(1);
+  const hit=log.at(-1);
+  assert.equal(hit.type,'hit');
+  const rings=hit.voices.filter(v=>!v.buffer);
+  assert.ok(rings.length>=4&&rings.every(v=>v.frequency.start===v.frequency.end&&v.frequency.start>300));
+  assert.ok(hit.voices.some(v=>v.buffer&&v.to.frequency.start>v.to.frequency.end));
+  step(132);
+  const lift=log.at(-1).voices[0].to;
+  assert.ok(lift.frequency.start<lift.frequency.end);
+  assert.equal(lift.to.pan.start,-first.to.pan.start);
+  step(1200);
+  assert.deepEqual(log.map(x=>x.type),Array(4).fill(['action','hit']).flat());
+  assert.ok(s.current.url.endsWith('abilityCrit.wav'));
+  for(const n of m.transients.keys())n.onended();
+  assert.equal(m.transients.size,0);
+  assert.equal(first.to,null);
+});
+
+test('parry rings only once at contact, followed by a separate counter slash and cut',t=>{
+  const {log,step}=encounter(t);
+  step(3000);
+  step(199,'protect');
+  assert.deepEqual(log.map(x=>x.type),['enemySwing']);
+  step(1);
+  assert.deepEqual(log.map(x=>[x.type,x.t]),[['enemySwing',2930],['enemyContact',3200],['counter',3200]]);
+  const clash=log[1].voices;
+  assert.ok(clash.filter(v=>!v.buffer).length>=5);
+  assert.ok(clash.some(v=>v.begin>3.2));
+  assert.ok(log[2].voices.every(v=>v.buffer));
+  step(110);
+  assert.equal(log.at(-1).type,'hit');
+  assert.equal(log.at(-1).t,3310);
+});
+
+test('beam tracks actual charge, visible release and discharge across a pause; damage is not replayed',t=>{
+  const {m,g,log,step}=encounter(t);
+  step(4429);
+  assert.deepEqual(log.map(x=>x.type),['enemySwing','enemyContact','windup']);
+  assert.ok(log[1].voices.filter(v=>!v.buffer).length>=5);
+  g.pause();step(1000);
+  assert.equal(m.transients.size,0);
+  g.pause();step(1);
+  const beam=log.at(-1);
+  assert.equal(beam.type,'enemySwing');
+  assert.equal(beam.t,g.bots[1].attack.swing);
+  assert.ok(beam.voices.some(v=>v.type==='triangle'&&v.frequency.start>v.frequency.end));
+  step(270);
+  assert.equal(log.at(-1).type,'enemyContact');
+  assert.equal(log.at(-1).t,4700);
+  const zap=log.at(-1).voices.find(v=>!v.buffer);
+  assert.ok(zap.frequency.start>zap.frequency.end);
+  step(1050);
+  assert.deepEqual(log.slice(-3).map(x=>x.type),['windup','enemySwing','enemyContact']);
+});
+
+test('shield redirects beam upward while a sword striking the ranged guard still cuts metal',t=>{
+  const {s,log,step}=encounter(t);
+  step(4450);
+  step(250,'energy');
+  const flash=log.find(x=>x.type==='enemyContact'&&x.t===4700);
+  const zap=flash.voices.find(v=>!v.buffer);
+  assert.ok(zap.frequency.start<zap.frequency.end);
+  step(110);
+  const hit=log.at(-1);
+  assert.equal(hit.type,'hit');
+  assert.ok(hit.voices.filter(v=>!v.buffer).length>=4);
+  s.setEnabled(false);
+  assert.equal(s.mix.transients.size,0);
+  step(1200);
+  assert.equal(log.at(-1),hit);
+});
+
+test('a guard destroyed while charging never releases a phantom beam',t=>{
+  const {g,log,step}=encounter(t);
+  step(3900);
+  g.bots[1].hp=1;g.bots[1].word='flight';
+  step(2600,'flight');
+  const charge=log.find(e=>e.type==='windup');
+  assert.ok(charge.voices.every(n=>n.stopAt===undefined));
+  assert.ok(log.find(e=>e.type==='hit').voices.every(n=>n.stopAt>0));
+  assert.ok(!log.some(e=>e.type==='enemySwing'&&e.t>=3900));
 });
