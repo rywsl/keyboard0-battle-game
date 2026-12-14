@@ -39,6 +39,26 @@ function clearance(p,from,to){
   return Math.hypot(p.x-from.x-k*x,p.z-from.z-k*z);
 }
 
+// Prefer a free shoulder over a position directly behind a large rig.
+// The rail, not the moving camera, defines the approach line.
+const shoulder=yaw=>angleDelta(yaw,-.24);
+function flankAngle(g,b,turn,range){
+  const p=b.position,h=g.hero,from=angle(p,h);
+  const intended=from+turn,opening=b.boss?2.16:1.31;
+  if(Math.abs(shoulder(intended))>=opening)return intended;
+  let best=-Infinity,approach=intended;
+  for(const side of [-1,1]){
+    const yaw=side*opening-.24;
+    const q=constrain(offset(p,yaw,range),g.station);
+    let score=distance(p,q)*2.2-distance(h,q);
+    for(const other of g.bots){
+      if(other!==b&&other.hp)score-=Math.max(0,2.2-distance(q,other.position));
+    }
+    if(score>best){best=score;approach=yaw;}
+  }
+  return approach;
+}
+
 // Evaluate both exits, then a diagonal retreat. Reject a path through a
 // second guard, across the furnace lip or back into the incoming strike.
 export function escapeRoute(g,b){
@@ -62,7 +82,8 @@ export function escapeRoute(g,b){
       gap=Math.min(gap,distance(other.position,dest));
     }
     if(gap<2.05)continue;
-    const value=gap+travel+.75*Math.abs(side)-.29*Math.hypot(dest.x,dest.z+1);
+    const blind=Math.max(0,Math.cos(shoulder(angle(foe,dest)))+(b.boss?.54:0));
+    const value=gap+travel+.75*Math.abs(side)-.29*Math.hypot(dest.x,dest.z+1)-5.6*blind;
     if(value>score){score=value;best={...dest,side:Math.sign(side)};}
   }
   return best;
@@ -86,10 +107,14 @@ function footwork(g,live,dt){
     // beat, with a wider pass around the slow hammer guard.
     const b=beat.bot,side=beat.index%2?1:-1;
     const turn=(b.role==='heavy'?.61:.35)*side;
-    beat.approach??=angle(b.position,h)+turn;
-    const q=offset(b.position,beat.approach,b.boss?2.38:1.78);
+    const range=b.boss?2.38:1.78;
+    beat.approach??=flankAngle(g,b,turn,range);
     const left=Math.max(0,beat.hitAt-t);
-    blend(h,q,1-Math.pow(left/(left+dt*1000),1.35));
+    const k=1-Math.pow(left/(left+dt*1000),1.35);
+    // Round the defender rather than cutting through its centre.
+    const from=angle(b.position,h),d=distance(h,b.position);
+    const q=offset(b.position,from+k*angleDelta(beat.approach,from),d+(range-d)*k);
+    h.x=q.x;h.z=q.z;
     return;
   }
   coast(h,dt);

@@ -181,6 +181,11 @@ export class Director {
     if(group){
       aim.y=mix(aim.y,station?2.88:2.14,group*(active?.36:.87));
       radius=fitGroup(p,foes,aim,this.heading,radius,cam.aspect,baseFov-zoom,group);
+      // Leave vertical headroom for the Regent's leap and the boss bar.
+      if(station){
+        aim.y=mix(aim.y,Math.max(aim.y,3.15),group);
+        radius=mix(radius,Math.max(radius,11.65),group);
+      }
     }
     const dt=Math.min(ms,50);
     const follow=snap?1:1-Math.exp(-dt*(rail?.014:.008+portrait*.005));
