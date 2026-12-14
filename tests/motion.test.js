@@ -61,11 +61,11 @@ test('attack directions alternate within one continuous flying shot',()=>{
   const beat=(index,t)=>actionBeat({action:'展翼突进',index,t:index*300,duration:300},phrase,t);
   assert.equal(beat(0,200).side,-beat(1,500).side);
   assert.ok(beat(0,280).flight>.9);
-  assert.ok(Math.abs(beat(0,299).orbit-beat(1,300).orbit)<.01);
+  assert.ok(Math.abs(beat(0,299).engage-beat(1,300).engage)<.01);
   assert.ok(Math.abs(beat(0,299).bank-beat(1,300).bank)<.02);
   assert.ok(beat(0,140).bank*beat(1,540).bank<0);
   assert.ok(Math.abs(angleDelta(-3.12,3.12))<.05);
-  assert.equal(beat(1,1200).orbit,0);
+  assert.equal(beat(1,1200).engage,0);
 });
 
 test('wing compression leads ignition, eight nozzle and vane trails stop at rest',()=>{

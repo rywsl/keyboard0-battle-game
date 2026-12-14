@@ -35,7 +35,7 @@ async page=>{
       const face=round(front.dot(eye.clone().sub(p).normalize()));
       const hips=w.hero.pelvis.getWorldPosition(p.clone());
       const tip=w.hero.tip.getWorldPosition(p.clone());
-      return {mode:g.mode,stage:w.stageIndex,station:g.station,x,y,face,blocked:blockedBy(),
+      return {shot:w.director.shot,mode:g.mode,stage:w.stageIndex,station:g.station,x,y,face,blocked:blockedBy(),
         angle:round(w.director.angle),elevation:round(w.hero.root.position.y),
         crew:w.foes.filter(f=>f.root.visible).map(f=>f.id),hips:round(hips.y),tip:round(tip.y),
         cart:w.cart.visible,contacts:w.grounding.mesh.count,
@@ -59,15 +59,18 @@ async page=>{
     check(s.face>.4&&!s.blocked.length,'face obscured: '+word);
   }
   check(frames.flight.elevation>.8&&!frames.flight.blocked.length,'flight');
-  check(frames.ability.angle*frames.protect.angle<0,'both orbit directions');
+  for(const key of ['ability','protect','flight','energy']){
+    check(frames[key].angle>0&&frames[key].angle<=Math.PI/6,'lost the action axis: '+key);
+  }
   const chained=await page.evaluate(()=>{
     const {game:g,world:w}=renderArena;
     go(245);
     const word=g.bots[1].word;
+    const from=w.director.angle;
     go(90,word);
-    return {word,angle:w.director.angle,carry:w.phrase.carry};
+    return {word,from,angle:w.director.angle,carry:w.phrase.carry};
   });
-  check(chained.carry>.5&&Math.abs(chained.angle)>1,'fast chain restarted the shot');
+  check(chained.carry>.5&&chained.angle>0&&Math.abs(chained.angle-chained.from)<.09,'fast chain restarted the shot');
   await page.evaluate(()=>{begin(1,true);go(500)});
   await shot('boss',510,'victory');
   await shot('finish',730);

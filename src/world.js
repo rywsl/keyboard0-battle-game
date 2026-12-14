@@ -5,10 +5,10 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RenderPipeline} from './rendering.js';
 import {mine} from './mine.js';
 import {player,foe,cart} from './models.js';
-import {formation,isThreat,spawnPosition} from './combat.js';
+import {isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
 import {actionBeat,angleDelta,ease,railBeat,signalCue,RAIL} from './motion.js';
-import {Director,orbitSide} from './camera.js';
+import {Director} from './camera.js';
 import {Grounding} from './grounding.js';
 import {Propulsion} from './propulsion.js';
 
@@ -103,7 +103,7 @@ export class World {
     this.scene.fog=new T.FogExp2(stage.haze,.015);
     this.rim.color.set(stage.sky);
     this.action=null;
-    this.shotSide=-1;this.phrase=null;this.boarding=null;this.stageIndex=station;
+    this.phraseNumber=0;this.phrase=null;this.boarding=null;this.stageIndex=station;
     this.saluteAt=this.phaseAt=-Infinity;
     this.hurt=null;
     this.focus=null;
@@ -158,14 +158,11 @@ export class World {
   event(e,game){
     if(e.type==='reset'){this.reset(game.station);return;}
     if(e.type==='action'||e.type==='counter'){
-      const gap=this.action?e.t-this.action.t-this.action.duration:Infinity;
-      if(!this.phrase||e.type==='action'&&(e.index===0||gap>520)){
-        const scout=b=>this.compact?spawnPosition(b.id,true):formation(b,e.bot.id,isThreat(b,e.t));
-        const others=game.living.filter(b=>b!==e.bot).map(scout);
-        const chained=this.focus===e.bot&&gap<260;
-        const carry=chained?.72*actionBeat(this.action,this.phrase,e.t).orbit:0;
-        if(!chained)this.shotSide=orbitSide(scout(e.bot),others,-this.shotSide);
-        this.phrase={t:e.t,side:this.shotSide,lift:null,carry};
+      if(!this.phrase||e.type==='action'&&e.index===0){
+        // A target swap is still part of the same camera move. Only an
+        // actual rest can release the framing back to the wide shot.
+        const carry=this.phrase?actionBeat(this.action,this.phrase,e.t).engage:0;
+        this.phrase={t:e.t,lift:null,carry,variation:this.phraseNumber++%3};
       }
       this.action=e;this.focus=e.bot;
       if(e.type==='counter')this.action={...e,duration:240,action:'招架反击'};
@@ -295,7 +292,7 @@ export class World {
     const yaw=turn+angleDelta(0,turn)*ease(board,.42,.79);
     root.rotation.set(-.09*jump-.09*landing,yaw+.42*Math.sin(exit*Math.PI),.06*jump);
     stride(r,ms,this.snap||hop>0);
-    posePilot(r,{idle,pulse:0,cut:0,anticipation:0,side:this.shotSide,
+    posePilot(r,{idle,pulse:0,cut:0,anticipation:0,side:1,
       onCart:stow>.52,leap:hop-exit,seat:seated,stow,fold,flourish,landing,
       glance:-.41*flourish+seated*(-.21+.28*Math.sin(clock*1.56))+.14*idle,
       lean:speed*.45+landing,recoil:0});
@@ -304,7 +301,7 @@ export class World {
 
   fight(g,beat,enemy,mark,dt,ms,clock,idle){
     const r=this.hero,{root}=r,a=this.action;
-    const {cut,block,pulse,sidestep,dash,finish,flight,side,bank,flourish,orbit,age}=beat;
+    const {cut,block,pulse,sidestep,dash,finish,flight,side,bank,flourish,engage,age}=beat;
     const guarding=block&&a.danger&&beat.u<1;
     const strideIn=cut*(block?-.06:finish?.68:dash?.87:.45);
     const target=mark&&this.foes[mark.id];
@@ -320,14 +317,15 @@ export class World {
     root.position.lerp(next,1-Math.exp(-ms*(beat.counter?.011:.016)*accel));
     const yaw=enemy?-Math.atan2(enemy.x-root.position.x,root.position.z-enemy.z):0;
     const scan=g.mode==='idle'&&!this.reduced?ease(clock%8,1.2,2.55)*(1-ease(clock%8,3.6,4.8)):0;
-    const targetYaw=yaw-this.shotSide*(orbit*.23+.23*flight)+flourish*.36-1.55*scan;
+    // The pilot can turn through a cut without taking the spectator along.
+    const targetYaw=yaw-.24*engage-.25*flight+.18*flourish-1.55*scan;
     root.rotation.y+=angleDelta(targetYaw,root.rotation.y)*dt;
     const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
     root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight;
     root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21;
     stride(r,ms,this.snap||flight>.08||g.mode==='dead');
-    const glance=-.78*scan-this.shotSide*orbit*(.43+.24*flight)*(1-flourish)+
-      (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-orbit);
+    const glance=-.78*scan-engage*(.46+.22*flight-.16*flourish)+
+      (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
     posePilot(r,{...beat,idle,glance,recoil,guard:block&&age<a.duration?ease(beat.u,0,.2):0,
       onCart:false,leap:0});
     g.hero.x=root.position.x;g.hero.z=root.position.z;
@@ -350,12 +348,13 @@ export class World {
     this.stageFrame(rail,clock,t-this.phaseAt);
     this.placeFoes(g,clock,dt,ms);
     const mark=g.cinematic?.bot??(block&&u<1?a.danger:this.focus);
-    const active=!!(mark&&!rail&&(g.lock===mark||age<950||g.cinematic));
+    const active=!!(mark&&!rail&&g.mode!=='dead'&&(g.lock===mark||age<950||g.cinematic));
     const enemy=active?this.foes[mark.id].root.position:null;
     if(rail)this.board(rail,clock,ms,idle);
     else{this.cart.visible=false;this.fight(g,beat,enemy,mark,dt,ms,clock,idle);}
     this.director.update({root,enemy,foes:this.foes,active,station:this.station,compact:this.compact,reduced:this.reduced,
-      snap:this.snap,ms,t,beat,rail,side:this.shotSide,clash:this.clash,kick:this.kick,
+      snap:this.snap,ms,t,beat,rail,kick:this.kick,
+      lastKill:!!g.cinematic&&!g.bots.some(b=>b.hp),
       approachX:this.approachX,returnAngle:this.boarding?.angle,clock});
     this.grounding.update(this.hero,this.foes,this.cart,rail?.seated>.1);
     this.shield.visible=!!((block&&u<1)||(this.clash&&t-this.clash.t<150));

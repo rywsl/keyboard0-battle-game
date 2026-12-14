@@ -51,8 +51,8 @@ export function signalCue(rail,age,reduced){
   return {heat,alarm,send,receive,transit};
 }
 
-// One camera move spans a whole phrase. Independent, faster attack envelopes
-// drive the body and blade without restarting the orbit for every syllable.
+// Commitment spans a whole phrase; limb and blade beats run independently.
+// It never represents a heading or an accumulated camera rotation.
 export function actionBeat(a,phrase,t,cinematic){
   const age=a?t-a.t:1e6,duration=a?.duration||300;
   const execution=cinematic?sat((t-cinematic.t)/(cinematic.end-cinematic.t)):0;
@@ -66,9 +66,13 @@ export function actionBeat(a,phrase,t,cinematic){
   const pulse=Math.sin(Math.PI*u),cut=bell(u,.16,.56,.56,1);
   const anticipation=Math.sin(Math.PI*sat(u/.26))*.32;
   const life=phrase?t-phrase.t:0;
-  const linger=cinematic?1:1-ease(age,duration,duration+530);
+  // The user may need more than a second to spell a syllable. Stay on
+  // the chosen shoulder while waiting; only release after a whole word.
+  const partial=a?.finish===false;
+  const hold=partial?ease(age,duration,duration+490):0;
+  const linger=cinematic||partial?1:1-ease(age,duration,duration+530);
   const carry=phrase?.carry??0;
-  const orbit=(carry+(1-carry)*ease(life,0,510))*linger;
+  const engage=(carry+(1-carry)*ease(life,0,510))*linger;
   const flightAge=phrase?.lift==null?-1:t-phrase.lift;
   // A leg changes lead through the arc, never by snapping to the new
   // strike side on a syllable boundary.
@@ -82,7 +86,7 @@ export function actionBeat(a,phrase,t,cinematic){
   const boost=power*bell(u,.12,.29,.43,.85);
   const drive=block?0:Math.max(boost,flight*.37);
   const swing=block||thrust?0:side*(ease(u,.18,.77)*2-1)*pulse;
-  return {age,u,side,life,orbit,execution,pulse,cut,anticipation,block,counter,rising,
+  return {age,u,side,life,engage,hold,action:a?.action,variation:phrase?.variation??0,execution,pulse,cut,anticipation,block,counter,rising,
     spinning,sidestep,dash,finish,thrust,swing,flight,bank,draw,stroke,drive,release:0,
     flourish:cinematic?ease(execution,.23,.86):0};
 }
