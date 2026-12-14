@@ -4,7 +4,7 @@
 
 ## 逻辑与资源
 
-`npm test` 通过 80 项测试，其中 8 项覆盖战术位移、闪避和霸体，6 项覆盖敌方技能与秒伤，3 项覆盖开场与落镜，26 项覆盖战斗与资源，3 项覆盖粒子与剑光，8 项覆盖角色模型和骨骼，5 项覆盖动作与乘车时序，6 项覆盖战斗分镜和角度约束，1 项覆盖词牌排布，4 项覆盖阴影与环境特效，10 项覆盖合成与混音控制。
+`npm test` 通过 81 项测试，其中 8 项覆盖战术位移、闪避和霸体，6 项覆盖敌方技能与秒伤，4 项覆盖开场、渲染预热与落镜，26 项覆盖战斗与资源，3 项覆盖粒子与剑光，8 项覆盖角色模型和骨骼，5 项覆盖动作与乘车时序，6 项覆盖战斗分镜和角度约束，1 项覆盖词牌排布，4 项覆盖阴影与环境特效，10 项覆盖合成与混音控制。
 
 - 保留冻结原型的 SHA-256，核对 93 词的显式分组和全部 186 个语音文件。
 - 检查部分音节不会触发动作、完成音节才触发动作、整词快速缓存、普通动作间隔 200–500 ms、单音节词整词触发一次。
@@ -25,6 +25,15 @@
 ## 真实浏览器
 
 使用 Playwright CLI，在 Windows、HeadlessChrome 158.0.0.0 中运行。浏览器脚本保存在 `tests/opening-browser.js`、`tests/browser.js`、`tests/recovery.js`、`tests/layout.js`、`tests/rendering-browser.js`、`tests/direction-browser.js`、`tests/camera-browser.js`、`tests/skills-browser.js`、`tests/tactics-browser.js`、`tests/sightlines-browser.js` 和 `tests/atmosphere-browser.js`。运行输出与截图位于被 Git 忽略的 `output/playwright/`。
+
+### 首次启动俯冲卡顿专项（2026-12-15）
+
+- 新开独立浏览器进程后直接测首次点击。此前在已打开过游戏的进程中反复加载首页，会命中浏览器的着色器缓存。通过 WebGL2 的 `shaderSource` / `attachShader` 找到含 `alloy` 顶点属性的装甲程序，记录链接、查询编译日志、缓冲上传和 VAO 创建。测试不改变镜头、渲染分辨率或游戏时钟。
+- 优化前（`8448aff`）：1280×720 首次点击后约 710 ms，装甲才进入取景范围，链接后首次查询程序日志等待约 481 ms，最长帧间隔 492 ms。同进程第二次等待约 9 ms。俯冲全程另有 57 次 `bufferData`（1,663,728 字节）和 384 次创建 VAO。见 `output/playwright/intro-base.txt`。
+- 优化后：标题首帧在实际 HDR 目标上预编译当前场景的金属材质，用一次正常的天空绘制提交第一站的几何体，完成后恢复剔除；不显示第二站和隐藏机体。标题时预排版不可见的战斗 HUD，过场不显示词牌。冷启动 1280×720 样本中，装甲查询提前到点击之前，点击至开战 1515 ms，帧间隔 P95 9 ms，最大 47 ms，其中 500–1000 ms 段最大 10 ms。再次加载 1280×720 和 390×844 的全段最大间隔分别为 11、15 ms。三次过场均未产生新链接、缓冲分配或 VAO。见 `output/playwright/intro-check2.txt`。
+- `tests/opening-cold-browser.js` 断言资源不延迟到俯冲中首次创建，帧间隔只做采样，不用机器相关阈值判断通过。显卡占用、浏览器合成和缓存状态仍影响时间；不是对其他设备的帧率承诺。冷进程有一条原有的 D3D 梯度循环编译警告 X3595，未观察到链接错误。
+- `tests/opening-browser.js` 再测点击与空格启动，分别 1511、1504 ms 交接，均无提前输入、词牌或扣血。减少动态效果、首个有效输入通过。见 `output/playwright/intro-opening-browser.txt`。
+- `tests/layout.js` 检查八种窗口尺寸的标题、落镜和战斗布局，三种尺寸插入斩杀，继续沿矿车路线进入首领战。没有可见控件重叠或裁切。见 `output/playwright/intro-layout.txt`。
 
 ### 开场与交接
 

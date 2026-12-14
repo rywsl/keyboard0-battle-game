@@ -90,7 +90,15 @@ node tools/build-render-fixture.mjs
 
 本地服务器启动后可运行 `node tests/http.mjs`，核对构建文件内容、全部语音资源响应和 HTTP 状态。
 
-真实浏览器脚本可通过 Playwright CLI 在已打开的本地游戏页面执行
+首次启动性能需单独使用新浏览器进程，先不要打开游戏。该脚本自行打开首页，验证首屏已准备好装甲着色器、顶点缓冲和顶点数组，并记录俯冲期间的帧间隔：
+
+```powershell
+npx --yes --package @playwright/cli playwright-cli -s=rail-cold open about:blank
+npx --yes --package @playwright/cli playwright-cli -s=rail-cold run-code --filename tests/opening-cold-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail-cold close
+```
+
+其他真实浏览器脚本可通过 Playwright CLI 在已打开的本地游戏页面执行
 
 ```powershell
 npx --yes --package @playwright/cli playwright-cli -s=rail3d open http://127.0.0.1:5187/
