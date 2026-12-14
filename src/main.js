@@ -215,8 +215,8 @@ listen.onclick=()=>{
   sound.say('victory',true,()=>result('victory',true),cancelPreview);
 };
 volume.onclick=()=>{
-  sound.enabled=!sound.enabled;
-  if(!sound.enabled){cancelPreview();sound.stop();}else sound.unlock();
+  if(sound.enabled)cancelPreview();
+  sound.setEnabled(!sound.enabled);
   listen.disabled=!sound.enabled;
   volume.setAttribute('aria-pressed',sound.enabled);
 };
@@ -236,6 +236,7 @@ document.addEventListener('keydown',e=>{
   dispatch();updateStatus();project();
 });
 document.addEventListener('visibilitychange',()=>{
+  sound.setHidden(document.hidden);
   if(document.hidden&&game.mode==='battle')toggle();
   last=performance.now();
 });

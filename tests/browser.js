@@ -99,6 +99,18 @@ async page=>{
   // counter or the slow-motion shot and otherwise sample the following move.
   await field.evaluate(f=>{
     railTest.heldQueue={samples:0,releasedEarly:false};
+    // Check scheduling calls only; no sample stream or media capture.
+    railTest.signals=[];
+    railTest.ducks=0;
+    const set=AudioParam.prototype.setValueAtTime,target=AudioParam.prototype.setTargetAtTime;
+    AudioParam.prototype.setValueAtTime=function(value,t){
+      if([370,494,880,512,684].includes(value))railTest.signals.push(value);
+      return set.call(this,value,t);
+    };
+    AudioParam.prototype.setTargetAtTime=function(value,t,ramp){
+      if(value===.22&&ramp===.016)railTest.ducks++;
+      return target.call(this,value,t,ramp);
+    };
     new MutationObserver(()=>{
       if(f.dataset.contact==='parry'&&!railTest.firstParry)
         railTest.firstParry={hp:+f.querySelector('.armor b').textContent,action:f.dataset.action};
@@ -135,7 +147,8 @@ async page=>{
   assert(ordinaryWords>=7&&ordinaryWords<=10&&nextQueued,'guard durability or execution queue '+ordinaryWords);
   await screen('combat-upgrade-cart');
   await page.keyboard.press('Space');
-  await page.waitForTimeout(2030);await screen('combat-upgrade-transit');
+  await page.waitForTimeout(360);await screen('combat-upgrade-depart');
+  await page.waitForTimeout(1470);await screen('combat-upgrade-transit');
   assert((await state()).mode==='depart','rail transfer interrupted');
   await page.locator('.field[data-mode="battle"]').waitFor({timeout:5500});
   s=await state();assert(s.station==='赤焰熔炉'&&s.boss===1380&&s.hp===100,'boss arrival');
@@ -144,6 +157,9 @@ async page=>{
   while(s.mode==='battle'&&s.words.length&&timeline.length<25){
     phases.add(s.phase);const previous=s.boss;
     s=await send(s.words[0]);assert(s.boss<previous,'missing boss damage');timeline.push(s.boss);
+    if(s.boss&&!phases.has(s.phase)){
+      await page.waitForTimeout(80);await screen('combat-upgrade-phase-'+phases.size);
+    }
   }
   assert(s.boss===0&&phases.size===3&&timeline.length>=12,'boss phases or durability');
   await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
@@ -160,8 +176,11 @@ async page=>{
   await page.locator('.field[data-mode="battle"]').waitFor({timeout:7500});
   s=await state();assert(s.station==='晶矿前哨'&&s.hp===100,'station loop');
   await page.keyboard.press('Escape');
+  const signals=await page.evaluate(()=>railTest.signals);
+  assert(signals.join(',')==='370,494,880,512,684,370,494,880','horn sequence '+signals);
+  assert(observed.ducks===words.length,'ambience ducking count '+observed.ducks);
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;
   const performance={frames:sorted.length,medianMs:round(sorted[Math.floor(sorted.length*.5)]),p95Ms:round(sorted[Math.floor(sorted.length*.95)]),meanMs:round(sorted.reduce((a,b)=>a+b,0)/sorted.length)};
-  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
+  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,signals,ducks:observed.ducks,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
 }
