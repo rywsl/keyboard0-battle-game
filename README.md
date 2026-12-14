@@ -1,6 +1,6 @@
 # 晶矿轨线
 
-可玩的 Web 单机 3D 战斗切片。玩家驾驶白蓝机甲，使用长剑与机械翼，在晶矿前哨和赤焰熔炉间乘矿车往返。当前采用本轮确认的机甲版本和工业矿区方向，包含金属材质、分层甲板、矿井设施、粒子特效与动作镜头。机甲仍由程序化几何构成，保留后续精细模型替换空间。
+可玩的 Web 单机 3D 战斗切片。玩家驾驶白蓝机甲，使用长剑与机械翼，在晶矿前哨和赤焰熔炉间乘矿车往返。五台机甲使用分件硬甲和独立关节，三名守卫的静态轮廓高度是玩家的 1.19–1.28 倍，熔冠君王为 1.65 倍。详见[同尺度阵容、玩家三视图与 GLB 导出说明](reference/characters/v2/README.md)。
 
 ## 本地运行
 
@@ -44,7 +44,9 @@ npm run dev
 | 路径 | 内容 |
 | --- | --- |
 | `src/combat.js` | 无渲染依赖的规则 AI 和战斗状态机 |
-| `src/geometry.js`、`src/models.js` | 几何缓存、材质、关节角色与矿车 |
+| `src/actors/`、`src/enemies.js` | 装甲轮廓、骨骼、步态、双骨 IK 和战斗姿态 |
+| `src/geometry.js`、`src/models.js` | 场景几何缓存、材质、角色入口与矿车 |
+| `src/rendering.js` | 多重采样 HDR、接触阴影、动态模糊、辉光、调色与 SMAA |
 | `src/mine.js`、`src/world.js`、`src/effects.js` | 两个 3D 场景、动作镜头、粒子池和剑光 |
 | `src/main.js`、`src/style.css` | 键盘门控、世界坐标键帽、HUD 与自适应布局 |
 | `src/lexicon.json`、`src/syllables.js` | 已核验单词、大纲印刷页码和拼写分组 |
@@ -59,6 +61,8 @@ npm run dev
 ```powershell
 npm test
 npm run build
+npm run models
+node tools/build-render-fixture.mjs
 ```
 
 本地服务器启动后可运行 `node tests/http.mjs`，核对构建文件内容、全部语音资源响应和 HTTP 状态。
@@ -70,8 +74,9 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d open http://127.0.0
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/layout.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/recovery.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/rendering-browser.js
 ```
 
-浏览器、页面及 CLI 需要提前可用。首次获取 CLI 可能联网。验证截图和第三方原始下载放在忽略的 `output` 目录。测试结果、环境和覆盖边界见 `VERIFICATION.md`。
+浏览器、页面及 CLI 需要提前可用。首次获取 CLI 可能联网。渲染检查会切换至独立测试页，重跑战斗前请先回到游戏首页。验证截图和导出模型放在忽略的 `output` 目录。测试结果、环境和覆盖边界见 `VERIFICATION.md`。
 
 本仓库按阶段提交。当前未配置 Git 远端，提交保存在本机。
