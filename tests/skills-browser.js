@@ -42,12 +42,12 @@ async page=>{
   };
   await page.evaluate(()=>encounter(0));
   await shot('thrust',1910,100,[0,4,1]);
-  await shot('follow',2680,85,[0,4,1]);
-  await shot('pulse',3250,70,[0,1]);
-  await shot('pulse-two',3700,60,[0,1]);
-  await shot('pulse-three',4180,50,[0,1]);
-  await shot('lift',4510,40,[0,3]);
-  await shot('quake',4840,10,[3]);
+  await shot('follow',3055,85,[0,4,1]);
+  await shot('pulse',3925,70,[0,1]);
+  await shot('pulse-two',4605,60,[0,1]);
+  await shot('pulse-three',5315,50,[0,1]);
+  await shot('lift',5860,40,[0,3]);
+  await shot('quake',6190,10,[3]);
   for(const [hp,name] of [[1380,'rift'],[897,'wing'],[414,'surge']]){
     const t=await page.evaluate(hp=>encounter(1,hp),hp);
     await shot(name,t-54,100,[0,2]);

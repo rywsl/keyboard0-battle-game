@@ -5,7 +5,7 @@ function capture(start,letters,end){
   const game=new Combat(()=>.31,()=>.99);
   game.start();game.step(start);
   for(const letter of letters)game.input(letter);
-  game.step(end-start);
+  game.step((end??game.bots[1].due)-start);
   return game.events.filter(e=>['action','hit','counter','windup','enemySwing','enemyContact'].includes(e.type))
     .map(({type,t,action,hitAt,index,finish,perfect,counter,blocked,attack,bot})=>({
       type,t,action,hitAt,index,finish,perfect,counter,blocked,bot:{role:bot.role},
@@ -14,7 +14,7 @@ function capture(start,letters,end){
 }
 
 const chain=capture(0,'ability',1150);
-const incoming=capture(0,'',3350);
+const incoming=capture(0,''); // through the first ranged contact
 const clash=capture(1800,'pro',2110);
 const melee=e=>e.type==='enemySwing'||e.type==='enemyContact';
 

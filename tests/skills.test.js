@@ -7,7 +7,9 @@ import {Combat,PHASES} from '../src/combat.js';
 function measure(g,period,damage){
   g.life=10000;
   const first=Math.min(...g.living.map(b=>b.due));
-  g.step(first+10*period-1);
+  // Sample at 5 ms to land exactly on scaled deadlines such as 3125.
+  const until=first+10*period-1;
+  for(let t=0;t<until;t+=5)g.step(Math.min(5,until-t));
   assert.equal(10000-g.life,10*damage);
   const contacts=g.events.filter(e=>e.type==='enemyContact');
   for(const [i,{attack:a,t}] of contacts.entries()){
@@ -20,12 +22,17 @@ function measure(g,period,damage){
   return contacts;
 }
 
-test('solo guards sustain 15 DPS, every pair sustains 20, and the trio alternates at 90 / 4.05',()=>{
+test('outpost attack frequency is 2/3 for every guard, pair and trio with unchanged damage',()=>{
   for(const ids of [[0],[1],[2],[0,1],[1,2],[0,2],[0,1,2]]){
     const g=new Combat();g.start();
     for(const b of g.bots)if(!ids.includes(b.id))b.hp=0;
     g.spaceGuards();
-    const hits=measure(g,[0,2000,3000,4050][ids.length],30*ids.length);
+    const hits=measure(g,[0,3000,4500,6075][ids.length],30*ids.length);
+    if(ids.length===3){
+      assert.deepEqual(hits.slice(0,7).map(e=>[e.t,e.attack.move,e.attack.pattern.damage]),[
+        [2000,'thrust',15],[3125,'thrust',15],[4025,'pulse',10],[4715,'pulse',10],
+        [5405,'pulse',10],[6050,'quake',30],[8075,'thrust',15]]);
+    }
     const openers=hits.filter(e=>!e.attack.strike).map(e=>e.bot.id);
     assert.deepEqual(openers,Array(10).fill(ids).flat());
     for(const id of ids)assert.equal(hits.filter(e=>e.bot.id===id).length,10*[2,3,1][id]);
@@ -48,9 +55,11 @@ test('a parry stops only its own hit, not the second thrust or the next guard',(
   const g=new Combat();g.start();
   g.step(1800);
   for(const c of 'pro')g.input(c);
-  g.step(1550);
+  g.step(1325);
+  assert.equal(g.life,85);
+  g.step(900);
   assert.deepEqual(g.events.filter(e=>e.type==='enemyContact').map(e=>[e.bot.id,e.blocked,e.t]),
-    [[0,true,2000],[0,false,2750],[1,false,3350]]);
+    [[0,true,2000],[0,false,3125],[1,false,4025]]);
   assert.equal(g.life,75);
   assert.equal(g.lock.word,'protect');
 });
@@ -87,8 +96,11 @@ test('no damage during the opening grace period, then lethal without inputs in b
     const g=new Combat();g.start(station);g.step(1999);
     assert.equal(g.life,100);
     g.step(1);assert.equal(g.life,station?70:85);
-    g.step(5000);
+    const lethal=station?6500:8075;
+    g.step(lethal-g.time-1);
+    assert.equal(g.mode,'battle');
+    g.step(1);
     assert.equal(g.mode,'dead');
-    assert.equal(g.time,station?6500:6050);
+    assert.equal(g.time,lethal);
   }
 });

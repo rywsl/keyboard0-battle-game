@@ -9,11 +9,15 @@ function skill(name,damage,period,warning,interval,...moves){
   return {name,damage,period,warning,interval,moves,count:moves.length};
 }
 const FIRST_CONTACT=2000,SWING=270;
-const spacing=n=>n===3?1350:1500;
+// Outpost only: stretch the gaps between attacks by 3/2, not the
+// opening grace period, telegraphs, or the pilot's parry window.
+const guardGap=ms=>ms*3/2;
+const spacing=n=>guardGap(n===3?1350:1500);
+const soloPeriod=guardGap(2000);
 export const GUARDS = [
-  skill('冲锋连刺',15,2000,810,750,'thrust','thrust'),
-  skill('脉冲扫射',10,2000,720,460,'pulse','pulse','pulse'),
-  skill('震地重锤',30,2000,940,0,'quake')
+  skill('冲锋连刺',15,soloPeriod,810,guardGap(750),'thrust','thrust'),
+  skill('脉冲扫射',10,soloPeriod,720,guardGap(460),'pulse','pulse','pulse'),
+  skill('震地重锤',30,soloPeriod,940,0,'quake')
 ];
 export const PHASES = [
   skill('熔岩裂地斩',30,1500,920,0,'rift'),
