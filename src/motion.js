@@ -1,6 +1,6 @@
 // Timings use the combat clock. The kill shot advances at 30% speed, so its
 // 240 ms of simulation occupy 800 ms of the three-second boarding sequence.
-export const RAIL={board:2200,ride:5000,length:48,z:4.25,floor:.43,seatZ:.36};
+export const RAIL={board:2200,ride:5000,brake:3100,length:48,z:4.25,floor:.43,seatZ:.36};
 export const sat=x=>Math.max(0,Math.min(1,x));
 export function ease(x,a=0,b=1){
   const t=sat((x-a)/(b-a));
@@ -36,6 +36,19 @@ export function railBeat(mode,elapsed){
     tunnel:bell(distance,14,20,30,38),
     flourish:1-ease(board,.10,.32)
   };
+}
+
+// The lights and the horns share the spacing of each two-note signal (ms).
+export const CUE_GAP={depart:290,phase:340};
+export function signalCue(rail,age,reduced){
+  const pulse=t=>bell(t,0,42,138,278);
+  const travel=(rail?.ride??0)*RAIL.ride;
+  const heat=bell(age,0,210,445,1310);
+  const alarm=reduced?.4*heat:Math.max(pulse(age),pulse(age-CUE_GAP.phase),.23*heat);
+  const send=reduced?0:Math.max(pulse(travel),pulse(travel-CUE_GAP.depart));
+  const receive=ease(travel,RAIL.brake,RAIL.brake+120);
+  const transit=bell(travel,0,70,3840,4390);
+  return {heat,alarm,send,receive,transit};
 }
 
 // One camera move spans a whole phrase. Independent, faster attack envelopes

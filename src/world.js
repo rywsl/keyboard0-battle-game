@@ -7,7 +7,7 @@ import {mine} from './mine.js';
 import {player,foe,cart} from './models.js';
 import {formation,isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
-import {actionBeat,angleDelta,ease,railBeat,RAIL} from './motion.js';
+import {actionBeat,angleDelta,ease,railBeat,signalCue,RAIL} from './motion.js';
 import {Director,orbitSide} from './camera.js';
 import {Grounding} from './grounding.js';
 import {Propulsion} from './propulsion.js';
@@ -104,7 +104,7 @@ export class World {
     this.rim.color.set(stage.sky);
     this.action=null;
     this.shotSide=-1;this.phrase=null;this.boarding=null;this.stageIndex=station;
-    this.saluteAt=-Infinity;
+    this.saluteAt=this.phaseAt=-Infinity;
     this.hurt=null;
     this.focus=null;
     this.cart.visible=false;
@@ -172,6 +172,8 @@ export class World {
       if(['展翼突进','上挑','回旋斩','侧闪斩','招架反击'].includes(this.action.action)
         &&(this.phrase.lift==null||e.t-this.phrase.lift>720))this.phrase.lift=e.t;
     }
+    if(e.type==='phase')this.phaseAt=e.t;
+    if(e.type==='dead')this.phaseAt=-Infinity;
     if(e.type==='cinematicEnd')this.saluteAt=e.t;
     if(e.type==='return'){
       this.boarding={start:this.hero.root.position.clone(),yaw:this.hero.root.rotation.y,angle:this.director.angle};
@@ -247,7 +249,7 @@ export class World {
 
   // Move the track under the bogies instead of letting the subjects outrun
   // the light frustum. Only one stage is visible, even during the crossing.
-  stageFrame(rail,clock){
+  stageFrame(rail,clock,phaseAge){
     const index=rail?.arrival?1-this.station:this.station;
     const stage=this.stages[index];
     if(index!==this.stageIndex){
@@ -257,7 +259,10 @@ export class World {
     }
     const tunnel=rail?.tunnel??0;
     stage.base.position.z=rail?.offset??0;
-    stage.update(clock,0,this.reduced);
+    const cue=signalCue(rail,phaseAge,this.reduced);
+    stage.update(clock,cue,this.reduced);
+    this.rim.color.setHex(stage.sky);
+    if(cue.alarm>0)this.rim.color.lerp(new T.Color(0xff2008),.77*cue.alarm);
     if(rail){
       const a=this.stages[this.station],b=this.stages[1-this.station];
       const cross=ease(rail.distance,17,31);
@@ -266,7 +271,7 @@ export class World {
       this.rim.color.setHex(a.sky).lerp(new T.Color(b.sky),cross);
     }
     this.sun.intensity=4.35-tunnel*3.15;
-    this.rim.intensity=this.rimBase+tunnel*(.65+.6*Math.cos((rail?.distance??0)*Math.PI/1.2));
+    this.rim.intensity=this.rimBase+1.15*cue.alarm+tunnel*(.65+.6*Math.cos((rail?.distance??0)*Math.PI/1.2));
     this.scene.environmentIntensity=.62-.3*tunnel;
   }
 
@@ -342,7 +347,7 @@ export class World {
     const rail=['return','won','depart'].includes(g.mode)?railBeat(g.mode,t-g.since):null;
     const idle=this.reduced?0:Math.sin(clock*2.96);
     const {root,body,wings,tip,limbs}=this.hero;
-    this.stageFrame(rail,clock);
+    this.stageFrame(rail,clock,t-this.phaseAt);
     this.placeFoes(g,clock,dt,ms);
     const mark=g.cinematic?.bot??(block&&u<1?a.danger:this.focus);
     const active=!!(mark&&!rail&&(g.lock===mark||age<950||g.cinematic));

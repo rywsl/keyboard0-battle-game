@@ -50,7 +50,7 @@ export class Combat {
       attack:null,parry:null,posture:0,exposedUntil:0,blocked:false,
       position:spawnPosition(id),tactic:ROLES[id]
     }));
-    this.events.length=0;this.emit('reset');
+    this.events.length=0;this.emit('reset',{station});
   }
   emit(type,data={}){this.events.push({type,t:this.time,...data});}
   get living(){return this.bots.filter(b=>b.hp>0);}
@@ -208,9 +208,12 @@ export class Combat {
   }
   tick(ms){
     if(['idle','paused','dead','won'].includes(this.mode))return;
+    const previous=this.time;
     this.time+=ms*(this.cinematic?.3:1);
     if(this.mode==='return'){if(this.time-this.since>=RAIL.board)this.enter('won');return;}
     if(this.mode==='depart'){
+      const brakeAt=this.since+RAIL.brake;
+      if(previous<brakeAt&&this.time>=brakeAt)this.emit('arrival',{station:1-this.station});
       if(this.time-this.since>=RAIL.ride){this.reset(1-this.station);this.enter('battle');this.plan();}return;
     }
     if(this.cinematic&&this.time>=this.cinematic.end){
@@ -235,4 +238,3 @@ export class Combat {
     while(left>0){const dt=Math.min(left,10);this.tick(dt);left-=dt;}
   }
 }
-

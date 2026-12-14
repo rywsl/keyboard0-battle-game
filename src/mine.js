@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {pivot,box,tube,shard,crystal,ring,bake,glow,radial} from './geometry.js';
 import {RAIL} from './motion.js';
+import {railSignals} from './signals.js';
 import {atmosphere} from './atmosphere.js';
 
 const pi=Math.PI;
@@ -259,12 +260,14 @@ export function mine(scene,forge){
   const dust=new T.Points(motes,new T.PointsMaterial({map:radial('light'),size:forge?.10:.073,color:lit,
     opacity:.44,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));
   base.add(dust);
+  const signals=railSignals(base);
   bake(base);
   // The environment has static contact shadowing and receives character shadows.
   base.traverse(n=>{if(n.isMesh)n.castShadow=false;});
   const air=atmosphere(base,forge);
-  return {base,dust,air,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t,alarm=0,reduced=false){
-    air.update(t,alarm,reduced);
+  return {base,dust,air,signals,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t,cue,reduced){
+    air.update(t,cue.heat,reduced);
+    signals.update(cue,base.position.z,reduced);
     dust.position.y=Math.sin(t*.14)*.5;
     crane.position.x=Math.sin(t*.15)*1.8;
   }};
