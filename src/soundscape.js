@@ -86,15 +86,15 @@ export class Soundscape {
     source.stop(t+duration+.005);
   }
   clip(id,cue,emitter){
-    const clip=this.bank.get(id);
+    const clip=this.bank.get(id),delay=cue.delay??0;
     if(!clip){
       // Short air transient for an unavailable sample, not the old ringing synth.
       const wind=id.endsWith('swing');
-      this.effect({emitter,from:wind?1950:4200,to:530,q:.8,level:.2*cue.level,
+      this.effect({emitter,delay,from:wind?1950:4200,to:530,q:.8,level:.2*cue.level,
         duration:wind?.19:.09,attack:wind?.11:.002,pan:cue.pan});
       return;
     }
-    const t=this.ctx.currentTime;
+    const t=this.ctx.currentTime+delay;
     const {source,nodes,duration}=clipVoice(this.ctx,this.effects,clip,cue,t);
     this.transient(source,t,duration,nodes,undefined,emitter);
   }

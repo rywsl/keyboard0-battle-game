@@ -1,6 +1,6 @@
 // Both the audition and live mixer use the same energy, timing and pan laws.
 export const strikeClips=['B-swing','B-cut','B-lift','B-finish','B-guard',
-  'A-swing','A-finish','A-armor','C-charge','C-pulse','C-arc'];
+  'A-swing','A-finish','A-armor','C-charge','C-pulse','C-arc','blast','fire','discharge'];
 
 export function normalizedClip(buffer){
   let energy=0;

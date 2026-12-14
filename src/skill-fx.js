@@ -37,6 +37,20 @@ const fragmentShader=`
       float d=abs(p.x);
       core=(filament(d-.36,.035)+.68*filament(d-.78,.016))*v.y;
       glow=filament(d-.36,.21)*v.y*v.y;
+    }else if(kind==6){
+      // A narrow hot leading edge with a curved trailing filament.
+      float d=p.y+.34*p.x*p.x-.25*(1.-progress);
+      float weight=(1.-smoothstep(.4,1.,abs(p.x)))*smoothstep(-.2,.12,progress*1.6-v.x);
+      core=weight*(filament(d,.025)+.28*filament(d-.11+.08*p.x,.016));
+      glow=weight*(filament(d,.14)+.12*filament(d-.2,.3));
+    }else if(kind==5){
+      // Broken, branching plasma between the release hand and the strike.
+      float seed=floor(progress*9.);
+      float span=sin(v.y*3.14159);
+      float kink=abs(fract(5.*v.y+seed*.67)-.5);
+      float path=p.x+span*(.36*sin(13.*v.y+seed)+.54*kink+.18*abs(fract(13.*v.y)-.5));
+      core=filament(path,.033)+.58*filament(path+.46*span*sin(11.*v.y+seed),.018);
+      glow=filament(path,.21);
     }else if(kind==1){
       float z=v.y-progress;
       core=filament(p.x,.056)*(.6+2.*filament(z,.15));
@@ -132,7 +146,7 @@ export class SkillFX {
       if(ground){
         const ring=this.show(3,a.contacted?1.34*(1-tail):.12+.3*prep,a.contacted?tail:(swing+prep)*.5-1);
         if(!a.contacted||this.groundId!==a){
-          const mark=a.miss??hero.root.position;
+          const mark=a.impact??a.miss??hero.root.position;
           this.floor.set(mark.x,.095,mark.z);
           this.groundId=a;
         }
@@ -157,6 +171,20 @@ export class SkillFX {
         const beam=this.show(1,power*(pulse?1.42:1.12)*(1-sat((t-a.contact)/90)),swing);
         this.streak(beam,hand,target,pulse?.51:.86,camera);
       }else{
+        if(move==='surge'){
+          const bolt=this.show(5,power*(reduced?.32:1.45),swing+.32*tail);
+          bolt.material.uniforms.tint.value.setHex(0x937aff);
+          this.streak(bolt,hand,target,1.16,camera);
+        }
+        if(move==='wing'&&swing>.28){
+          // Read the crossing even when one 3D sweep is seen edge-on.
+          const edge=this.show(6,power*1.1,(swing-.28)/.72);
+          edge.quaternion.copy(camera.quaternion);
+          edge.position.copy(target).lerp(hand,.16);
+          edge.translateZ(.47);
+          edge.rotateZ(.71*side);
+          edge.scale.set(3.94,1.15,1);
+        }
         const center=f.body.localToWorld(new T.Vector3(0,-.46,0));
         this.axis.subVectors(target,center);
         const radius=this.axis.length()+.38;
@@ -165,9 +193,12 @@ export class SkillFX {
         this.normal.crossVectors(this.axis,this.width);
         this.basis.makeBasis(this.width,this.normal,this.axis);
         const tilt=move==='rift'?1.46:move==='surge'?.28:.71;
-        for(let i=0;i<(move==='rupture'?2:1);i++){
+        // Keep a fading imprint of the first blade on the second pass.
+        const cross=move==='wing'&&a.strike===1;
+        for(let i=0;i<(move==='rupture'||cross?2:1);i++){
           const dir=i?-side:side;
-          const arc=this.show(2,power*1.35,swing,dir*(1.22*(1-swing)-.78*tail));
+          const echo=cross&&i===1;
+          const arc=this.show(2,power*(echo?.73:1.35),swing,echo?-.09*dir:dir*(1.22*(1-swing)-.78*tail));
           arc.position.copy(center);arc.scale.setScalar(radius);
           arc.quaternion.setFromRotationMatrix(this.basis);
           arc.rotateZ(dir*tilt);

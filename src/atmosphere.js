@@ -4,7 +4,7 @@ import {batch} from './fx-batch.js';
 // A small, shared, repeatable noise tile. Flow and smoke advect it in their
 // own coordinate systems; neither needs a screen copy or another light.
 let tile;
-function noiseTile(){
+export function noiseTile(){
   if(tile)return tile;
   const data=new Uint8Array(128*128);
   let seed=33;

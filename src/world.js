@@ -11,6 +11,7 @@ import {actionBeat,angleDelta,ease,railBeat,signalCue,RAIL} from './motion.js';
 import {Director} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding} from './grounding.js';
+import {Pyro} from './pyro.js';
 import {SkillFX} from './skill-fx.js';
 import {Propulsion} from './propulsion.js';
 
@@ -50,6 +51,7 @@ export class World {
     this.trail=new SwordTrail(this.scene);
     this.jets=new Propulsion(this.scene,this.hero);
     this.skills=new SkillFX(this.scene);
+    this.pyro=new Pyro(this.scene);
     this.shield=new T.Group();this.scene.add(this.shield);
     for(let i=0;i<3;i++){
       const mesh=new T.Mesh(i===2?new T.CircleGeometry(.98,6):new T.RingGeometry(.93-i*.19,.98-i*.19,6),
@@ -96,7 +98,7 @@ export class World {
     this.hurt=null;this.lead=1;
     this.focus=null;
     this.cart.visible=false;
-    this.particles.clear();this.trail.clear();this.skills.clear();
+    this.particles.clear();this.trail.clear();this.skills.clear();this.pyro.clear();
     this.jets.mesh.visible=false;
     this.clash=null;this.kick=null;this.lastExhaust=0;
     this.foes.forEach(f=>{f.root.visible=false;f.hit=f.fall=f.skidAt=-1000;if(f.armor)f.armor.value=0;});
@@ -169,10 +171,16 @@ export class World {
     if(e.type==='return'){
       this.boarding={start:this.hero.root.position.clone(),yaw:this.hero.root.rotation.y,angle:this.director.angle};
     }
-    if(e.type==='enemyContact'&&!e.blocked&&e.attack.ground){
-      const mark=e.attack.miss??this.hero.root.position;
-      const center=vec(mark.x,.15,mark.z);
-      this.particles.burst(center,e.t,0xff7023,this.reduced?8:62,1.55);
+    if(e.type==='enemyContact'){
+      const {impact,move,ground}=e.attack;
+      if(ground&&e.bot.boss)this.pyro.ground(e,this.reduced);
+      if(ground&&!e.blocked){
+        const center=vec(impact.x,.15,impact.z);
+        this.particles.burst(center,e.t,0xff7023,this.reduced?8:62,1.55);
+      }
+      if(move==='surge'){
+        this.particles.burst(vec(impact.x,1.58,impact.z),e.t,0xb398ff,this.reduced?7:27,1.07);
+      }
     }
     if(e.type==='damage'){
       this.hurt=e;this.kick={t:e.t,strength:e.damage>=30?.14:.10};
@@ -393,6 +401,7 @@ export class World {
       this.shield.quaternion.copy(this.camera.quaternion);this.shield.rotation.z+=.524;
       this.shield.scale.setScalar(.63+beat.pulse*.22);
     }
+    this.pyro.update(g.fxTime,this.reduced,this.snap);
     this.skills.update(g,this.foes,this.hero,this.camera,this.reduced);
     this.trail.update(t,local(this.hero.edge),local(tip),!rail&&!block&&!beat.evade&&u>.13&&u<.89);
     const drive=!rail&&g.mode==='battle'?beat.drive:0;

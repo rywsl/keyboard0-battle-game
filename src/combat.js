@@ -40,7 +40,7 @@ export function spawnPosition(id,compact=false){
 export class Combat {
   constructor(random=Math.random,roll=Math.random){this.random=random;this.roll=roll;this.events=[];this.reset(0);}
   reset(station){
-    Object.assign(this,{station,mode:'idle',time:0,since:0,life:MAX_LIFE,completed:0,
+    Object.assign(this,{station,mode:'idle',time:0,fxTime:0,since:0,life:MAX_LIFE,completed:0,
       lock:null,at:0,perfect:true,readyAt:0,previous:null,slot:null,bag:[],
       queue:[],executed:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
       cinematic:null,sequence:0,lastTurn:null,hero:pilot(station)});
@@ -267,7 +267,9 @@ export class Combat {
       const blocked=b.parry?.id===a.id&&b.parry.until>=this.time;
       a.blocked=b.blocked=blocked;b.parry=null;
       const evaded=!!a.miss;
-      this.emit('enemyContact',{bot:b,attack:{...a},blocked,evaded});
+      const {x,z}=a.miss??this.hero;
+      a.impact={x,z};
+      this.emit('enemyContact',{bot:b,attack:{...a},blocked,evaded,fxAt:this.fxTime});
       if(evaded){
         const beat=this.inFlight;
         this.hero.plantUntil=this.readyAt;
@@ -295,6 +297,8 @@ export class Combat {
   tick(ms){
     if(['idle','paused','dead','won'].includes(this.mode))return;
     const previous=this.time;
+    // Pyrotechnics run in real time through slow-motion inserts, not pauses.
+    this.fxTime+=ms;
     this.time+=ms*(this.cinematic?.3:1);
     // The shot has its own time budget. Enemies get their full opening
     // delay and the first syllable cannot be spent before the camera lands.

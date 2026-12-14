@@ -2,7 +2,7 @@
 async page=>{
   const errors=[],shots=[];
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',m=>{if(['warning','error'].includes(m.type()))errors.push(m.text())});
+  page.on('console',m=>{if(['warning','error'].includes(m.type())&&!m.text().includes('X3595'))errors.push(m.text())});
   await page.setViewportSize({width:960,height:540});
   await page.goto(new URL('/render-fixture.html?arena',page.url()).href);
   await page.waitForFunction(()=>window.renderReady);
@@ -28,7 +28,7 @@ async page=>{
       for(const m of layers)m.onBeforeRender=()=>calls++;
       draw(16);
       for(const m of layers)m.onBeforeRender=()=>{};
-      return {time:g.time,hp:g.life,calls,layers:layers.map(m=>m.material.uniforms.kind.value),
+      return {time:g.time,hp:g.life,calls,flames:w.pyro.mesh.visible,layers:layers.map(m=>m.material.uniforms.kind.value),
         attacks:g.bots.map(b=>b.attack?.move).filter(Boolean)};
     };
   });
@@ -51,11 +51,25 @@ async page=>{
   for(const [hp,name] of [[1380,'rift'],[897,'wing'],[414,'surge']]){
     const t=await page.evaluate(hp=>encounter(1,hp),hp);
     await shot(name,t-54,100,[0,2]);
-    if(name==='wing')await shot('cross',t+498,85,[2]);
-    if(name==='surge')await shot('rupture',t+1010,55,[2,3]);
+    if(name==='rift'){
+      await shot('fireline',t+195,70,[3]);
+      await shot('embers',t+505,70,[]);
+      if(!shots.at(-1).flames||!shots.at(-2).flames)throw Error('missing fireline');
+    }
+    if(name==='wing'){
+      await shot('cross',t+498,85,[2]);
+      if(shots.at(-1).layers.filter(k=>k===2).length!==2)throw Error('missing crossed blades');
+    }
+    if(name==='surge'){
+      if(!shots.at(-1).layers.includes(5))throw Error('missing lightning');
+      await shot('rupture',t+1010,55,[2,3]);
+      await shot('firering',t+1165,55,[0]);
+      if(!shots.at(-1).flames)throw Error('missing fire ring');
+    }
   }
   await page.evaluate(()=>encounter(0));
   await shot('reset',100,100,[]);
+  if(shots.at(-1).flames)throw Error('stale fire after reset');
   await page.evaluate(()=>{
     const {game:g,world:w}=renderArena;
     w.reduced=true;

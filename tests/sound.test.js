@@ -268,3 +268,35 @@ test('a missing sample falls back immediately; late decoding never replays a str
   assert.equal(s.mix.transients.size,1);
   assert.equal([...s.mix.transients.keys()][0].buffer,s.mix.pressure.buffer);
 });
+
+test('boss skills layer only at release/contact, with crossed pans and distinct elemental tails',t=>{
+  const {g,log,step}=encounter(t);
+  const pattern=(hp,count)=>{
+    log.length=0;
+    g.reset(1);g.start(1);
+    const b=g.bots[0];
+    b.hp=hp;g.phase(b);
+    step(b.due+(count-1)*b.pattern.interval);
+    return type=>log.filter(e=>e.type===type).map(e=>e.voices.filter(n=>n.buffer?.id));
+  };
+  const names=arr=>arr.map(nodes=>nodes.map(n=>n.buffer.id));
+  const rift=pattern(1380,1);
+  assert.deepEqual(names(rift('enemyContact')),[['blast','blast','fire','A-armor']]);
+  assert.equal(rift('enemyContact')[0][2].begin,2.072);
+  const cross=pattern(897,2);
+  const cuts=cross('enemySwing');
+  assert.equal(cuts.length,2);
+  assert.equal(cuts[0][1].to.to.pan.start,-cuts[1][1].to.to.pan.start);
+  assert.deepEqual(names(cross('enemyContact')),[['A-armor'],['A-armor']]);
+  const overload=pattern(414,3);
+  assert.deepEqual(names(overload('enemyContact')),[
+    ['discharge','A-armor'],['discharge','A-armor'],['blast','blast','fire','A-armor']]);
+});
+
+test('dodging a rift still ignites the deck without an armor hit',t=>{
+  const {g,log,step}=encounter(t);
+  g.reset(1);g.start(1);
+  step(1800);step(200,'vic');
+  assert.equal(g.life,100);
+  assert.deepEqual(log.find(e=>e.type==='enemyContact').voices.map(v=>v.buffer.id),['blast','blast','fire']);
+});

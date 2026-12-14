@@ -45,11 +45,13 @@ python tools/voices.py path/to/local-model
 
 ## 战斗分轨
 
-`dist/sfx` 中的剪辑源自以下 CC0 音效包；本项目做了剪辑、变速、滤波和混合。素材清单、校验和复现见源码中的 `tools/sfx/README.md` 和 `tools/sfx/edit.py`。
+`dist/sfx` 中的 A/B/C 分轨源自以下 CC0 音效包；本项目做了剪辑、变速、滤波和混合。素材清单、校验和复现见源码中的 `tools/sfx/README.md` 和 `tools/sfx/edit.py`。
 
 - artisticdude · [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack)
 - Vehicle · [Fantasy Sound Effects](https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx)
 - StarNinjas · [20 Sword Sound Effects](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes)
+
+另有爆炸、燃烧和电弧三个音效由 `tools/sfx/combustion.py` 生成，不含外部录音。
 
 ## 项目造型
 
