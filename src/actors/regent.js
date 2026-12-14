@@ -1,5 +1,6 @@
 import {chassis,paint,sides,seal,iron,black,steel} from './surfaces.js';
 
+const thighExtra=13,shinExtra=14;
 const violet=paint(0x714395,.51,.28),ember=paint(0xbf4124,.49,.3),
   velvet=paint(0x502e65,.18,.59),wine=paint(0x702c31,.25,.58),
   mint=paint(0x3ef5ad,.23,.17,1.1),sun=paint(0xff9d19,.26,.23,1.33),
@@ -72,6 +73,7 @@ function upper(body,s,c,boss){
     shoulder.rivet(64,91,-34,2.7);
   }else cape=mantle(shoulder,c);
   const e=a.part('Elbow',102,194,0);
+  a.extend(e.node,140,180,11);
   e.hinge(102,194,0,13,c.edge);
   e.rod(iron,[102,194,0],[127,261,-15],11);
   e.hull(c.plate,[[194,109,0,17,14],[218,114,-7,22,19],[235,120,-10,17,16],[257,126,-14,12,13]]);
@@ -104,6 +106,7 @@ function greave(hip,s,c){
   l.rod(black,[49,275,-26],[65,263,-21],1.3);
   l.rivet(48,262,-28,1.9);
   const k=l.part('Knee',56,307,-7);
+  l.extend(k.node,238,292,thighExtra);
   k.hinge(56,307,-7,14,c.edge);
   k.hull(c.plate,[[303,57,-4,18,14],[325,62,-4,23,23],[350,69,2,21,19],[383,79,1,12,11],[397,80,0,16,13]]);
   k.plate(c.edge,[[37,303,-23],[55,276,-30],[79,313,-28],[65,340,-36],[43,325,-29]],12,4);
@@ -116,6 +119,7 @@ function greave(hip,s,c){
   k.rod(steel,[82,349,4],[90,390,0],3.4,2.8);
   if(s>0)crystal(k,c.gem,61,321,-42,13,39,-6);
   const foot=k.part('Ankle',80,398,0);
+  k.extend(foot.node,337,377,shinExtra);
   foot.hull(iron,[[381,76,0,12,14],[415,83,-5,19,21],[432,86,-10,24,37],[440,86,-10,26,39]],.47);
   foot.plate(c.edge,[[58,401,-22],[76,378,-24],[105,409,-21],[93,418,-28],[78,410,-31],[67,425,-30]],39,4);
   foot.hull(c.plate,[[413,83,-20,11,18],[432,88,-26,24,31],[439,89,-27,25,32]],.44);
@@ -142,7 +146,7 @@ function crown(body,c){
 }
 
 export function regent(parent,boss){
-  const r=chassis(parent,boss?'Cinder regent':'Crystal knight',boss?.0102:.0077,440,true);
+  const r=chassis(parent,boss?'Cinder regent':'Crystal knight',boss?.011:.0088,440+thighExtra+shinExtra,true);
   const c=boss?king:knight;
   const hip=r.part('Pelvis',0,215,0);
   hip.hull(black,[[179,0,0,23,14],[204,0,0,45,21],[229,0,0,32,20]]);
@@ -151,6 +155,7 @@ export function regent(parent,boss){
   const spine=hip.part('Waist',0,185,0);
   for(let j=0;j<4;j++)spine.hull(j%2?iron:black,[[142+j*13,0,0,33,23],[155+j*13,0,0,28,21],[160+j*13,0,0,20,17]]);
   const body=spine.part('Breastplate',0,156,0);
+  body.node.position.y+=6*r.scale;
   body.hull(c.plate,[[94,0,0,21,21],[111,0,0,63,29],[133,0,0,58,33],[164,0,0,24,27]]);
   body.bilateral(p=>{
     p.plate(c.edge,[[0,123,-46],[42,102,-32],[64,108,-22],[28,132,-36],[0,165,-42]],8,3);
@@ -166,7 +171,7 @@ export function regent(parent,boss){
   });
   body.plate(c.light,[[-19,129,-46],[0,117,-51],[20,128,-47],[0,158,-50]],8,6);
   body.plate(c.gem,[[-14,112,-42],[0,119,-48],[14,112,-42],[0,126,-50]],6,3);
-  Object.assign(r,{body:body.node,waist:spine.node,pelvis:hip.node,head:face(body,c,boss),headHeight:boss?4.8:3.58});
+  Object.assign(r,{body:body.node,waist:spine.node,pelvis:hip.node,head:face(body,c,boss)});
   r.limbs=sides.map(s=>({...upper(body,s,c,boss),...greave(hip,s,c)}));
   if(boss)r.rays=crown(body,c);
   return r;

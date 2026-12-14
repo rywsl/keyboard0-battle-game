@@ -1,5 +1,6 @@
 import {chassis,paint,steel,iron,seal,black,sides} from './surfaces.js';
 
+const thighExtra=21,shinExtra=18;
 const brass=paint(0xb48550,.69,.37),copper=paint(0x99422c,.46,.4),ochre=paint(0xe7a12d,.42,.35),
   gold=paint(0xffc459,.53,.31),bronze=paint(0x73503e,.76,.39),hot=paint(0xff942f,.05,.35,2.6),
   lamp=paint(0xffdb88,.1,.33,2.7),rubber=paint(0x292328,.27,.65);
@@ -131,6 +132,7 @@ function arm(body,s,heavy,m,edge){
   }
   a.pipe(brass,[[x+10,120,6],[x+34,150,5],[131,192,5]],3);
   const e=a.part('Elbow',116,190,-5);
+  a.extend(e.node,132,177,15);
   e.hinge(116,190,-5,18,edge);
   const w=e.part('ToolMount',124,221,-13);
   e.rod(iron,[116,186,-5],[124,235,-13],17);
@@ -196,6 +198,7 @@ function leg(hip,s,m,edge){
   }
   l.pipe(brass,[[39,217,-16],[27,234,-24],[35,265,-22],[49,271,-18]],4);
   const k=l.part('Knee',56,267,-6);
+  l.extend(k.node,235,259,thighExtra);
   k.hinge(56,267,-6,19,edge);
   k.rod(bronze,[77,267,-7],[87,309,1],6);
   k.rod(edge,[79,309,1],[91,309,1],12,11,16);
@@ -208,6 +211,7 @@ function leg(hip,s,m,edge){
   k.rod(edge,[43,311,-26],[82,311,-24],2);
   for(const i of [0,1,2])k.rod(rubber,[50+i*8,294,-33],[50+i*8,305,-30],1.3);
   const foot=k.part('Ankle',65,320,0);
+  k.extend(foot.node,286,308,shinExtra);
   foot.hull(iron,[[311,65,0,20,22],[323,68,-7,31,34],[348,68,-10,35,43]],.46);
   foot.hull(m,[[317,68,-16,20,17],[330,69,-23,29,25],[343,69,-23,31,27]],.5);
   foot.hull(rubber,[[341,69,-10,36,45],[350,69,-10,37,46]],.42);
@@ -218,7 +222,7 @@ function leg(hip,s,m,edge){
   return {leg:l.node,knee:k.node,ankle:foot.node};
 }
 export function foundry(parent,heavy){
-  const r=chassis(parent,heavy?'Ore carrier':'Steam guard',heavy?.0089:.00865,350,true);
+  const r=chassis(parent,heavy?'Ore carrier':'Steam guard',heavy?.00985:.0095,350+thighExtra+shinExtra,true);
   const m=heavy?ochre:copper,edge=heavy?gold:brass;
   const hip=r.part('Pelvis',0,213,0);
   hip.hull(rubber,[[141,0,0,36,33],[166,0,0,49,39],[208,0,0,43,35],[223,0,0,32,28]],.87,18,true);
@@ -228,9 +232,10 @@ export function foundry(parent,heavy){
     for(let i=0;i<8;i++)hip.rod(iron,[-26+i*7,179,-32],[-22+i*7,179,-32],22,22,20);
   }else lens(hip,0,199,-35,12,false);
   const body=hip.part('Boiler',0,157,0);
+  body.node.position.y+=10*r.scale;
   if(heavy)hopper(body);else r.lantern=boiler(body);
   r.head=helmet(body,heavy,m);
   r.limbs=sides.map(s=>({...leg(hip,s,m,edge),...arm(body,s,heavy,m,edge)}));
-  Object.assign(r,{pelvis:hip.node,body:body.node,headHeight:heavy?3.29:3.17});
+  Object.assign(r,{pelvis:hip.node,body:body.node});
   return r;
 }

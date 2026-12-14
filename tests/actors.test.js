@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Vector3,Quaternion,Matrix4} from 'three';
+import {Box3,Group,Vector3,Quaternion,Matrix4} from 'three';
 import {player} from '../src/actors/player.js';
 import {foe,poseEnemy} from '../src/enemies.js';
 import {plant,posePilot,reachGuard,stride} from '../src/actors/pose.js';
@@ -49,6 +49,25 @@ test('all five rebuilt actors have unique rigid bones and valid geometric attrib
     for(let i=0;i<r.bones.length;i++){
       const rest=new Matrix4().multiplyMatrices(r.bones[i].matrixWorld,r.skeleton.boneInverses[i]);
       assert.ok(rest.elements.every((v,j)=>Math.abs(v-(j%5===0?1:0))<1e-8));
+    }
+  }
+});
+
+test('cast keeps its relative stature on a shared floor without scaling any joints',()=>{
+  // The drawn sword extends above the helmet in the bind pose.
+  const heights=[3.1492,3.7335,4.0304,3.9124,5.203];
+  for(const [i,height] of heights.entries()){
+    const r=factory(i-1),bounds=new Box3();
+    if(i===0){r.blade.visible=false;r.stored.visible=true;}
+    r.root.traverseVisible(m=>{if(m.isMesh)bounds.expandByObject(m,true);});
+    assert.ok(Math.abs(bounds.max.y-height)<.001,r.root.name+' silhouette');
+    assert.ok(Math.abs(bounds.min.y)<1e-6,r.root.name+' floor');
+    for(const l of r.limbs)
+      assert.ok(Math.abs(new Box3().setFromObject(l.ankle,true).min.y)<1e-6,'both feet planted');
+    for(const node of [r.root,r.frame,...r.bones])assert.ok(node.scale.equals(V(1,1,1)),node.name);
+    if(i>0){
+      assert.ok(Math.abs(r.height-bounds.max.y)<1e-6);
+      assert.ok(r.headHeight>bounds.max.y+.18,'word anchor above armor');
     }
   }
 });

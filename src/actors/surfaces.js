@@ -90,6 +90,23 @@ class Surface {
     for(const side of sides){this.side=side;draw(this,side);}
     this.side=s;
   }
+  // Lengthen the shaft between bearings in bind space, carrying the distal
+  // joint along. No scale on bones, so the downstream parts stay rigid.
+  extend(child,from,to,extra){
+    const span=to-from,scale=this.rig.scale;
+    const offset=y=>Math.max(0,Math.min(1,(this.origin.y-y/scale-from)/span))*extra*scale;
+    for(let i=1;i<this.positions.length;i+=3){
+      const y=this.positions[i],t=this.origin.y-y/scale;
+      this.positions[i]-=offset(y);
+      if(t>from&&t<to){
+        const n=this.normals;
+        n[i]/=1+extra/span;
+        const length=Math.hypot(n[i-1],n[i],n[i+1]);
+        n[i-1]/=length;n[i]/=length;n[i+1]/=length;
+      }
+    }
+    child.position.y-=offset(child.position.y);
+  }
   flush(){
     if(!this.positions.length)return;
     const g=new T.BufferGeometry();

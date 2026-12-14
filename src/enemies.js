@@ -1,4 +1,4 @@
-import {Vector3} from 'three';
+import {Box3,Vector3} from 'three';
 import {foundry} from './actors/foundry.js';
 import {regent} from './actors/regent.js';
 import {footfall,reachGuard} from './actors/pose.js';
@@ -14,7 +14,11 @@ export function foe(parent,id){
     const length=l.tool?111:r.waist?42:67;
     l.contactOffset=new Vector3(0,-length,-8).multiplyScalar(r.scale);
   }
-  return r.finish();
+  r.finish();
+  const bounds=new Box3().setFromObject(r.frame,true);
+  r.height=bounds.max.y-bounds.min.y;
+  r.headHeight=r.height+(id===3?.28:.19);
+  return r;
 }
 
 export function poseEnemy(f,{clock,prep,attack,wobble,recoil,guard}){
