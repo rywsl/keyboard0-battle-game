@@ -2,16 +2,22 @@ import verified from './lexicon.json' with {type:'json'};
 import {groupsFor} from './syllables.js';
 import {INTRO_MS,RAIL} from './motion.js';
 
+// Period is first contact to first contact, including recovery and windup.
+// Every move has its own swing, parry window and damage event.
+function skill(name,damage,period,warning,interval,...moves){
+  return {name,damage,period,warning,interval,moves,count:moves.length};
+}
+const FIRST_CONTACT=2000,SWING=270;
+const spacing=n=>n===3?1350:1500;
 export const GUARDS = [
-  {name:'侧翼突刺',damage:10,warning:900,count:1,rest:4300},
-  {name:'脉冲压制',damage:8,warning:850,count:2,interval:1050,rest:5200},
-  {name:'破甲重锤',damage:18,warning:1250,count:1,rest:6100}
+  skill('冲锋连刺',15,2000,810,750,'thrust','thrust'),
+  skill('脉冲扫射',10,2000,720,460,'pulse','pulse','pulse'),
+  skill('震地重锤',30,2000,940,0,'quake')
 ];
-export const GUARD=GUARDS[0];
 export const PHASES = [
-  {name:'熔岩重击',damage:20,warning:1200,count:1,rest:3100},
-  {name:'双翼横扫',damage:14,warning:1000,count:2,rest:2700,interval:1100},
-  {name:'过载三连',damage:12,warning:850,count:3,rest:2300,interval:900}
+  skill('熔岩裂地斩',30,1500,920,0,'rift'),
+  skill('双翼交叉斩',15,1200,690,540,'wing','wing'),
+  skill('过载三连',15,1500,570,460,'surge','surge','rupture')
 ];
 export const STATIONS=['晶矿前哨','赤焰熔炉'];
 const NAMES=['铜甲守卫','晶翼守卫','重甲守卫','熔冠君王'];
@@ -43,11 +49,11 @@ export class Combat {
     Object.assign(this,{station,mode:'idle',time:0,since:0,life:MAX_LIFE,completed:0,
       lock:null,at:0,perfect:true,readyAt:0,previous:null,slot:null,bag:[],
       queue:[],executed:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
-      cinematic:null,sequence:0,hero:{x:-2.15,z:3.45}});
+      cinematic:null,sequence:0,lastTurn:null,hero:{x:-2.15,z:3.45}});
     this.bots=(station?[3]:[0,1,2]).map(id=>({
       id,name:NAMES[id],boss:id===3,role:ROLES[id],word:FIRST[id],
       hp:id===3?1380:230,maxHP:id===3?1380:230,
-      pattern:id===3?PHASES[0]:GUARDS[id],strike:0,due:[3200,4700,6400,3500][id],
+      pattern:id===3?PHASES[0]:GUARDS[id],strike:0,due:FIRST_CONTACT+(station?0:id*spacing(3)),recoveredAt:0,
       attack:null,parry:null,posture:0,exposedUntil:0,blocked:false,
       position:spawnPosition(id),tactic:ROLES[id]
     }));
@@ -155,7 +161,12 @@ export class Combat {
   phase(bot){
     if(!bot.boss||!bot.hp)return;
     const next=PHASES[bot.hp>bot.maxHP*.65?0:bot.hp>bot.maxHP*.3?1:2];
-    if(next!==bot.pattern){bot.pattern=next;bot.strike=0;this.emit('phase',{bot,pattern:next});}
+    if(next!==bot.pattern){
+      bot.pattern=next;bot.strike=0;
+      // Never replace a telegraphed swing. Give the next phase a fresh windup.
+      if(!isThreat(bot,this.time))bot.due=Math.max(bot.recoveredAt,this.time)+next.warning;
+      this.emit('phase',{bot,pattern:next});
+    }
   }
   hit(token){
     const bot=token.bot;
@@ -175,6 +186,7 @@ export class Combat {
     this.life+=healed;
     this.emit('word',{bot,owner:this.lock,word,perfect,healed,damage:this.wordDamage,killed:!bot.hp});
     if(!bot.hp){
+      if(!bot.boss)this.spaceGuards();
       this.cinematic={bot,t:this.time,end:this.time+240,word};
       this.emit('execution',{bot,word});
     }
@@ -191,12 +203,39 @@ export class Combat {
       Object.assign(b.position,formation(b,target,threatened));
     }
   }
+  // Close a fallen guard's slot without moving a committed combo or
+  // shortening an incoming warning. The next turn follows the last opener.
+  spaceGuards(){
+    const live=this.living;
+    if(!live.length)return;
+    const gap=live.length===1?live[0].pattern.period:spacing(live.length);
+    let due=this.lastTurn===null?FIRST_CONTACT:this.lastTurn+gap;
+    for(const b of live.sort((a,b)=>a.due-b.due)){
+      if(b.strike)continue;
+      if(!isThreat(b,this.time))b.due=Math.max(due,Math.max(this.time,b.recoveredAt)+b.pattern.warning);
+      due=b.due+gap;
+    }
+  }
+  scheduleNext(b,a){
+    const p=b.pattern;
+    b.strike=p===a.pattern?(a.strike+1)%p.count:0;
+    if(!b.boss&&!a.strike)this.lastTurn=a.contact;
+    const n=this.living.length;
+    const period=n===1?p.period:spacing(n)*n;
+    const gap=p!==a.pattern?p.warning+180:b.strike?p.interval:period-a.strike*p.interval;
+    b.due=a.contact+gap;
+    // Split the time between hits between recoil and preparation, keeping
+    // the full parry window even on the last pulse of a rapid burst.
+    b.recoveredAt=a.recoverEnd=a.contact+Math.min(340,(gap-SWING)/2);
+  }
   enemies(){
     for(const b of this.living){
       if(b.attack?.contacted&&this.time>=b.attack.recoverEnd){b.attack=null;b.blocked=false;}
-      if(!b.attack&&this.time>=b.due-b.pattern.warning){
-        b.attack={id:++this.sequence,start:b.due-b.pattern.warning,swing:b.due-270,contact:b.due,
-          recoverEnd:b.due+360,pattern:b.pattern,contacted:false,blocked:false};
+      const start=Math.max(b.recoveredAt,b.due-b.pattern.warning);
+      if(!b.attack&&this.time>=start){
+        b.attack={id:++this.sequence,start,swing:b.due-SWING,contact:b.due,
+          recoverEnd:b.due+340,pattern:b.pattern,strike:b.strike,move:b.pattern.moves[b.strike],
+          side:b.strike%2?1:-1,contacted:false,blocked:false};
         this.emit('windup',{bot:b,attack:{...b.attack}});
       }
       const a=b.attack;
@@ -209,6 +248,7 @@ export class Combat {
       }
       if(this.time<a.contact)continue;
       a.contacted=true;
+      this.scheduleNext(b,a);
       const blocked=b.parry?.id===a.id&&b.parry.until>=this.time;
       a.blocked=b.blocked=blocked;b.parry=null;
       this.emit('enemyContact',{bot:b,attack:{...a},blocked});
@@ -220,18 +260,10 @@ export class Combat {
           this.emit('counter',{...this.inFlight,action:'招架反击',damage:0});
         }
       }else{
-        const flank=b.role==='flank'&&this.lock&&this.lock!==b&&this.living.length>1?3:0;
-        const damage=a.pattern.damage+flank;
+        const damage=a.pattern.damage;
         this.life=Math.max(0,this.life-damage);this.emit('damage',{bot:b,pattern:a.pattern,damage});
         if(!this.life){this.queue=[];this.inFlight=null;this.cinematic=null;this.enter('dead');return;}
       }
-      b.strike=(b.strike+1)%a.pattern.count;
-      let delay=b.strike?a.pattern.interval:b.pattern.rest;
-      if(blocked&&!b.strike)delay+=450;
-      // Role clocks remain autonomous. Space contacts so a readable parry is possible.
-      let due=a.contact+delay;
-      for(const other of this.living){if(other!==b&&Math.abs(other.due-due)<340)due=other.due+340;}
-      b.due=due;
     }
   }
   tick(ms){

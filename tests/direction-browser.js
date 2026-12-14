@@ -72,14 +72,14 @@ async page=>{
     return {word,from,angle:w.director.angle,carry:w.phrase.carry};
   });
   check(chained.carry>.5&&chained.angle>0&&Math.abs(chained.angle-chained.from)<.09,'fast chain restarted the shot');
-  await page.evaluate(()=>{begin(0);go(2900)});
+  await page.evaluate(()=>{begin(0);go(1700)});
   const brace=await shot('guard',240,'pro');
   check(brace.shot==='brace'&&brace.shield&&brace.locked===2&&brace.focus===0,'guard the incoming swing');
   const riposte=await shot('riposte',180);
   check(riposte.shot==='counter'&&riposte.locked===2&&riposte.focus===0,'counter targeted the owner');
   const resume=await shot('resume',250,'tect');
   check(!resume.shield&&resume.locked===2&&resume.focus===2,'failed to return to the locked target');
-  const hold=await page.evaluate(()=>{begin(0);go(2900);return go(1400,'pro')});
+  const hold=await page.evaluate(()=>{begin(0);go(1700);return go(1400,'pro')});
   check(hold.shot==='hold'&&hold.locked===2&&hold.angle>.18,'lost the shoulder while waiting after a parry');
   await page.evaluate(()=>{begin(1,true);go(500)});
   await shot('boss',510,'victory');

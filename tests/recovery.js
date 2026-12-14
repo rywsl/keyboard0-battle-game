@@ -59,12 +59,12 @@ async page=>{
   // Take two full swings before completing victory. The entire word can
   // be typed now; life must not change until its pending hits finish.
   const armor=page.locator('.armor div');
-  await page.locator('.armor [aria-valuenow="60"]').waitFor({timeout:8000});
+  await page.locator('.armor [aria-valuenow="40"]').waitFor({timeout:8000});
   await page.keyboard.type('ctory');
-  report(await armor.getAttribute('aria-valuenow')==='60','pretyping healed before contact');
+  report(await armor.getAttribute('aria-valuenow')==='40','pretyping healed before contact');
   await page.locator('.field[data-completed="1"]').waitFor({timeout:3000});
   const healed=await armor.getAttribute('aria-valuenow');
-  report(healed==='70'&&await page.locator('.armor b').textContent()===healed,'word recovery');
+  report(healed==='50'&&await page.locator('.armor b').textContent()===healed,'word recovery');
   await page.keyboard.press('Escape');
   await page.reload();
   report(!errors.length,errors.join(', '));

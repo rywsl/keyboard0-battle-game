@@ -124,7 +124,7 @@ function encounter(t){
       const before=new Set(m.transients.keys());
       s.event(e);
       const voices=[...m.transients.keys()].filter(n=>!before.has(n));
-      if(voices.length)log.push({type:e.type,t:e.t,voices});
+      if(voices.length)log.push({type:e.type,t:e.t,bot:e.bot,voices});
     }
     g.events.length=0;
   }
@@ -163,7 +163,7 @@ test('sword wind precedes contact, alternate strokes pan oppositely and a word a
 
 test('turning an unspent strike into a guard stops its swish without a phantom hit',t=>{
   const {log,step}=encounter(t);
-  step(2900);step(30,'pro');
+  step(1700);step(30,'pro');
   assert.ok(log[0].voices.every(n=>n.stopAt===undefined));
   step(270);
   assert.deepEqual(log.map(e=>e.type),['action','enemySwing','enemyContact','counter']);
@@ -171,24 +171,24 @@ test('turning an unspent strike into a guard stops its swish without a phantom h
 
 test('parry rings only once at contact, followed by a separate counter slash and cut',t=>{
   const {log,step}=encounter(t);
-  step(3000);
+  step(1800);
   step(199,'protect');
   assert.deepEqual(log.map(x=>x.type),['enemySwing']);
   step(1);
-  assert.deepEqual(log.map(x=>[x.type,x.t]),[['enemySwing',2930],['enemyContact',3200],['counter',3200]]);
+  assert.deepEqual(log.map(x=>[x.type,x.t]),[['enemySwing',1730],['enemyContact',2000],['counter',2000]]);
   const clash=log[1].voices;
   assert.ok(clash.filter(v=>!v.buffer).length>=5);
-  assert.ok(clash.some(v=>v.begin>3.2));
+  assert.ok(clash.some(v=>v.begin>2));
   assert.ok(log[2].voices.every(v=>v.buffer));
   step(110);
   assert.equal(log.at(-1).type,'hit');
-  assert.equal(log.at(-1).t,3310);
+  assert.equal(log.at(-1).t,2110);
 });
 
 test('beam tracks actual charge, visible release and discharge across a pause; damage is not replayed',t=>{
   const {m,g,log,step}=encounter(t);
-  step(4429);
-  assert.deepEqual(log.map(x=>x.type),['enemySwing','enemyContact','windup']);
+  step(3079);
+  assert.deepEqual(log.map(x=>x.type),['enemySwing','enemyContact','enemySwing','windup','enemyContact']);
   assert.ok(log[1].voices.filter(v=>!v.buffer).length>=5);
   g.pause();step(1000);
   assert.equal(m.transients.size,0);
@@ -199,18 +199,18 @@ test('beam tracks actual charge, visible release and discharge across a pause; d
   assert.ok(beam.voices.some(v=>v.type==='triangle'&&v.frequency.start>v.frequency.end));
   step(270);
   assert.equal(log.at(-1).type,'enemyContact');
-  assert.equal(log.at(-1).t,4700);
+  assert.equal(log.at(-1).t,3350);
   const zap=log.at(-1).voices.find(v=>!v.buffer);
   assert.ok(zap.frequency.start>zap.frequency.end);
-  step(1050);
+  step(460);
   assert.deepEqual(log.slice(-3).map(x=>x.type),['windup','enemySwing','enemyContact']);
 });
 
 test('shield redirects beam upward while a sword striking the ranged guard still cuts metal',t=>{
   const {s,log,step}=encounter(t);
-  step(4450);
+  step(3100);
   step(250,'energy');
-  const flash=log.find(x=>x.type==='enemyContact'&&x.t===4700);
+  const flash=log.find(x=>x.type==='enemyContact'&&x.t===3350);
   const zap=flash.voices.find(v=>!v.buffer);
   assert.ok(zap.frequency.start<zap.frequency.end);
   step(110);
@@ -225,11 +225,11 @@ test('shield redirects beam upward while a sword striking the ranged guard still
 
 test('a guard destroyed while charging never releases a phantom beam',t=>{
   const {g,log,step}=encounter(t);
-  step(3900);
+  step(2760);
   g.bots[1].hp=1;g.bots[1].word='flight';
-  step(2600,'flight');
+  step(1550,'flight');
   const charge=log.find(e=>e.type==='windup');
   assert.ok(charge.voices.every(n=>n.stopAt===undefined));
   assert.ok(log.find(e=>e.type==='hit').voices.every(n=>n.stopAt>0));
-  assert.ok(!log.some(e=>e.type==='enemySwing'&&e.t>=3900));
+  assert.ok(!log.some(e=>e.type==='enemySwing'&&e.bot===g.bots[1]));
 });

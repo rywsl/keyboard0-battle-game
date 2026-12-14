@@ -107,7 +107,7 @@ function updateStatus(){
     el.hidden=!b.hp;
     if(!b.hp)continue;
     const chosen=lock===b,danger=isThreat(b,game.time);
-    const hit=b.pattern.count>1?' '+(b.strike+1)+'/'+b.pattern.count:'';
+    const hit=danger&&b.attack.pattern.count>1?' '+(b.attack.strike+1)+'/'+b.attack.pattern.count:'';
     text(label,b.blocked?'招架 · 破绽':danger?b.attack.pattern.name+hit:chosen?'锁定':'');
     el.classList.toggle('picked',chosen);
     el.classList.toggle('free',!!lock&&!chosen);

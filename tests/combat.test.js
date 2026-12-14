@@ -117,21 +117,21 @@ test('partial spellings, errors and paused input do not restore life',()=>{
   assert.equal(g.life,45);
 });
 test('partial syllable cannot block an autonomous attack',()=>{
-  const g=new Combat();g.start();g.step(3000);
+  const g=new Combat();g.start();g.step(1800);
   g.input('p');g.input('r');assert.equal(g.executed,0);
-  g.step(200);assert.equal(g.life,87);assert.equal(g.lock.id,2);
+  g.step(200);assert.equal(g.life,85);assert.equal(g.lock.id,2);
 });
 test('enemy windup and contact run without keyboard input',()=>{
-  const g=new Combat();g.start();g.step(2300);
+  const g=new Combat();g.start();g.step(1190);
   assert.equal(g.bots[0].attack.contacted,false);
   assert.equal(g.events.filter(e=>e.type==='windup').length,1);
-  g.step(899);assert.equal(g.life,100);
-  g.step(1);assert.equal(g.life,90);
+  g.step(809);assert.equal(g.life,100);
+  g.step(1);assert.equal(g.life,85);
   assert.equal(g.events.filter(e=>e.type==='enemyContact').length,1);
   g.step(50000);assert.equal(g.mode,'dead');
 });
 test('parry preserves enemy swing and resolves only at contact, then counters',()=>{
-  const g=new Combat();g.start();g.step(3000);
+  const g=new Combat();g.start();g.step(1800);
   const due=g.bots[0].due,id=g.bots[0].attack.id;
   for(const c of 'protect')g.input(c);
   assert.equal(g.previous.action,'招架');assert.equal(g.bots[0].blocked,false);
@@ -140,11 +140,11 @@ test('parry preserves enemy swing and resolves only at contact, then counters',(
   g.step(1);assert.equal(g.life,100);assert.equal(g.bots[0].attack.contacted,true);
   assert.equal(g.events.filter(e=>e.type==='parry').length,1);
   assert.equal(g.events.filter(e=>e.type==='counter').length,1);
-  assert.equal(g.bots[0].exposedUntil,4900);
+  assert.equal(g.bots[0].exposedUntil,3700);
   g.step(110);assert.ok(g.events.some(e=>e.type==='hit'&&e.counter));
 });
 test('queued syllables are reinterpreted as parries when a threat appears',()=>{
-  const g=new Combat();g.start();g.step(2700);
+  const g=new Combat();g.start();g.step(1500);
   for(const c of 'ability')g.input(c);
   assert.equal(g.previous.action,'踏步斩');
   g.step(300);assert.equal(g.previous.action,'招架');
@@ -154,7 +154,7 @@ test('queued syllables are reinterpreted as parries when a threat appears',()=>{
 test('the swing redirects an unspent strike, counters the attacker and keeps the word on its owner',()=>{
   const g=new Combat();g.start();
   const [attacker,,owner]=g.bots;
-  g.step(2900); // telegraphed, 30 ms before the actual swing
+  g.step(1700); // telegraphed, 30 ms before the actual swing
   for(const c of 'pro')g.input(c);
   assert.equal(g.previous.action,'踏步斩');
   g.step(29);assert.equal(g.inFlight.bot,owner);
@@ -175,7 +175,7 @@ test('the swing redirects an unspent strike, counters the attacker and keeps the
 });
 test('a queued syllable can guard during recovery; a spent beat cannot be reused',()=>{
   for(const buffered of [false,true]){
-    const g=new Combat();g.start();g.step(2710);
+    const g=new Combat();g.start();g.step(1510);
     for(const c of buffered?'ability':'a')g.input(c);
     g.step(219);assert.equal(g.bots[0].hp,221);
     g.step(1);
@@ -184,13 +184,13 @@ test('a queued syllable can guard during recovery; a spent beat cannot be reused
       assert.equal(g.inFlight.action,'招架');
       assert.equal(g.queue.length,2);
     }
-    g.step(270);assert.equal(g.life,buffered?100:90);
+    g.step(270);assert.equal(g.life,buffered?100:85);
   }
 });
 test('a last-beat cross-target riposte kills the attacker but settles and rotates the original word',()=>{
   const g=new Combat();g.start();g.life=50;
   const [attacker,,owner]=g.bots;
-  attacker.hp=1;owner.word='flight';g.step(3000);
+  attacker.hp=1;owner.word='flight';g.step(1800);
   for(const c of 'flight')g.input(c);
   g.step(309);
   assert.equal(g.lock,owner);assert.equal(g.life,50);
@@ -240,7 +240,7 @@ test('flanker moves around unselected target and suppression remains ranged',()=
   assert.equal(g.bots[1].position.z,-4.1);
 });
 test('boss switches by health and keeps already committed attacks intact',()=>{
-  const g=new Combat();g.start(1);g.step(2500);
+  const g=new Combat();g.start(1);g.step(1400);
   const a=g.bots[0].attack;
   assert.ok(a);g.bots[0].hp=880;g.phase(g.bots[0]);
   assert.equal(g.bots[0].pattern,PHASES[1]);assert.equal(g.bots[0].attack,a);assert.equal(a.pattern,PHASES[0]);
@@ -260,7 +260,7 @@ test('large time steps have the same contacts and actions as small steps',()=>{
   assert.deepEqual(take(a),take(b));
 });
 test('death discards queued attacks and retry resets all combat state',()=>{
-  const g=new Combat();g.start();g.step(3190);g.life=1;g.input('p');g.step(20);
+  const g=new Combat();g.start();g.step(1990);g.life=1;g.input('p');g.step(20);
   assert.equal(g.mode,'dead');assert.equal(g.queue.length,0);assert.equal(g.inFlight,null);
   const time=g.time;g.step(4000);assert.equal(g.time,time);
   g.start();assert.equal(g.life,100);assert.equal(g.lock,null);assert.equal(g.cinematic,null);
