@@ -2,6 +2,7 @@ import {Combat,isThreat,STATIONS} from './combat.js';
 import {World} from './world.js';
 import {Sound} from './sound.js';
 import {groupsFor} from './syllables.js';
+import {seatWord} from './word-placement.js';
 
 const q=s=>document.querySelector(s);
 const field=q('.field'), start=q('[data-start]'), boss=q('[data-boss]'), listen=q('[data-listen]'),
@@ -158,18 +159,10 @@ function project(){
   for(const [b,{el}] of nodes){
     if(!b.hp)continue;
     const [x,y]=world.head(b);
-    const inset=el.offsetWidth/2+6;
     const floor=b.boss?q('.crown').getBoundingClientRect().bottom+8:5;
-    const left=clamp(x,inset,w-inset),height=el.offsetHeight;
-    let bottom=Math.max(floor+height,y-6);
-    for(let i=0;i<occupied.length+1;i++){
-      const hit=occupied.find(r=>Math.abs(left-r.x)<(el.offsetWidth+r.w)/2+5&&bottom-height<r.bottom+6&&bottom>r.bottom-r.h-6);
-      if(!hit)break;
-      bottom=hit.bottom-hit.h-7;
-    }
-    bottom=Math.max(floor+height,bottom);
-    occupied.push({x:left,bottom,w:el.offsetWidth,h:height});
-    place(el,left,bottom);
+    const seat=seatWord(x,y,el.offsetWidth,el.offsetHeight,w,h,floor,occupied);
+    occupied.push(seat);
+    place(el,seat.x,seat.bottom);
   }
   if(!next.hidden){
     const [x,y]=world.keyPosition(game);
