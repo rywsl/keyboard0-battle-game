@@ -405,6 +405,10 @@ export class World {
     this.heroLight.position.copy(local(body,0,.1,.5));
     this.heroLight.intensity=.76+drive*4;
     this.pipeline.motion.active=!this.reduced&&g.mode!=='paused';
-    this.pipeline.render(ms);this.snap=false;
+    if(this.opening&&g.mode==='idle'&&!this.opening.primed){
+      this.pipeline.primeOpening(ms);
+      this.opening.primed=true;
+    }else this.pipeline.render(ms);
+    this.snap=false;
   }
 }

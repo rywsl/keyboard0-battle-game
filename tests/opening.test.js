@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera,Vector3} from 'three';
+import {Group,Mesh,MeshPhysicalMaterial,PerspectiveCamera,Scene,Vector3} from 'three';
+import {RenderPipeline} from '../src/rendering.js';
 import {Combat} from '../src/combat.js';
 import {INTRO_MS} from '../src/motion.js';
 import {Director,openingCamera} from '../src/camera.js';
@@ -67,4 +68,45 @@ test('continuous tilt clears the return gate and lands on the exact combat lens'
       assert.equal(cam.fov,fov);
     }
   }
+});
+
+test('first sky frame primes only live meshes in HDR and restores culling and render target',()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera();
+  const material=new MeshPhysicalMaterial();
+  const a=new Mesh(undefined,material),b=new Mesh(undefined,material);
+  const off=new Group(),boss=new Mesh(undefined,new MeshPhysicalMaterial());
+  const effect=new Mesh();effect.frustumCulled=false;
+  off.visible=false;off.add(boss);
+  scene.add(a,b,effect,off);
+  const previous={},hdr={};
+  let target=previous,compiles=0,draws=0;
+  const pipeline=Object.assign(Object.create(RenderPipeline.prototype),{
+    beauty:{scene,camera},composer:{readBuffer:hdr},
+    renderer:{
+      getRenderTarget:()=>target,
+      setRenderTarget:t=>{target=t;},
+      compile(mesh,cam,world){
+        assert.equal(target,hdr);
+        assert.equal(cam,camera);assert.equal(world,scene);
+        assert.equal(mesh.material,material);
+        compiles++;
+      }
+    },
+    render(ms){
+      draws++;
+      assert.equal(ms,16);
+      assert.equal(target,previous);
+      assert.ok(!a.frustumCulled&&!b.frustumCulled&&!effect.frustumCulled);
+      assert.ok(!off.visible&&boss.frustumCulled);
+    }
+  });
+  pipeline.primeOpening(16);
+  assert.equal(compiles,1);assert.equal(draws,1);
+  assert.ok(a.frustumCulled&&b.frustumCulled&&!effect.frustumCulled);
+  pipeline.render=()=>{throw Error('draw');};
+  assert.throws(()=>pipeline.primeOpening(16),/draw/);
+  assert.ok(a.frustumCulled&&b.frustumCulled&&!effect.frustumCulled);
+  pipeline.renderer.compile=()=>{throw Error('compile');};
+  assert.throws(()=>pipeline.primeOpening(16),/compile/);
+  assert.equal(target,previous);
 });
