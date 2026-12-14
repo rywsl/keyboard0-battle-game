@@ -27,13 +27,15 @@ npm run dev
 - 错字停在当前字母，保留已经输入的缓存，本词失去暴击资格。整词的最后一击完成后触发反馈和一次整词语音，零失误获得暴击。
 - 击破时短暂慢动作并拉近镜头，此时允许预输下一词，镜头结束后再执行。这个例外最多缓存一词。
 - 停止输入时敌人继续攻击。Esc 或右下角按钮暂停，切换到后台会自动暂停。
-- 机体生命耗尽后点击重新挑战。获胜会自动归车，按空格前往下一站。
+- 机体生命耗尽后点击重新挑战。最后一击至收翼坐稳约 3 秒。坐稳后按空格，约 5 秒穿过隧道、到站并跃下矿车，落地才开始下一场战斗。
 - 首领可从首页直达。长血条持续战，65% 和 30% 血量阈值切换招式。没有锁血或固定完成词数。
 - 右下角提供试听与静音。只播放预生成单词，程序不请求麦克风权限。
 
 ## 本阶段范围
 
-包含两站循环、侧翼守卫、远程压制守卫、重击守卫、首领三种招式、机体血条、第三人称阻尼跟随镜头、招架反击镜头、斩杀特写、关节动作、剑光拖尾、火花碎屑和冲击环。守卫约需 2–3 个完美词，首领按血量变招，不设置锁血或固定词数。
+包含两站循环、侧翼守卫、远程压制守卫、重击守卫、首领三种招式、机体血条、关节动作、剑光拖尾、火花碎屑和冲击环。守卫约需 2–3 个完美词，首领按血量变招，不设置锁血或固定词数。
+
+选词时从肩后观察，连击时沿左右弧线跟进到侧前方，腾空转身和斩杀收势会露出面甲。镜头按整词连贯移动，音节仍单独驱动动作。跟随系统的“减少动态效果”偏好时，战斗改用稳定的后方视角，并关闭动态模糊和震动。
 
 实现时采用守卫 230 HP、首领 1380 HP、完美词基础总伤害 82、普通词 54、招架反击额外 18 的调试数值。它们用于落实战斗时长目标，仍需长期平衡测试。新交互记录在 `reference/combat-v2.md`。原始 `reference/interaction-v1.html` 和 `reference/README.md` 保留冻结版本。
 
@@ -47,7 +49,8 @@ npm run dev
 | `src/actors/`、`src/enemies.js` | 装甲轮廓、骨骼、步态、双骨 IK 和战斗姿态 |
 | `src/geometry.js`、`src/models.js` | 场景几何缓存、材质、角色入口与矿车 |
 | `src/rendering.js` | 多重采样 HDR、接触阴影、动态模糊、辉光、调色与 SMAA |
-| `src/mine.js`、`src/world.js`、`src/effects.js` | 两个 3D 场景、动作镜头、粒子池和剑光 |
+| `src/motion.js`、`src/camera.js`、`src/world.js` | 动作节拍、镜头避挡、登车与跨站时序 |
+| `src/mine.js`、`src/grounding.js`、`src/effects.js` | 两站与隧道、脚底与车轮接触阴影、粒子池和剑光 |
 | `src/main.js`、`src/style.css` | 键盘门控、世界坐标键帽、HUD 与自适应布局 |
 | `src/lexicon.json`、`src/syllables.js` | 已核验单词、大纲印刷页码和拼写分组 |
 | `assets/voice`、`src/sound.js` | 整词播报和合成战斗音效 |
@@ -75,6 +78,7 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/layout.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/recovery.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/rendering-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/direction-browser.js
 ```
 
 浏览器、页面及 CLI 需要提前可用。首次获取 CLI 可能联网。渲染检查会切换至独立测试页，重跑战斗前请先回到游戏首页。验证截图和导出模型放在忽略的 `output` 目录。测试结果、环境和覆盖边界见 `VERIFICATION.md`。
