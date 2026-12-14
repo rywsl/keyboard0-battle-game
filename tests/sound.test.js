@@ -300,3 +300,34 @@ test('dodging a rift still ignites the deck without an armor hit',t=>{
   assert.equal(g.life,100);
   assert.deepEqual(log.find(e=>e.type==='enemyContact').voices.map(v=>v.buffer.id),['blast','blast','fire']);
 });
+
+test('a guard vents once and the Regent detonates in three stages, even while settling into return',t=>{
+  const {s,m,g,log,step}=encounter(t);
+  for(const station of [0,1]){
+    log.length=0;
+    g.reset(station);g.start(station);
+    const b=g.bots[0];
+    b.hp=1;
+    step(1140,b.word);
+    const cut=log.filter(e=>e.type==='hit').at(-1);
+    const end=log.find(e=>e.type==='execution');
+    assert.ok(end&&cut.t===end.t);
+    const beats=end.voices.filter(n=>n.buffer.id==='blast');
+    assert.deepEqual(beats.map(n=>Math.round(n.begin*1000-end.t)),station?[44,303,607]:[42]);
+    assert.equal(end.voices.at(-1).buffer.id,'fire');
+    assert.ok(end.voices.every(n=>n.to.to===m.effects||n.to.to.to===m.effects));
+    assert.ok(cut.voices[0].stopAt>0);
+    assert.ok(end.voices.every(n=>n.stopAt>0));
+    if(station){
+      assert.equal(g.mode,'battle');
+      step(800);
+      assert.equal(g.mode,'return');
+      assert.ok(end.voices.every(n=>n.stopAt>0));
+      s.setEnabled(false);
+    }else{
+      g.pause();step(0);
+    }
+    assert.ok(end.voices.every(n=>n.stopAt===undefined));
+    assert.equal(m.transients.size,0);
+  }
+});

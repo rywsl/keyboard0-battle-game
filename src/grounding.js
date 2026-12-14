@@ -60,12 +60,13 @@ export class Grounding {
     if(!r.root.visible)return;
     const {x,y,z}=r.root.position;
     const size=(r.height??3.15)/3.15;
-    const strength=1/(1+2*Math.abs(y));
+    const weight=1-(r.wreck?.erosion??0);
+    const strength=weight/(1+2*Math.abs(y));
     this.spot(x,z,3.65*size,2.3*size,.64*strength);
     for(const l of r.limbs){
       const p=l.ankle.getWorldPosition(this.p);
       const sole=r.id==null?.414:(r.waist?42:30)*r.scale;
-      this.spot(p.x,p.z,1.29*size,1.54*size,.94/(1+8*Math.abs(p.y-sole)));
+      this.spot(p.x,p.z,1.29*size,1.54*size,.94*weight/(1+8*Math.abs(p.y-sole)));
     }
   }
   update(hero,foes,cart,riding){

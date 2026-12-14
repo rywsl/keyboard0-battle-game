@@ -10,56 +10,84 @@ export const steel=paint(0x8e98a6,.84,.28), iron=paint(0x424857,.74,.36),
   seal=paint(0x141520,.23,.54), black=paint(0x252636,.61,.38);
 
 const alloy=new T.MeshPhysicalMaterial({vertexColors:true,clearcoat:.32,clearcoatRoughness:.26});
-alloy.onBeforeCompile=shader=>{
-  shadeMetal(shader,true);
-  shader.vertexShader='attribute vec3 alloy; varying vec3 spec; varying vec3 rest;\n'+
-    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n spec=alloy;rest=position;');
-  shader.fragmentShader=/* glsl */`
-    varying vec3 spec;
-    varying vec3 rest;
-    float grit(vec3 p) {
-      p=fract(p*vec3(.1031,.1030,.0973));
-      p+=dot(p,p.yxz+33.33);
-      return fract((p.x+p.y)*p.z);
-    }
-    float mottling(vec3 p){
-      vec3 i=floor(p),f=fract(p);
-      f=f*f*(3.-2.*f);
-      vec3 a=vec3(1,0,0),b=a.zxy,c=a.yzx;
-      return mix(mix(mix(grit(i),grit(i+a),f.x),mix(grit(i+b),grit(i+a+b),f.x),f.y),
-        mix(mix(grit(i+c),grit(i+c+a),f.x),mix(grit(i+c+b),grit(i+a+b+c),f.x),f.y),f.z);
-    }
-    `+shader.fragmentShader
-    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      vec3 k=fract(floor(rest*vec3(430.,1260.,430.))*vec3(.147,.173,.093));
-      k+=dot(k,k.yzx+43.7);
-      float grain=(fract((k.x+k.y)*k.z)-.5)*(1.-smoothstep(.002,.012,length(fwidth(rest))));
-      float soil=mottling(rest*19.)*.56+mottling(rest*95.)*.44;
-      float abrasion=smoothstep(.66,.91,soil+.12*grain)*smoothstep(.28,.45,spec.x);
-      roughnessFactor=clamp(spec.y+.075*grain+.12*(soil-.36)-.07*abrasion,.17,.76);
-      diffuseColor.rgb*=.94+.09*soil+.045*grain;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.30),abrasion*.22);`)
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=spec.x;')
-    .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=diffuseColor.rgb*spec.z;');
-};
-alloy.customProgramCacheKey=()=> 'articulated-metal-v4';
-
-// Boss-only uniform: illuminate the existing bevels, without a duplicate
-// shell, extra draw calls or a light that also colors the pilot.
-export function armorRim(rig){
-  const strength={value:0},material=alloy.clone();
+// Every rig shares one program, not the uniforms: a wreck must never
+// punch holes in another actor or inherit the Regent's brace light.
+function coat(material){
+  const brace={value:0},burn={value:new T.Vector2()},breach={value:new T.Vector4()};
+  material.customProgramCacheKey=()=> 'articulated-metal-v5';
   material.onBeforeCompile=shader=>{
-    alloy.onBeforeCompile(shader);
-    shader.uniforms.brace=strength;
-    shader.fragmentShader='uniform float brace;\n'+shader.fragmentShader
+    Object.assign(shader.uniforms,{brace,burn,breach});
+    shadeMetal(shader,true);
+    shader.vertexShader='attribute vec3 alloy; varying vec3 spec; varying vec3 rest;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n spec=alloy;rest=position;');
+    shader.fragmentShader=/* glsl */`
+      uniform float brace;
+      uniform vec2 burn;
+      uniform vec4 breach;
+      varying vec3 spec;
+      varying vec3 rest;
+      float grit(vec3 p) {
+        p=fract(p*vec3(.1031,.1030,.0973));
+        p+=dot(p,p.yxz+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
+      float mottling(vec3 p){
+        vec3 i=floor(p),f=fract(p);
+        f=f*f*(3.-2.*f);
+        vec3 a=vec3(1,0,0),b=a.zxy,c=a.yzx;
+        return mix(mix(mix(grit(i),grit(i+a),f.x),mix(grit(i+b),grit(i+a+b),f.x),f.y),
+          mix(mix(grit(i+c),grit(i+c+a),f.x),mix(grit(i+c+b),grit(i+a+b+c),f.x),f.y),f.z);
+      }
+      `+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        vec3 k=fract(floor(rest*vec3(430.,1260.,430.))*vec3(.147,.173,.093));
+        k+=dot(k,k.yzx+43.7);
+        float grain=(fract((k.x+k.y)*k.z)-.5)*(1.-smoothstep(.002,.012,length(fwidth(rest))));
+        float soil=mottling(rest*19.)*.56+mottling(rest*95.)*.44;
+        float abrasion=smoothstep(.66,.91,soil+.12*grain)*smoothstep(.28,.45,spec.x);
+        roughnessFactor=clamp(spec.y+.075*grain+.12*(soil-.36)-.07*abrasion,.17,.76);
+        diffuseColor.rgb*=.94+.09*soil+.045*grain;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.30),abrasion*.22);`)
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=spec.x;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=diffuseColor.rgb*spec.z;')
       .replace('#include <opaque_fragment>',`
-        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-        outgoingLight+=vec3(1.,.48,.048)*brace*(.09+2.5*rim*rim*rim);
+        if(brace>0.){
+          float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+          outgoingLight+=vec3(1.,.48,.048)*brace*(.09+2.5*rim*rim*rim);
+        }
+        if(burn.x>0.||burn.y>0.){
+          // Expand from the moving chest in world space; let corrosion
+          // follow each rigid plate instead of swimming with the camera.
+          vec3 wp=cameraPosition-vViewPosition*mat3(viewMatrix);
+          float radius=length(wp-breach.xyz)*breach.w;
+          float crust=mottling(rest*5.4)*.25+soil*.13;
+          float gap=radius+crust-.19-burn.x;
+          if(burn.x>0.&&gap<0.)discard;
+          float edge=1.-smoothstep(.0,.068,max(0.,gap));
+          float charred=1.-smoothstep(.02,.16,gap);
+          float ember=step(.0001,burn.x)*edge;
+          outgoingLight*=1.-charred*.86;
+          outgoingLight+=vec3(5.1,.65,.025)*ember+vec3(2.9,2.7,1.1)*pow(ember,6.);
+          outgoingLight+=vec3(5.8,1.7,.33)*burn.y*(.09+exp(-5.2*radius));
+        }
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey=()=> 'regent-braced-v1';
-  rig.frame.traverse(o=>{if(o.material===alloy)o.material=material;});
-  return strength;
+  return {brace,burn,breach};
+}
+coat(alloy);
+
+export function enemyFinish(rig){
+  const material=alloy.clone(),state=coat(material);
+  const plates=[];
+  rig.frame.traverse(o=>{
+    if(o.material!==alloy)return;
+    plates.push(o);o.material=material;
+  });
+  return {...state,occlude(enabled){
+    if(material.userData.ablating===!enabled)return;
+    material.userData.ablating=!enabled;
+    for(const mesh of plates)mesh.castShadow=enabled;
+  }};
 }
 
 const V=(a)=>new T.Vector3(...a);

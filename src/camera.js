@@ -57,8 +57,8 @@ export function attackShot(beat){
 function craneHeight(foes,p,eyeX,eyeZ){
   const dx=eyeX-p.x,dz=eyeZ-p.z,len=Math.max(.01,Math.hypot(dx,dz));
   let height=0;
-  for(const {root,height:h} of foes){
-    if(!root.visible)continue;
+  for(const {root,height:h,wreck} of foes){
+    if(!root.visible||wreck)continue;
     const x=root.position.x-p.x,z=root.position.z-p.z;
     const along=(x*dx+z*dz)/len,lateral=Math.abs(x*dz-z*dx)/len;
     const cover=ease(along,.25,1.4)*(1-ease(along,len,len+2))*(1-ease(lateral,1.3,3.4));
@@ -70,13 +70,32 @@ function craneHeight(foes,p,eyeX,eyeZ){
   return height;
 }
 
+// Pick a clear side once per kill, before the lens moves. With another
+// guard between the camera and the blast, a smaller insert beats a view
+// of the back of its armor. Prefer the same shoulder whenever possible.
+function clearInsert(p,enemy,foes){
+  for(const angle of [.99,.815,.68,.42,.21,0,-.25]){
+    const dx=Math.sin(angle),dz=Math.cos(angle);
+    const blocked=foes.some(({root,wreck})=>{
+      if(!root.visible||wreck)return false;
+      return [p,enemy].some(q=>{
+        const x=root.position.x-q.x,z=root.position.z-q.z;
+        const depth=x*dx+z*dz;
+        return depth>.4&&depth<8.5&&Math.abs(x*dz-z*dx)<1.98;
+      });
+    });
+    if(!blocked)return angle;
+  }
+  return 0;
+}
+
 // Pan in the rail frame, then fit the projected shoulder line and the
 // nearest head. Never rotate the camera to chase a change in pilot facing.
 function fitGroup(p,foes,aim,angle,radius,aspect,fov,weight){
   const members=[p];
   let left=p.x,right=p.x,near=p.z,far=p.z;
-  for(const {root} of foes){
-    if(!root.visible)continue;
+  for(const {root,wreck} of foes){
+    if(!root.visible||wreck)continue;
     const q=root.position;
     members.push(q);
     left=Math.min(left,q.x);right=Math.max(right,q.x);
@@ -117,6 +136,7 @@ export class Director {
     let az=Math.atan2(cx-wide.x,far),radius=Math.hypot(far,cx-wide.x),height=high;
     this.shot=rail?'rail':'wide';
     let roll=0,zoom=0,portrait=0;
+    if(!beat?.execution)this.insertYaw=null;
     const baseFov=Math.max(39,2*Math.atan((compact?.478:.562)/cam.aspect)*180/Math.PI);
     if(rail){
       const {board,ride,hop,tunnel,landing}=rail;
@@ -147,19 +167,21 @@ export class Director {
       const insert=lastKill?ease(execution,0,.96):
         ease(execution,0,.48)*(1-ease(execution,.52,1));
       portrait=insert;
+      if(insert&&!lastKill)this.insertYaw??=clearInsert(p,enemy,foes);
       this.shot=execution>0?'execution':shot.name;
       // A last-moment parry can precede the word's push-in. Give the
       // lens back to the phrase as the counter finishes, even on a final beat.
       const riposte=beat.counter?ease(beat.u,0,.36)*(1-ease(beat.u,.62,1)):0;
       const weight=Math.max(1-(1-engage)**3,insert,riposte);
-      const frame=p.clone().lerp(enemy,.43-.4*insert);
+      const framing=lastKill?(station?.20:.03):.34;
+      const frame=p.clone().lerp(enemy,mix(.43,framing,insert));
       frame.x+=shot.slide*(1-insert);
-      frame.y=mix((station?2.55:2.03)+flight*.65,2.12,insert);
+      frame.y=mix((station?2.55:2.03)+flight*.65,station?2.41:2.12,insert);
       // Keep the rails as a visual anchor when switching targets.
       aim.lerp(frame,weight*(compact?.7:.85)+.15*insert);
       az=mix(az,shot.yaw,weight);
       const distance=shot.distance+(station?1.32:0)+(compact?1.3:0);
-      radius=mix(radius,mix(distance,lastKill?5.3:6.38,insert),weight);
+      radius=mix(radius,mix(distance,lastKill?(station?6.58:5.3):7.32,insert),weight);
       // Drop with the thrusters, not with the slower push-in. An uppercut
       // can then raise the same camera without another change of side.
       const pedestal=beat.dash?Math.max(weight,ease(beat.u,0,.53)):weight;
@@ -196,11 +218,11 @@ export class Director {
     if(rail)this.heading=this.angle;
     const bound=rail?Math.PI:29*radians;
     this.heading=smooth(this.heading,MathUtils.clamp(az,0,bound),rail?.004:.00091);
-    this.angle=mix(this.heading,lastKill?1.76:.99,portrait);
+    this.angle=mix(this.heading,lastKill?1.76:this.insertYaw??.99,portrait);
     this.radius=smooth(this.radius,radius,rail?.019:.009);
     this.look.lerp(aim,follow);
-    if((active||group>0)&&!reduced&&this.shot!=='brace'&&!portrait){
-      const lead=mix(this.angle,az,.3);
+    if((active||group>0)&&!reduced&&this.shot!=='brace'&&(!portrait||!lastKill)){
+      const lead=mix(this.angle,portrait?this.insertYaw:az,.3);
       for(const a of [this.angle,lead]){
         height=Math.max(height,craneHeight(foes,p,
           this.look.x+Math.sin(a)*this.radius,this.look.z+Math.cos(a)*this.radius));

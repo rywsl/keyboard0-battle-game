@@ -58,6 +58,10 @@ void main(){
   gl_FragColor=vec4(result/total,center.a);
 }`;
 
+// Override materials do not run the armor's burn/discard shader. Exclude
+// broken plates so there is no solid silhouette behind the holes.
+const skipPrepass=o=>o.material?.transparent||o.material?.userData?.ablating;
+
 // Rigid-part velocity records both articulation and camera motion. No history
 // color is accumulated, so stationary frames cannot retain a ghost image.
 export class MotionBlurPass extends Pass {
@@ -91,7 +95,7 @@ export class MotionBlurPass extends Pass {
     const shadows=renderer.shadowMap.autoUpdate;
     try{
       scene.traverseVisible(o=>{
-        if(o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&!o.material.transparent)objects.push(o);
+        if(o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!Array.isArray(o.material)&&!skipPrepass(o))objects.push(o);
         else if(o.isMesh||o.isSprite||o.isPoints||o.isLine){hidden.push(o);}
       });
       for(const o of hidden)o.visible=false;
@@ -130,7 +134,7 @@ class ContactAO extends GTAOPass {
   }
   _overrideVisibility(){
     this.scene.traverse(o=>{
-      if(o.visible&&(o.isPoints||o.isLine||o.isSprite||o.isMesh&&o.material?.transparent)){
+      if(o.visible&&(o.isPoints||o.isLine||o.isSprite||o.isMesh&&skipPrepass(o))){
         this._visibilityCache.push(o);o.visible=false;
       }
     });

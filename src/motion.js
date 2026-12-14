@@ -2,6 +2,17 @@
 // 240 ms of simulation occupy 800 ms of the three-second boarding sequence.
 export const RAIL={board:2200,ride:5000,brake:3100,length:48,z:4.25,floor:.43,seatZ:.36};
 export const INTRO_MS=1500;
+
+// Real milliseconds since execution. Both the mixer and the rig use these
+// same beats. Side vents blow first on the Regent, then its reactor.
+export const guardWreck={duration:800,breach:145,blasts:[
+  {at:42,side:0,size:1.22,level:1.03,rate:1.21}
+]};
+export const bossWreck={duration:1500,breach:405,blasts:[
+  {at:44,side:-1,size:1.32,level:1.14,rate:1.1},
+  {at:303,side:1,size:1.52,level:1.21,rate:.96},
+  {at:607,side:0,size:2.17,level:1.79,rate:.73}
+]};
 export const sat=x=>Math.max(0,Math.min(1,x));
 export function ease(x,a=0,b=1){
   const t=sat((x-a)/(b-a));

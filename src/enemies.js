@@ -1,5 +1,5 @@
 import {Box3,Vector3} from 'three';
-import {armorRim} from './actors/surfaces.js';
+import {enemyFinish} from './actors/surfaces.js';
 import {foundry} from './actors/foundry.js';
 import {regent} from './actors/regent.js';
 import {footfall,reachGuard} from './actors/pose.js';
@@ -16,7 +16,8 @@ export function foe(parent,id){
     l.contactOffset=new Vector3(0,-length,-8).multiplyScalar(r.scale);
   }
   r.finish();
-  if(id===3)r.armor=armorRim(r);
+  r.finishState=enemyFinish(r);
+  if(id===3)r.armor=r.finishState.brace;
   const bounds=new Box3().setFromObject(r.frame,true);
   r.height=bounds.max.y-bounds.min.y;
   r.headHeight=r.height+(id===3?.28:.19);

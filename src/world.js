@@ -11,6 +11,7 @@ import {actionBeat,angleDelta,ease,railBeat,signalCue,RAIL} from './motion.js';
 import {Director} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding} from './grounding.js';
+import {resetWreck,startWreck,wreckPose} from './wreck.js';
 import {Pyro} from './pyro.js';
 import {SkillFX} from './skill-fx.js';
 import {Propulsion} from './propulsion.js';
@@ -101,7 +102,7 @@ export class World {
     this.particles.clear();this.trail.clear();this.skills.clear();this.pyro.clear();
     this.jets.mesh.visible=false;
     this.clash=null;this.kick=null;this.lastExhaust=0;
-    this.foes.forEach(f=>{f.root.visible=false;f.hit=f.fall=f.skidAt=-1000;if(f.armor)f.armor.value=0;});
+    this.foes.forEach(f=>{f.root.visible=false;f.hit=f.skidAt=-1000;resetWreck(f);});
     this.hero.root.position.set(this.homeX,0,startingDepth(station));
     this.hero.root.rotation.set(0,0,0);
     this.elapsed=0;
@@ -190,19 +191,12 @@ export class World {
       this.clash=e;this.kick={t:e.t,strength:.13};
       this.particles.burst(local(this.hero.limbs[0].wrist,0,0,-.12),e.t,0xe4faff,55,1.2);
     }
+    if(e.type==='execution')startWreck(this.foes[e.bot.id],e,game.hero);
     if(e.type==='hit'){
       const f=this.foes[e.bot.id];if(!e.armored)f.hit=e.t;
-      if(!e.bot.hp){
-        f.fall=e.t;
-        // Throw the wreck clear of the portrait side before the salute.
-        const origin=e.bot.position,h=game.hero;
-        const away=vec(origin.x-h.x,0,origin.z-h.z).normalize();
-        const side=Math.sign(away.x-away.z)||1;
-        f.tumble=away.add(vec(.68*side,0,-1.35*side)).normalize();
-      }
       this.kick={t:e.t,strength:e.finish?.095:.035};
       this.particles.burst(this.contact(e.bot),e.t,e.armored?0xffa929:e.finish&&e.perfect?0xffd99b:0x8deeff,
-        e.finish?64:24,e.finish?1.5:.8);
+        e.finish?64:24,e.finish?1.5:.8,e.finish&&!e.bot.hp?.36:1);
     }
   }
 
@@ -216,8 +210,8 @@ export class World {
     this.red.intensity=0;
     for(const b of g.bots){
       const f=this.foes[b.id],{root,body}=f;
-      const fall=b.hp?0:sat((g.time-f.fall)/240);
-      root.visible=b.hp>0||fall<1;
+      const w=f.wreck;
+      root.visible=b.hp>0||!!w&&g.fxTime-w.start<w.duration;
       if(!root.visible)continue;
       const a=b.hp?b.attack:null,t=g.time;
       const swing=a?smooth(sat((t-a.swing)/(a.contact-a.swing))):0;
@@ -239,17 +233,13 @@ export class World {
         if(cross)base.y+=.58*attack+.24*prep;
       }
       root.position.copy(base);
-      if(fall){
-        root.position.addScaledVector(f.tumble,(b.boss?3.85:2.86)*(1-(1-fall)**3));
-        root.position.y-=f.height*fall*fall;
-      }
       const aim=a?.miss??this.hero.root.position;
       const yaw=Math.atan2(aim.x-root.position.x,aim.z-root.position.z);
-      root.rotation.y+=angleDelta(yaw,root.rotation.y)*(this.snap?1:1-Math.exp(-ms*.023));
-      root.rotation.x=-.16*recoil-fall*1.46+attack*.2;
-      root.rotation.z=fall*.22+(cross?.24:move==='thrust'?.11:0)*side*(prep-attack);
+      if(!w)root.rotation.y+=angleDelta(yaw,root.rotation.y)*(this.snap?1:1-Math.exp(-ms*.023));
+      root.rotation.x=-.16*recoil+attack*.2;
+      root.rotation.z=(cross?.24:move==='thrust'?.11:0)*side*(prep-attack);
       const skid=Math.hypot(b.kickX,b.kickZ);
-      stride(f,ms,this.snap||!!fall||skid>3);
+      stride(f,ms,this.snap||!!w||skid>3);
       if(!this.reduced&&skid>4&&t-(f.skidAt??-Infinity)>60&&b.hp){
         f.skidAt=t;
         for(const l of f.limbs)this.particles.burst(local(l.ankle).setY(.14),t,0xffc078,3,.56);
@@ -259,6 +249,7 @@ export class World {
       if(a?.miss)guard.set(aim.x,1.75,aim.z);
       if(slam&&!guarding)guard.y=.18;
       poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side});
+      if(w)wreckPose(f,g.fxTime,this.pyro,this.reduced,this.red);
       if(isThreat(b,t)){
         this.red.position.copy(local(body,0,.26,1));this.red.intensity=3+(1+Math.sin(clock*14))*2;
       }

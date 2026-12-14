@@ -1,6 +1,6 @@
 import verified from './lexicon.json' with {type:'json'};
 import {groupsFor} from './syllables.js';
-import {INTRO_MS,RAIL} from './motion.js';
+import {INTRO_MS,RAIL,guardWreck,bossWreck} from './motion.js';
 import {pilot,advanceTactics,knockback,escapeRoute,release} from './tactics.js';
 
 // Period is first contact to first contact, including recovery and windup.
@@ -203,7 +203,7 @@ export class Combat {
     if(!bot.hp){
       if(!bot.boss)this.spaceGuards();
       this.cinematic={bot,t:this.time,end:this.time+240,word};
-      this.emit('execution',{bot,word});
+      this.emit('execution',{bot,word,fxAt:this.fxTime,wreck:bot.boss?bossWreck:guardWreck});
     }
     // The counter may have landed on a different enemy, even on the
     // final beat. Rotate the word that was actually typed.

@@ -54,19 +54,19 @@ export class Particles {
     for(let i=0;i<this.max;i++)this.mesh.setMatrixAt(i,this.dummy.matrix);
     this.mesh.instanceMatrix.needsUpdate=true;
   }
-  burst(pos,t,color=0x9affff,count=30,force=1){
+  burst(pos,t,color=0x9affff,count=30,force=1,life=1){
     for(let i=0;i<count;i++){
       const a=i*2.399963+Math.random()*.2,y=Math.random()*1.5-.5;
       const speed=(1.6+Math.random()*5.4)*force;
       const p={id:this.cursor++%this.max,origin:pos.clone(),velocity:V(Math.cos(a),y,Math.sin(a)).normalize().multiplyScalar(speed),
-        t,duration:230+Math.random()*440,color,scale:.018+Math.random()*.022};
+        t,duration:(230+Math.random()*440)*life,color,scale:.018+Math.random()*.022};
       const previous=this.items.findIndex(x=>x.id===p.id);if(previous>=0)this.items.splice(previous,1);
       this.items.push(p);
     }
     if(count>10){
       const r=this.rings[this.ringIndex++%this.rings.length];
       r.t=t;r.mesh.position.copy(pos);r.mesh.material.uniforms.tint.value.set(color);
-      r.force=force;r.mesh.visible=true;
+      r.duration=360*life;r.force=force;r.mesh.visible=true;
     }
   }
   update(t,camera){

@@ -134,6 +134,14 @@ export class Pyro {
         x,y,z,Math.cos(a)*speed,Math.random()*5.8-1.3,Math.sin(a)*speed);
     }
   }
+  ashes(t,{x,y,z},r,reduced,remaining){
+    for(let i=0;i<(reduced?1:4);i++){
+      const a=t*.023+i*2.4,dx=Math.cos(a),dz=Math.sin(a);
+      this.put(EMBER,t,Math.min(remaining,210+Math.random()*151),.064+Math.random()*.042,
+        x+r*.52*dx,Math.max(.12,y-r*(Math.random()*1.45-.44)),z+r*.45*dz,
+        dx*1.2,1.5+Math.random()*2,dz*1.2);
+    }
+  }
   ground({attack,fxAt},reduced){
     const {impact,origin,move}=attack,ring=move==='rupture';
     const dx=impact.x-origin.x,dz=impact.z-origin.z,length=Math.hypot(dx,dz);

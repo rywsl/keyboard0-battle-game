@@ -31,6 +31,12 @@ export function combatSfx(m,e){
   }
   if(type==='execution'){
     m.stopTransients(bot);
+    // Detached from the old emitter, still owned by the effects bus so
+    // mute, pause, retry and tab changes cancel even the delayed blasts.
+    for(const {at,level,rate,side} of e.wreck.blasts){
+      m.clip('blast',{delay:at/1000,level,rate,pan:side*.32});
+    }
+    m.clip('fire',{delay:e.wreck.breach/1000,level:bot.boss?.77:.49,rate:bot.boss?.89:1.4});
     return;
   }
   const cue=strikeCue(e);
