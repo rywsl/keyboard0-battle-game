@@ -9,6 +9,7 @@ const field=q('.field'), start=q('[data-start]'),
   volume=q('[data-volume]'),pause=q('[data-pause]'), next=q('.next'), cap=q('.key'),
   pace=q('.pace i'), title=q('.prompt strong'),detail=q('.prompt small'), outcome=q('.outcome');
 const sound=new Sound(),game=new Combat();
+sound.prepare();
 const world=new World(q('canvas'));
 const nodes=new Map();
 const hudBounds=[q('.stage'),q('.armor')];

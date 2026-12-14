@@ -43,6 +43,14 @@ python tools/voices.py path/to/local-model
 
 不读取麦克风，不将音频输入发给任何模型。本次仅核对生成结果的文件存在、播放开始与结束事件，未听取或转录音频内容。
 
+## 战斗分轨
+
+`dist/sfx` 中的剪辑源自以下 CC0 音效包；本项目做了剪辑、变速、滤波和混合。素材清单、校验和复现见源码中的 `tools/sfx/README.md` 和 `tools/sfx/edit.py`。
+
+- artisticdude · [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack)
+- Vehicle · [Fantasy Sound Effects](https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx)
+- StarNinjas · [20 Sword Sound Effects](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes)
+
 ## 项目造型
 
 玩家、敌人、矿车、场景与特效均由项目中的几何代码构建。`reference` 中图像用于与本对话已确认形象比对，运行时不将这些图像作为角色贴图。

@@ -1,4 +1,5 @@
 // Run against a built, running game. Override GAME_URL for another local port.
+import {strikeClips} from '../src/strike-clips.js';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 
@@ -14,11 +15,11 @@ for(const path of files){
   assert.equal(response.headers.get('content-length'),String(expected.length));
 }
 const clips=await readdir(new URL('../dist/voice/',import.meta.url));
-for(const file of clips){
-  const response=await fetch(new URL('voice/'+file,base),{method:'HEAD'});
+for(const file of [...clips.map(f=>'voice/'+f),...strikeClips.map(id=>'sfx/'+id+'.wav')]){
+  const response=await fetch(new URL(file,base),{method:'HEAD'});
   assert.equal(response.status,200,file);
   assert.equal(response.headers.get('content-type'),'audio/wav');
 }
 assert.equal((await fetch(new URL('missing-file',base))).status,404);
 assert.equal((await fetch(base,{method:'POST'})).status,405);
-console.log(JSON.stringify({files:files.length,voiceHeaders:clips.length,missing:404,unsupportedMethod:405}));
+console.log(JSON.stringify({files:files.length,voiceHeaders:clips.length,sfxHeaders:strikeClips.length,missing:404,unsupportedMethod:405}));

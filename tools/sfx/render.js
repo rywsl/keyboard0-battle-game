@@ -1,5 +1,6 @@
 import {Soundscape} from '../../src/soundscape.js';
-import {combatSfx} from '../../src/combat-sfx.js';
+import {combatSfx} from './original.js';
+import {normalizedClip,strikeCue,clipVoice} from '../../src/strike-clips.js';
 
 const hz=44100;
 const context=ms=>new OfflineAudioContext(2,Math.round(hz*ms/1000),hz);
@@ -12,10 +13,7 @@ export async function decode(files){
     for(const [key,encoded] of Object.entries(filesByType)){
       const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
       const buffer=await ctx.decodeAudioData(bytes.buffer);
-      let energy=0;
-      for(const v of buffer.getChannelData(0))energy+=v*v;
-      if(!(energy>0))throw Error('Silent sample: '+id+'-'+key);
-      banks[id][key]={buffer,gain:Math.sqrt(hz*.0005/energy)};
+      banks[id][key]=normalizedClip(buffer);
     }
   }
   return banks;
@@ -32,35 +30,8 @@ function original(ctx,take){
 }
 
 function sample(ctx,bank,event,at){
-  function play(key,level,rate=1,pan=0){
-    const clip=bank[key],source=ctx.createBufferSource(),gain=ctx.createGain();
-    source.buffer=clip.buffer;
-    source.playbackRate.value=rate;
-    gain.gain.value=level*clip.gain*Math.sqrt(rate);
-    source.connect(gain);
-    if(pan){
-      const sweep=ctx.createStereoPanner();
-      sweep.pan.setValueAtTime(-pan,at);
-      sweep.pan.linearRampToValueAtTime(pan,at+clip.buffer.duration/rate);
-      gain.connect(sweep).connect(ctx.destination);
-    }else gain.connect(ctx.destination);
-    source.start(at);
-  }
-  const {type,index,finish,counter,attack}=event;
-  if(attack?.move==='pulse'){
-    if(type==='windup')play('charge',.43);
-    if(type==='enemySwing')play('pulse',1);
-    if(type==='enemyContact')play('arc',.89);
-  }else if(type==='enemySwing'){
-    play('swing',.52,.68,-.36);
-  }else if(type==='enemyContact'){
-    play(event.blocked?'guard':'armor',1.05);
-  }else if(type==='action'||type==='counter'){
-    play('swing',counter?.42:finish?.91:.71,168/(event.hitAt-event.t),index%2?-.56:.56);
-  }else if(type==='hit'){
-    const key=finish?'finish':index%2?'lift':'cut';
-    play(key,finish?1.38:counter?1.12:1,index===2?.91:1);
-  }
+  const cue=strikeCue(event);
+  if(cue)clipVoice(ctx,ctx.destination,bank[cue.key],cue,at).source.start(at);
 }
 
 // Match the four renders of each take by weighted energy. A light low cut

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {strikeClips,loadStrikes} from '../src/strike-clips.js';
 import {Sound} from '../src/sound.js';
 import {Combat} from '../src/combat.js';
 import {CUE_GAP} from '../src/motion.js';
@@ -14,6 +15,7 @@ class Param {
   exponentialRampToValueAtTime(v,t){assert.ok(v>0&&Number.isFinite(t));this.end=v;}
 }
 class Node {
+  playbackRate=new Param();
   frequency=new Param();
   gain=new Param();
   Q=new Param();
@@ -46,6 +48,8 @@ function start(t,station=0){
   globalThis.window={AudioContext:Context};
   globalThis.Audio=Clip;
   const sound=new Sound();
+  sound.loading=Promise.resolve();
+  for(const id of strikeClips)sound.bank.set(id,{buffer:{id,duration:.22},gain:1});
   sound.unlock();sound.event({type:'reset',station});sound.event({type:'battle'});
   return sound;
 }
@@ -136,24 +140,24 @@ test('sword wind precedes contact, alternate strokes pan oppositely and a word a
   const {s,m,log,step}=encounter(t);
   step(167,'ability');
   assert.equal(log.length,1);
-  const wind=log[0].voices;
-  assert.ok(wind.length>=2&&wind.every(v=>v.buffer===m.pressure.buffer&&v.to.type==='bandpass'));
-  assert.notEqual(wind[0].offset,wind[1].offset);
-  const first=wind[0].to;
-  assert.ok(first.frequency.start>first.frequency.end);
+  const [wind]=log[0].voices;
+  assert.equal(wind.buffer.id,'B-swing');
+  const first=wind.to;
   assert.equal(first.to.pan.start,-first.to.pan.linear);
-  assert.ok(first.to.to.gain.at<.168&&wind[0].stopAt>.168);
+  assert.ok(wind.stopAt>.168);
+  assert.equal(first.to.to,m.effects);
   step(1);
   const hit=log.at(-1);
   assert.equal(hit.type,'hit');
-  const rings=hit.voices.filter(v=>!v.buffer);
-  assert.ok(rings.length>=4&&rings.every(v=>v.frequency.start===v.frequency.end&&v.frequency.start>300));
-  assert.ok(hit.voices.some(v=>v.buffer&&v.to.frequency.start>v.to.frequency.end));
+  assert.equal(hit.voices[0].buffer.id,'B-cut');
   step(132);
   const lift=log.at(-1).voices[0].to;
-  assert.ok(lift.frequency.start<lift.frequency.end);
   assert.equal(lift.to.pan.start,-first.to.pan.start);
   step(1200);
+  assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),[
+    'B-swing','B-cut','B-swing','B-lift','B-swing','B-cut','A-swing','A-finish']);
+  assert.equal(log[5].voices[0].playbackRate.value,.91);
+  assert.equal(log[7].voices[0].to.gain.value,1.38);
   assert.deepEqual(log.map(x=>x.type),Array(4).fill(['action','hit']).flat());
   assert.ok(s.current.url.endsWith('abilityCrit.wav'));
   for(const n of m.transients.keys())n.onended();
@@ -176,11 +180,10 @@ test('parry rings only once at contact, followed by a separate counter slash and
   assert.deepEqual(log.map(x=>x.type),['enemySwing']);
   step(1);
   assert.deepEqual(log.map(x=>[x.type,x.t]),[['enemySwing',1730],['enemyContact',2000],['counter',2000]]);
-  const clash=log[1].voices;
-  assert.ok(clash.filter(v=>!v.buffer).length>=5);
-  assert.ok(clash.some(v=>v.begin>2));
-  assert.ok(log[2].voices.every(v=>v.buffer));
+  assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),['B-swing','B-guard','B-swing']);
+  assert.equal(log[2].voices[0].playbackRate.value,168/110);
   step(110);
+  assert.equal(log.at(-1).voices[0].buffer.id,'B-cut');
   assert.equal(log.at(-1).type,'hit');
   assert.equal(log.at(-1).t,2110);
 });
@@ -189,34 +192,33 @@ test('beam tracks actual charge, visible release and discharge across a pause; d
   const {m,g,log,step}=encounter(t);
   step(3079);
   assert.deepEqual(log.map(x=>x.type),['enemySwing','enemyContact','enemySwing','windup','enemyContact']);
-  assert.ok(log[1].voices.filter(v=>!v.buffer).length>=5);
+  assert.equal(log[1].voices[0].buffer.id,'A-armor');
+  assert.equal(log[3].voices[0].buffer.id,'C-charge');
   g.pause();step(1000);
   assert.equal(m.transients.size,0);
   g.pause();step(1);
   const beam=log.at(-1);
   assert.equal(beam.type,'enemySwing');
   assert.equal(beam.t,g.bots[1].attack.swing);
-  assert.ok(beam.voices.some(v=>v.type==='triangle'&&v.frequency.start>v.frequency.end));
+  assert.equal(beam.voices[0].buffer.id,'C-pulse');
   step(270);
   assert.equal(log.at(-1).type,'enemyContact');
   assert.equal(log.at(-1).t,3350);
-  const zap=log.at(-1).voices.find(v=>!v.buffer);
-  assert.ok(zap.frequency.start>zap.frequency.end);
+  assert.deepEqual(log.at(-1).voices.map(v=>v.buffer.id),['C-arc']);
   step(460);
   assert.deepEqual(log.filter(x=>x.bot===g.bots[1]).slice(-3).map(x=>x.type),['windup','enemySwing','enemyContact']);
 });
 
-test('shield redirects beam upward while a sword striking the ranged guard still cuts metal',t=>{
+test('shield catches a beam once while a sword striking the ranged guard still cuts metal',t=>{
   const {s,log,step}=encounter(t);
   step(3100);
   step(250,'energy');
   const flash=log.find(x=>x.type==='enemyContact'&&x.t===3350);
-  const zap=flash.voices.find(v=>!v.buffer);
-  assert.ok(zap.frequency.start<zap.frequency.end);
+  assert.deepEqual(flash.voices.map(v=>v.buffer.id),['C-arc','B-guard']);
   step(110);
   const hit=log.at(-1);
   assert.equal(hit.type,'hit');
-  assert.ok(hit.voices.filter(v=>!v.buffer).length>=4);
+  assert.equal(hit.voices[0].buffer.id,'B-cut');
   s.setEnabled(false);
   assert.equal(s.mix.transients.size,0);
   step(1200);
@@ -244,4 +246,25 @@ test('a pulse that misses still fires, with jet motion but without a discharge o
   assert.deepEqual(log.filter(e=>e.t>=3080).map(e=>e.type),['enemySwing','action']);
   assert.equal(log.at(-1).voices.length,1);
   assert.equal(g.life,70);
+});
+
+test('a corrected word never switches to the critical kit',t=>{
+  const {log,step}=encounter(t);
+  step(1200,'axbility');
+  assert.deepEqual(log.slice(-2).map(e=>e.voices[0].buffer.id),['B-swing','B-finish']);
+});
+
+test('a missing sample falls back immediately; late decoding never replays a strike',async t=>{
+  const s=start(t),bank=s.bank;
+  bank.clear();
+  t.mock.method(globalThis,'fetch',async url=>({ok:!url.includes('B-cut'),arrayBuffer:async()=>null}));
+  const warn=t.mock.method(console,'warn',()=>{});
+  const pending=loadStrikes({decodeAudioData:async()=>({sampleRate:16000,getChannelData:()=>[2,2]})},bank);
+  s.event({type:'hit',index:1});
+  await pending;
+  assert.equal(warn.mock.callCount(),1);
+  assert.equal(bank.size,strikeClips.length-1);
+  assert.equal(bank.get('B-lift').gain,1);
+  assert.equal(s.mix.transients.size,1);
+  assert.equal([...s.mix.transients.keys()][0].buffer,s.mix.pressure.buffer);
 });

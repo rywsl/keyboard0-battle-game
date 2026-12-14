@@ -1,3 +1,4 @@
+import {clipVoice} from './strike-clips.js';
 import {CUE_GAP} from './motion.js';
 
 function gain(ctx,to,level=1){
@@ -9,7 +10,8 @@ function gain(ctx,to,level=1){
 // One persistent machinery bed, independently ducked buses and a
 // short-lived voice per impact or horn. No ambient files or input device.
 export class Soundscape {
-  constructor(ctx){
+  constructor(ctx,bank){
+    this.bank=bank;
     this.ctx=ctx;
     this.master=gain(ctx,ctx.destination,0);
     this.ambience=gain(ctx,this.master);
@@ -82,6 +84,19 @@ export class Soundscape {
     if(offset===undefined)source.start(t);
     else source.start(t,offset);
     source.stop(t+duration+.005);
+  }
+  clip(id,cue,emitter){
+    const clip=this.bank.get(id);
+    if(!clip){
+      // Short air transient for an unavailable sample, not the old ringing synth.
+      const wind=id.endsWith('swing');
+      this.effect({emitter,from:wind?1950:4200,to:530,q:.8,level:.2*cue.level,
+        duration:wind?.19:.09,attack:wind?.11:.002,pan:cue.pan});
+      return;
+    }
+    const t=this.ctx.currentTime;
+    const {source,nodes,duration}=clipVoice(this.ctx,this.effects,clip,cue,t);
+    this.transient(source,t,duration,nodes,undefined,emitter);
   }
   // A swept band of synthetic air (q) or one pitched partial. Reuse the
   // unfiltered noise bed at different offsets, never allocate PCM per hit.

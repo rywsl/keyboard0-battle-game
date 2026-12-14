@@ -1,3 +1,4 @@
+import {loadStrikes} from './strike-clips.js';
 import {Soundscape} from './soundscape.js';
 import {combatSfx} from './combat-sfx.js';
 
@@ -9,11 +10,17 @@ export class Sound {
   station=0;
   current=null;
   queue=[];
+  bank=new Map();
+  prepare(){
+    // Decode locally before the first gesture, even with the intro skipped.
+    if(window.OfflineAudioContext)this.loading??=loadStrikes(new window.OfflineAudioContext(1,1,44100),this.bank);
+  }
   unlock(){
     if(!this.enabled||!window.AudioContext)return;
     if(!this.context){
       this.context=new window.AudioContext();
-      this.mix=new Soundscape(this.context);
+      this.loading??=loadStrikes(this.context,this.bank);
+      this.mix=new Soundscape(this.context,this.bank);
       this.syncMix();
     }
     if(this.context.state==='suspended')this.context.resume().catch(()=>{});
