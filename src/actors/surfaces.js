@@ -168,12 +168,12 @@ class Surface {
     this.loft(m,rows,smooth,sections.map((r,i)=>r[5]??(i===0||i===rows.length-1?.73:1)));
   }
   // Raised pressed plate, with a directional extrusion into its carrier.
-  plate(m,points,into=3,rise=1.2){
+  plate(m,points,into=3,rise=1.2,thickness=null){
     const delta=typeof into==='number'?new T.Vector3(0,0,into):V(into);
     const crown=delta.clone().normalize().multiplyScalar(-rise);
     const rim=points.map(V),mid=center(rim);
     const chamfer=Math.min(.24,Math.max(.035,1.2/rim[0].distanceTo(mid)));
-    const row=(t,f)=>rim.map(p=>p.clone().lerp(mid,t).addScaledVector(delta,f));
+    const row=(t,f)=>rim.map((p,i)=>p.clone().lerp(mid,t).addScaledVector(delta,f*(thickness?.[i]??1)));
     this.loft(m,[row(.09,1),row(0,.74),row(0,.13),row(chamfer,0),
       row(.74,0).map(v=>v.add(crown))],false,[.43,.65,.76,1.09,1]);
   }

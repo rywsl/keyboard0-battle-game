@@ -95,13 +95,22 @@ async page=>{
     function frame(t){if(railTest.last)railTest.frames.push(t-railTest.last);railTest.last=t;requestAnimationFrame(frame)}requestAnimationFrame(frame);
   });
   words.length=0;
+  // Capture the exact HUD frame of the contact. Taking a GPU screenshot can
+  // outlast the 190 ms counter window and otherwise observe the following move.
+  await field.evaluate(f=>{
+    new MutationObserver(()=>{
+      if(f.dataset.contact==='parry'&&!railTest.firstParry)
+        railTest.firstParry={hp:+f.querySelector('.armor b').textContent,action:f.dataset.action};
+    }).observe(f,{attributes:true,attributeFilter:['data-contact']});
+  });
   await page.locator('.bot.ready').first().waitFor({timeout:4000});
   await page.waitForTimeout(640);
   await page.keyboard.type('protect');
   s=await state();assert(s.action==='招架'&&s.hp===100&&s.contact!=='parry','parry preparation');
   await screen('combat-upgrade-parry-preparation');
-  await page.waitForFunction(()=>document.querySelector('.field').dataset.contact==='parry',null,{timeout:1000});
-  s=await state();assert(s.hp===100&&s.action==='招架反击','contact-time counter');
+  await page.waitForFunction(()=>railTest.firstParry,null,{timeout:1000});
+  const parry=await page.evaluate(()=>railTest.firstParry);
+  assert(parry.hp===100&&parry.action==='招架反击','contact-time counter '+JSON.stringify(parry));
   await screen('combat-upgrade-parry-contact');
   await completed(0);words.push('protectCrit.wav');
   s=await state();
@@ -148,5 +157,5 @@ async page=>{
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;
   const performance={frames:sorted.length,medianMs:round(sorted[Math.floor(sorted.length*.5)]),p95Ms:round(sorted[Math.floor(sorted.length*.95)]),meanMs:round(sorted.reduce((a,b)=>a+b,0)/sorted.length)};
-  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],clips,cinematics:observed.cinematics,performance,screens,errors,station:s.station};
+  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,cinematics:observed.cinematics,performance,screens,errors,station:s.station};
 }

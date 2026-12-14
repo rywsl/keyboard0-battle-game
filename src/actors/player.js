@@ -115,7 +115,11 @@ function wing(chest,s){
     const at=(t,k,dz)=>[x+(u-x)*t+k*dx,y+(v-y)*t+k*dy,z+(d-z)*t+dz];
     spar.rod(iron,[94,70+i*12,100],[x,y,z],8);
     p.rod(black,at(0,0,-9),at(.68,-4,-4),12,6,9);
-    const foil=(m,shape,height,depth,rise)=>p.plate(m,shape.map(([t,k])=>at(t,k*w,height)),-depth,rise);
+    const foil=(m,shape,height,depth,rise)=>{
+      // Collapse both faces toward one thin tip in side view.
+      const taper=shape.map(([t])=>Math.max(.035,Math.min(1,(1-t)/.42)));
+      p.plate(m,shape.map(([t,k],j)=>at(t,k*w,height*taper[j])),-depth,rise,taper);
+    };
     foil(deep,[[0,-.23],[.23,-.57],[.63,-.27],[1,0],[.64,.26],[.19,.42]],4,14,3);
     foil(blue,[[.24,.27],[.59,.34],[1,0],[.71,-.14],[.39,-.31]],7,15,3);
     foil(cyan,[[.42,.28],[.61,.33],[1,0],[.71,.06],[.47,.13]],10,5,.8);
