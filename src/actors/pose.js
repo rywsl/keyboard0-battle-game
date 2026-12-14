@@ -5,26 +5,79 @@ const up=v(0,1,0);
 const unit=(v)=>v.clone().normalize();
 const turn=(from,to)=>new Quaternion().setFromUnitVectors(unit(from),unit(to));
 
-// Solve in character space. Choose the forward pole of each knee explicitly,
-// then undo both rotations at the ankle to hold the sole parallel to the rail.
-export function plant({leg,knee,ankle,toe},target,forward,lift){
-  const hip=leg.parent;
-  const delta=target.clone().sub(hip.position).applyQuaternion(hip.quaternion.clone().invert()).sub(leg.position);
-  const a=knee.position.length(),b=ankle.position.length();
+// Two-link IK in the parent space of the first joint, with a bend pole.
+function solve(delta,first,second,pole){
+  const a=first.length(),b=second.length();
   const distance=Math.max(Math.abs(a-b)+1e-6,Math.min(a+b-1e-6,delta.length()));
-  if(delta.lengthSq()<1e-12)delta.copy(knee.position).add(ankle.position);
+  if(delta.lengthSq()<1e-12)delta.copy(first).add(second);
   if(delta.lengthSq()<1e-12)delta.set(0,-1,0);
   const reach=delta.normalize().multiplyScalar(distance);
   const along=(a*a-b*b+distance*distance)/(2*distance);
-  const pole=v(0,0,forward).projectOnPlane(reach).normalize();
-  if(pole.lengthSq()<1e-10)pole.set(1,0,0).projectOnPlane(reach).normalize();
+  pole.projectOnPlane(reach);
+  if(pole.lengthSq()<1e-10)pole.copy(Math.abs(reach.x)<.9*distance?v(1,0,0):up).projectOnPlane(reach);
+  pole.normalize();
   const upper=unit(reach).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
   const lower=reach.sub(upper);
-  leg.quaternion.copy(turn(knee.position,upper));
-  knee.quaternion.copy(leg.quaternion).invert().multiply(turn(ankle.position,lower));
+  const shoulder=turn(first,upper);
+  const elbow=shoulder.clone().invert().multiply(turn(second,lower));
+  return {shoulder,elbow};
+}
+
+// The enemy's leading hand or tool follows the guard point near contact.
+// Blend from the authored windup, without changing the combat clock.
+export function reachGuard(l,target,weight){
+  const {arm,elbow,wrist,contactOffset}=l;
+  const delta=arm.parent.worldToLocal(target.clone()).sub(arm.position);
+  const axis=unit(delta);
+  const joint=delta.addScaledVector(axis,-Math.min(contactOffset.length(),delta.length()*.7));
+  const q=solve(joint,elbow.position,wrist.position,v(Math.sign(arm.position.x),-.63,.37));
+  const end=q.shoulder.clone().multiply(q.elbow).invert().multiply(turn(contactOffset,axis));
+  arm.quaternion.slerp(q.shoulder,weight);
+  elbow.quaternion.slerp(q.elbow,weight);
+  wrist.quaternion.slerp(end,weight);
+}
+
+// Solve in character space. Undo both rotations at the ankle to hold the sole
+// parallel to the rail even while the pelvis turns.
+export function plant({leg,knee,ankle,toe},target,forward,lift){
+  const hip=leg.parent;
+  const delta=target.clone().sub(hip.position).applyQuaternion(hip.quaternion.clone().invert()).sub(leg.position);
+  const q=solve(delta,knee.position,ankle.position,v(0,0,forward));
+  leg.quaternion.copy(q.shoulder);
+  knee.quaternion.copy(q.elbow);
   ankle.quaternion.copy(hip.quaternion).multiply(leg.quaternion).multiply(knee.quaternion).invert();
   ankle.rotateX(-forward*lift*.5);
   if(toe)toe.rotation.x=forward*lift*.8;
+}
+
+// Distance advances the stride. The stance foot travels back relative to the
+// pelvis, while the opposite toe lifts. Ignore spawn, resets and cart travel.
+export function stride(r,ms,reset=false){
+  const p=r.root.position;
+  if(reset||!r.gait){
+    r.gait={previous:p.clone(),phase:0,velocity:v(),amount:0};
+    return;
+  }
+  const g=r.gait,delta=p.clone().sub(g.previous).setY(0);
+  g.previous.copy(p);
+  if(ms<=0)return;
+  const distance=delta.length(),blend=1-Math.exp(-ms*.023);
+  g.phase+=Math.min(distance,ms*.0065)*Math.PI/.76;
+  g.amount+=(Math.min(1,distance*440/ms)-g.amount)*blend;
+  if(distance>1e-5)g.velocity.lerp(delta.normalize(),blend);
+}
+
+export function footfall(r,l,i,target,lift){
+  const g=r.gait;
+  if(g&&g.amount>.001){
+    const phase=g.phase+Math.PI*i;
+    const dir=g.velocity.clone().applyQuaternion(r.frame.getWorldQuaternion(new Quaternion()).invert()).setY(0);
+    const swing=Math.max(0,Math.sin(phase));
+    const rise=.16*g.amount*swing*swing;
+    target.addScaledVector(dir,-.22*g.amount*Math.cos(phase));
+    target.y+=rise;lift+=rise;
+  }
+  plant(l,target,-1,lift);
 }
 
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,sidestep,dash,finish,onCart,leap,recoil,thrust}){
@@ -47,6 +100,9 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     l.elbow.rotation.x=.24+.85*brace+(i?anticipation*3+(counter?.4:thrust?-.16:.32)*strike:.7*strike);
     l.twist.rotation.y=s*(.11+.64*brace+.3*strike);
     l.wrist.rotation.set(.04+.12*brace,.1*s,(i?1:-1)*(.18*pulse-.06));
+    const open=i?(onCart?.3:0):.21+.49*brace+.18*strike;
+    l.digits.forEach((b,j)=>{b.rotation.z=s*open*(1-j*.09);b.rotation.x=(1.5-j)*open*.15;});
+    l.thumb.rotation.y=s*(.12+.6*open);
     const flare=pulse*(dash?.6:finish?.4:.2)+air*.32;
     l.wing.rotation.set(-.04-.25*flare,s*(.04+.28*flare),s*(-.095+flare+.024*idle));
     l.spar.rotation.z=s*(.04*idle+flare*.48);
@@ -55,7 +111,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
       f.rotation.y=s*(.05+j*.06)*flare;
     }
     const lift=(i?air*.63:air*.26)+Math.max(0,anticipation)*.45*lead;
-    plant(l,v(s*(.45+.09*brace),.414+lift,-s*(.14+.18*strike)-lift*.45),-1,lift);
+    footfall(r,l,i,v(s*(.45+.09*brace),.414+lift,-s*(.14+.18*strike)-lift*.45),lift);
     l.skirt.rotation.x=l.leg.rotation.x*.6;
     l.skirt.rotation.z=s*(.08+Math.abs(l.leg.rotation.x)*.2);
   }

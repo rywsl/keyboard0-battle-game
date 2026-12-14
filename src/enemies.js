@@ -1,7 +1,7 @@
 import {Vector3} from 'three';
 import {foundry} from './actors/foundry.js';
 import {regent} from './actors/regent.js';
-import {plant} from './actors/pose.js';
+import {footfall,reachGuard} from './actors/pose.js';
 
 export function foe(parent,id){
   const r=id===0||id===2?foundry(parent,id===2):regent(parent,id===3);
@@ -9,10 +9,15 @@ export function foe(parent,id){
   r.legs=r.limbs.map(l=>l.leg);
   r.rest=r.pelvis.position.y;
   r.id=id;
+  for(const l of r.limbs){
+    // Contact anchors from the authored claw, drill and curled knuckle tips.
+    const length=l.tool?111:r.waist?42:67;
+    l.contactOffset=new Vector3(0,-length,-8).multiplyScalar(r.scale);
+  }
   return r.finish();
 }
 
-export function poseEnemy(f,{clock,prep,attack,wobble,recoil}){
+export function poseEnemy(f,{clock,prep,attack,wobble,recoil,guard}){
   const wind=prep*(1-attack),turn=wind*.51-attack*.78;
   const heavy=f.id===2,knight=!!f.waist;
   f.pelvis.position.y=f.rest-.025-.10*wind-.056*attack+.012*wobble;
@@ -27,13 +32,14 @@ export function poseEnemy(f,{clock,prep,attack,wobble,recoil}){
     l.shoulder.rotation.z=s*(.033*wobble+.16*wind);
     l.arm.rotation.set(-.09+.035*wobble+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
       s*(.08+wind*.22),s*((knight?.11:.045)+(lead?.49:.11)*wind+.11*attack));
-    l.elbow.rotation.x=.21+(lead?1.12*wind-.10*attack:.4*wind+.51*attack);
-    l.wrist.rotation.z=s*(.08*wobble-.18*attack);
+    l.elbow.rotation.set(.21+(lead?1.12*wind-.10*attack:.4*wind+.51*attack),0,0);
+    l.wrist.rotation.set(0,0,s*(.08*wobble-.18*attack));
+    if(lead&&guard&&attack>0)reachGuard(l,guard,attack*attack*(3-2*attack));
     if(l.grip)l.grip.rotation.x=.13+.33*wind;
     if(l.tool)l.tool.rotation.y=clock*2+attack*7;
     if(l.cape)l.cape.rotation.set(-.06-.22*attack+.04*wobble,.08*wind,.03*wobble);
     const y=knight?42:30,x=knight?80:65;
-    plant(l,new Vector3(s*(x*f.scale+wind*.042),y*f.scale,s*(.08+.11*attack)),-1,0);
+    footfall(f,l,i,new Vector3(s*(x*f.scale+wind*.042),y*f.scale,s*(.08+.11*attack)),0);
   });
   f.rays?.forEach((ray,j)=>{
     const s=j<5?-1:1;

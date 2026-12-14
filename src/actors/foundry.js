@@ -12,12 +12,30 @@ function lens(p,x,y,z,r,grid=true){
     p.pipe(bronze,[[x+u,y-r,z],[x+u,y-r*.68,z-r*.48],[x+u,y+r*.68,z-r*.48],[x+u,y+r,z]],r*.065);
     p.rod(brass,[x-r,y+u,z-r*.45],[x+r,y+u,z-r*.45],r*.055);
   }
+  if(r>20)for(let i=0;i<10;i++){
+    const a=(i+.5)*Math.PI/5;
+    p.rivet(x+r*1.085*Math.sin(a),y+r*1.085*Math.cos(a),z-r*.21,2.2);
+  }
+}
+function wheel(p,x,y,z,r){
+  p.rod(bronze,[x-5,y,z],[x+3,y,z],r,r,24);
+  p.rod(rubber,[x+3,y,z],[x+4,y,z],r*.8,r*.8,24);
+  for(let j=0;j<10;j++){
+    const a=j*Math.PI/5,b=Math.sin(a),d=Math.cos(a);
+    p.rod(brass,[x+4,y+r*.25*b,z+r*.25*d],[x+4,y+r*.82*b,z+r*.82*d],r*.1,r*.115,6);
+    p.rod(bronze,[x,y+r*.98*b,z+r*.98*d],[x+4,y+r*.98*b,z+r*.98*d],r*.15,r*.15,6);
+  }
+  p.rod(steel,[x+3,y,z],[x+7,y,z],r*.32,r*.29,8);
+  p.rod(seal,[x+7,y,z],[x+8,y,z],r*.16,r*.16,6);
 }
 function boiler(p){
   p.hull(copper,[[84,0,2,43,34],[91,0,2,56,47],[110,0,0,67,51],[155,0,0,61,49],[177,0,0,44,31]],.68,20,true);
   for(const y of [94,151])p.hull(bronze,[[y,0,0,62,49],[y+6,0,0,64,51]],.69,20,true);
   lens(p,0,134,-53,35);
   p.bilateral((p,s)=>{
+    p.plate(copper,[[30,93,-44],[54,95,-37],[65,112,-26],[61,146,-31],[44,166,-39],[31,152,-48]],6,2);
+    p.rod(brass,[41,97,-46],[57,101,-37],2);
+    p.rod(bronze,[61,113,-33],[57,149,-36],2.2);
     for(const x of [38,51])for(const y of [104,152])p.rivet(x,y,-46,2.8);
     for(let i=0;i<4;i++)p.rod(black,[43,114+i*7,-45],[58,114+i*7,-36],2);
     p.pipe(brass,[[32,160,-26],[43,179,-37],[20,200,-43],[20,223,-17]],5);
@@ -29,6 +47,8 @@ function boiler(p){
       p.rod(brass,[53,y+5,31],[53,y,31],17,17,24);
       for(const dx of [-9,0,9])p.rivet(53+dx,y+2,15,1.5);
     }
+    for(let j=0;j<5;j++)p.rod(iron,[53+12*Math.cos(j*1.25),top+7,31+12*Math.sin(j*1.25)],
+      [53+12*Math.cos(j*1.25),top+25,31+12*Math.sin(j*1.25)],2);
     p.rod(seal,[53,top,31],[53,top-1,31],12,12,24);
   });
   p.pipe(bronze,[[16,82,27],[40,40,19],[77,15,0],[109,21,-8],[109,32,-8]],4);
@@ -61,6 +81,11 @@ function hopper(p){
     for(const y of [104,144])p.rivet(46,y,-62,3);
     p.rod(black,[44,96,15],[44,30,15],9);
     p.rod(brass,[44,30,15],[44,24,15],11);
+    for(let i=0;i<4;i++)p.rivet(11+17*i,44,20,2.5);
+    p.plate(ochre,[[55,50,26],[69,50,26],[62,128,23],[53,131,23]],6,2);
+    p.rod(iron,[67,58,25],[62,123,22],2.5);
+    p.rod(ochre,[6,93,-60],[33,92,-60],4);
+    p.rivet(29,92,-65,2.5);
   });
 }
 
@@ -92,6 +117,11 @@ function arm(body,s,heavy,m,edge){
   for(const i of [0,1,2])cover.rod(black,[x+5,104+6*i,-47],[x+27,103+6*i,-45],1.7);
   for(const z of [-18,0,18])cover.rod(bronze,[x+46,91,z],[x+58,124,z],1.6);
   cover.pipe(edge,[[x-10,125,-36],[x-19,96,-21],[x-15,81,0],[x-10,94,30],[x-5,125,39]],3.2,10);
+  for(const offset of [0,23]){
+    cover.pipe(bronze,[[x+offset-4,82,-19],[x+offset,95,-37],[x+offset+6,127,-44]],1.2);
+    cover.rivet(x+offset,98,-40,2.2);
+  }
+  cover.rod(edge,[x+53,102,-8],[x+58,126,-12],3);
   const a=clav.part('UpperArm',x,112,0);
   a.hinge(x,112,0,23,edge);
   a.rod(rubber,[x,112,0],[114,198,-6],19,16);
@@ -106,8 +136,15 @@ function arm(body,s,heavy,m,edge){
   e.rod(iron,[116,186,-5],[124,235,-13],17);
   const drill=heavy&&s<0;
   if(drill){
-    w.hull(m,[[193,121,-9,29,28],[206,124,-12,35,35],[242,128,-18,42,42]],1,16);
+    w.hull(m,[[193,121,-9,29,28],[206,124,-12,35,35],[242,128,-18,42,42]],1,24,true);
     w.rod(bronze,[128,242,-18],[128,249,-18],43);
+    for(let j=0;j<16;j++){
+      const x=128+40*Math.cos(j*Math.PI/8),z=-18+40*Math.sin(j*Math.PI/8);
+      w.rod(iron,[x,242,z],[x,255,z],4,4,6);
+    }
+    w.rod(bronze,[128,249,-18],[128,262,-18],38,34,24);
+    w.rod(steel,[128,261,-18],[128,265,-18],34,32,24);
+    w.pipe(edge,[[96,212,-28],[116,204,-48],[141,205,-43],[155,215,-29]],3);
     for(let j=0;j<5;j++)w.rivet(99+j*14,237,-54+Math.abs(j-2)*6,3);
     const tool=w.part('Auger',128,247,-18);
     tool.rod(iron,[128,245,-18],[128,336,-18],35,1,24);
@@ -128,9 +165,13 @@ function arm(body,s,heavy,m,edge){
   if(heavy)for(const x of [101,118,135])w.plate(black,[[x,211,-45],[x+8,211,-46],[x+19,239,-50],[x+10,239,-51]],4);
   const hand=w.part('Grip',129,259,-18);
   hand.rod(rubber,[128,247,-16],[129,275,-20],19);
+  hand.plate(bronze,[[110,255,-34],[143,255,-34],[151,271,-32],[143,281,-40],[110,274,-39]],13,3);
   for(const dx of [-14,0,14]){
-    hand.rod(iron,[129+dx,269,-23],[131+dx,293,-28],8,7,7);
-    hand.rod(bronze,[131+dx,293,-28],[131+dx,302,-16],7,6,7);
+    hand.rod(iron,[129+dx,269,-25],[131+dx,292,-32],8,7,7);
+    hand.rod(bronze,[131+dx,292,-32],[131+dx,301,-19],7,6,7);
+    hand.rod(iron,[131+dx,301,-19],[130+dx,294,-7],6,5,7);
+    hand.rod(steel,[122+dx,291,-32],[138+dx,291,-32],4.5);
+    hand.rivet(129+dx,271,-43,2.4);
   }
   hand.rod(brass,[114,263,-25],[103,284,-30],8);
   return {arm:a.node,elbow:e.node,wrist:w.node,shoulder:cover.node,grip:hand.node};
@@ -142,6 +183,12 @@ function leg(hip,s,m,edge){
   l.rod(bronze,[65,215,0],[76,215,0],20,20,18);
   l.rod(brass,[76,215,0],[79,215,0],16,16,18);
   l.rod(black,[79,215,0],[80,215,0],9,9,8);
+  if(m===copper)wheel(l,79,215,0,17);
+  else{
+    l.plate(bronze,[[44,195,-22],[61,195,-25],[69,216,-25],[66,237,-24],[45,236,-24]],10);
+    l.plate(ochre,[[46,201,-28],[60,201,-28],[62,229,-28],[46,229,-28]],4);
+    l.rod(iron,[41,208,-31],[65,208,-31],3.2);
+  }
   l.hull(m,[[193,46,0,20,20],[206,47,0,27,26],[233,49,0,24,23]],.68);
   for(const z of [-14,16]){
     l.rod(bronze,[42,221,z],[53,258,z-4],12);
@@ -150,6 +197,10 @@ function leg(hip,s,m,edge){
   l.pipe(brass,[[39,217,-16],[27,234,-24],[35,265,-22],[49,271,-18]],4);
   const k=l.part('Knee',56,267,-6);
   k.hinge(56,267,-6,19,edge);
+  k.rod(bronze,[77,267,-7],[87,309,1],6);
+  k.rod(edge,[79,309,1],[91,309,1],12,11,16);
+  k.rod(iron,[90,309,1],[93,309,1],7,7,12);
+  k.rod(steel,[92,309,1],[95,309,1],4,4,6);
   k.rod(black,[56,267,-6],[65,323,0],17);
   k.hull(m,[[263,56,-4,18,18],[275,58,-4,28,30],[311,64,0,26,26],[318,65,0,21,24]],.52);
   k.plate(edge,[[31,278,-29],[79,270,-28],[85,282,-34],[35,290,-35]],8);
@@ -160,7 +211,10 @@ function leg(hip,s,m,edge){
   foot.hull(iron,[[311,65,0,20,22],[323,68,-7,31,34],[348,68,-10,35,43]],.46);
   foot.hull(m,[[317,68,-16,20,17],[330,69,-23,29,25],[343,69,-23,31,27]],.5);
   foot.hull(rubber,[[341,69,-10,36,45],[350,69,-10,37,46]],.42);
-  for(const x of [51,69,87])foot.rod(iron,[x,324,-42],[x,346,-55],5,6,6);
+  for(const x of [44,61,78,95]){
+    foot.plate(iron,[[x-6,329,-46],[x+6,329,-46],[x+8,349,-56],[x-8,349,-56]],8);
+    foot.rivet(x,337,-54,1.8);
+  }
   return {leg:l.node,knee:k.node,ankle:foot.node};
 }
 export function foundry(parent,heavy){

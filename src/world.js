@@ -1,5 +1,5 @@
 import {poseEnemy} from './enemies.js';
-import {posePilot} from './actors/pose.js';
+import {posePilot,stride} from './actors/pose.js';
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RenderPipeline} from './rendering.js';
@@ -174,7 +174,7 @@ export class World {
     }
   }
 
-  placeFoes(g,clock,dt){
+  placeFoes(g,clock,dt,ms){
     this.red.intensity=0;
     for(const b of g.bots){
       const f=this.foes[b.id],{root,body}=f;
@@ -202,7 +202,10 @@ export class World {
       root.rotation.y=Math.atan2(this.hero.root.position.x-root.position.x,this.hero.root.position.z-root.position.z);
       root.rotation.x=-.16*recoil-fall*.96+attack*.2;
       root.rotation.z=fall*.22;
-      poseEnemy(f,{clock,prep,attack,wobble,recoil});
+      stride(f,ms,this.snap||!!fall);
+      const guarding=b.parry||this.clash?.bot===b&&t-this.clash.t<150;
+      const guard=guarding?local(this.hero.limbs[0].wrist,0,0,-.12):local(this.hero.body,0,0,-.13);
+      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard});
       if(isThreat(b,t)){
         this.red.position.copy(local(body,0,.26,1));this.red.intensity=3+(1+Math.sin(clock*14))*2;
       }
@@ -233,9 +236,9 @@ export class World {
     const leap=g.mode==='return'?smooth(sat((t-g.since)/1000)):onCart?1:0;
     const depart=g.mode==='depart'?sat((t-g.since)/1850):0,drive=depart*depart*19;
     const idle=this.reduced?0:Math.sin(clock*2.96);
-    const {root,body,wings,blade,tip,limbs}=this.hero;
+    const {root,body,wings,tip,limbs}=this.hero;
     this.stages[this.station].update(clock);
-    this.placeFoes(g,clock,dt);
+    this.placeFoes(g,clock,dt,ms);
     const mark=g.cinematic?.bot??g.lock??this.focus;
     const active=mark&&!onCart&&(g.lock||age<660||g.cinematic);
     const enemy=active?this.foes[mark.id].root.position:null;
@@ -249,7 +252,8 @@ export class World {
       to.y+=Math.sin(leap*Math.PI)*1.15;
     }else{this.returnOrigin=null;if(onCart)to.set(0,.38,2.18-drive);}
     root.position.lerp(to,onCart?1:dt*.75);
-    const yaw=enemy?-Math.atan2(enemy.x-root.position.x,root.position.z-enemy.z)*.85:0;
+    const facing=block&&a.danger&&u<1?this.foes[a.danger.id].root.position:enemy;
+    const yaw=facing?-Math.atan2(facing.x-root.position.x,root.position.z-facing.z)*.85:0;
     const deltaYaw=T.MathUtils.euclideanModulo(yaw-root.rotation.y+Math.PI,TAU)-Math.PI;
     root.rotation.y+=deltaYaw*dt;
     const hurtAge=this.hurt?t-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
@@ -257,6 +261,7 @@ export class World {
     root.rotation.z=sidestep?-pulse*.19:0;
     if(g.mode==='dead')root.position.y+=(-.52-root.position.y)*dt;
     const side=a?.index%2?1:-1;
+    stride(this.hero,ms,this.snap||onCart||g.mode==='dead');
     posePilot(this.hero,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
       sidestep,dash,finish,onCart,leap,recoil,thrust:a?.action==='破绽突刺'});
     g.hero.x=root.position.x;g.hero.z=root.position.z;
