@@ -114,7 +114,10 @@ function studio(){
   window.renderStudy={r,s,c:camera,...study,pipeline};
 }
 function arena(){
-  const world=new World(canvas),game=new Combat(()=>.31);game.start();game.step(16);world.update(game,16);
+  const opening=query.has('opening');
+  const world=new World(canvas,{opening}),game=new Combat(()=>.31);
+  if(!opening)game.start();
+  game.step(16);world.update(game,16);
   // Test-only visibility probe. Don't charge the game for triangle raycasts.
   const blockedBy=()=>{
     const p=world.hero.head.localToWorld(new T.Vector3(0,.08,-.08));

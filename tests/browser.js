@@ -52,7 +52,7 @@ async page=>{
       railTest.last=t;requestAnimationFrame(frame);
     }requestAnimationFrame(frame);
   });
-  await screen('combat-upgrade-idle');
+  await screen('combat-opening-title');
   const volume=page.locator('[data-volume]');
   assert(await page.locator('.tools button:visible').count()===1&&await volume.isVisible(),'idle toolbar');
   assert(await page.locator('[data-listen]').count()===0,'preview control still exists');
@@ -62,6 +62,8 @@ async page=>{
   }
   assert(await page.evaluate(()=>!railTest.media.length),'unexpected speech before battle');
   await page.locator('[data-start]').click();
+  await ready();
+  await screen('combat-upgrade-idle');
   await page.keyboard.type('ab');
   let s=await state();
   assert(s.locked==='ability'&&s.typed==='2'&&s.executed==='1'&&s.queued==='0','partial group '+JSON.stringify(s));
@@ -81,6 +83,7 @@ async page=>{
   await page.waitForFunction(()=>railTest.media.some(x=>x[0]==='ability.wav'&&x[1]==='ended'),null,{timeout:5000});
   // A fresh encounter gives a deterministic telegraph to verify physical parry.
   await page.reload();await page.locator('[data-start]').click();
+  await ready();
   // Reinstall playback telemetry after reload, without reading audio content.
   await field.evaluate(()=>{
     window.railTest={media:[],contacts:[],cinematics:0,actions:[],frames:[],last:0};
@@ -138,8 +141,10 @@ async page=>{
       }
     }).observe(f,{attributes:true,attributeFilter:['data-contact','data-cinematic','data-executed','data-queued']});
   });
-  await page.locator('.bot.ready').first().waitFor({timeout:4000});
-  await page.waitForTimeout(640);
+  // Wait on the released swing, not a wall-clock delay from an imprecise
+  // locator poll. Only the final 270 ms of the telegraph allow a parry.
+  await page.waitForFunction(()=>document.querySelector('.prompt small').textContent==='格挡 · 铜甲守卫',
+    null,{timeout:4000});
   await page.keyboard.type('protect');
   s=await state();assert(s.action==='招架'&&s.hp===100&&s.contact!=='parry','parry preparation');
   await screen('combat-upgrade-parry-preparation');

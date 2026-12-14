@@ -88,9 +88,10 @@ function updateStatus(){
   pause.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M8 5v14M16 5v14');
   q('.overlay').hidden=!paused&&mode!=='dead';
   text(q('.overlay'),paused?'暂停':'机体损毁');
-  boss.hidden=mode!=='idle';
-  start.hidden=!['idle','dead','won'].includes(mode);
-  text(start,mode==='won'?(game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始战斗');
+  boss.hidden=mode!=='idle'&&mode!=='intro';
+  start.hidden=!['idle','intro','dead','won'].includes(mode);
+  start.disabled=boss.disabled=mode==='intro';
+  text(start,mode==='won'?(game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始游戏');
   text(q('.armor b'),life);
   q('.armor div').setAttribute('aria-valuenow',life);
   q('.armor i').style.width=life+'%';
@@ -150,6 +151,7 @@ function updateStatus(){
   }
 }
 function project(){
+  if(game.mode==='idle'||game.mode==='intro')return;
   const {width:w,height:h}=world;
   // On the compact layout the health bar moves above the enemy heads.
   const occupied=hudBounds.map(el=>{
@@ -178,23 +180,30 @@ function project(){
 }
 function sync(){
   const t=performance.now();
-  const delta=Math.max(0,t-last);
+  const delta=document.hidden?0:Math.max(0,t-last);
   last=t;
   game.step(delta);
   dispatch();
   return delta;
 }
 function draw(){
+  if(document.hidden||game.mode==='idle'&&!world.snap&&performance.now()-last<32){
+    requestAnimationFrame(draw);return;
+  }
   const dt=sync();
   world.update(game,dt);
   updateStatus();
   project();
   requestAnimationFrame(draw);
 }
-function run(){
+function run(station=game.station){
   sound.unlock();
   if(game.mode==='won')game.depart();
-  else if(['idle','dead'].includes(game.mode))game.start();
+  else if(game.mode==='dead')game.start();
+  else if(game.mode==='idle'){
+    last=performance.now();
+    game.start(station,{intro:!reduced});
+  }
   dispatch();updateStatus();
 }
 function toggle(){
@@ -206,10 +215,13 @@ volume.onclick=()=>{
   volume.setAttribute('aria-pressed',sound.enabled);
 };
 pause.onclick=toggle;
-start.onclick=run;
-boss.onclick=()=>{sound.unlock();game.start(1);dispatch();updateStatus();};
+start.onclick=()=>run();
+boss.onclick=()=>run(1);
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.repeat||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(game.mode==='idle'&&(e.code==='Space'||e.key==='Enter')&&!e.target.closest('button')){
+    e.preventDefault();run();return;
+  }
   if(e.code==='Space'&&game.mode==='won'){e.preventDefault();run();return;}
   if(e.key==='Escape'){e.preventDefault();toggle();return;}
   if(!/^[a-zA-Z]$/.test(e.key)||!game.open)return;

@@ -101,4 +101,50 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
  .key{font-size:20px}
  .boss .tag{font-size:16px}
 }
+/* The launch screen shares the battle canvas and the two station controls. */
+.mast{display:none}
+:is([data-mode=idle],[data-mode=intro]) :is(.stage,.crown,.armor,.enemies,.next){display:none}
+.edge{transition:opacity .45s}
+[data-mode=idle] .edge{opacity:.4}
+:is([data-mode=idle],[data-mode=intro]) .mast{
+ display:flex;align-items:center;flex-direction:column;position:absolute;top:38%;left:50%;translate:-50% -50%;width:max-content;
+ font-size:min(8.55vw,13.7vh);pointer-events:none;filter:drop-shadow(0 4px 12px #01163180)
+}
+.mast svg{width:1.54em;filter:drop-shadow(0 0 .13em #50dfff6b)}
+.mast h1{font:1000 1em/1.18 "Microsoft YaHei",sans-serif;margin:.04em 0 .13em;letter-spacing:.075em;padding:0 .06em 0 .13em;
+ transform:skewX(-11deg);color:transparent;white-space:nowrap;-webkit-text-stroke:.022em #edfbff;
+ background:linear-gradient(175deg,#fff 34%,#ecfcff 48%,#b9e4f7 49%,#edfaff 72%,#9cbfda);background-clip:text;
+ filter:drop-shadow(.01em .023em #387ca7) drop-shadow(0 .034em #092c52)}
+.mast div{display:flex;align-items:center;gap:1.25em;font:700 .183em/1.25 Arial,sans-serif;letter-spacing:.54em;
+ color:#e3faff;text-shadow:0 0 12px #a6f5ff;white-space:nowrap}
+.mast div::before,.mast div::after{content:"";height:2px;width:5.2em;background:linear-gradient(90deg,transparent,#99efff)}
+.mast div::after{transform:scaleX(-1);margin-left:-.54em}
+:is([data-mode=idle],[data-mode=intro]) .prompt{
+ left:50%;top:71%;bottom:auto;translate:-50% -50%;display:flex;align-items:center;flex-direction:column;gap:clamp(4px,1.65vh,18px)}
+:is([data-mode=idle],[data-mode=intro]) [data-start]{
+ position:relative;min-width:clamp(186px,31vmin,330px);padding:.8em 1.5em .8em 1.78em;
+ letter-spacing:.28em;font-size:clamp(17px,2.75vmin,29px);color:#06223b;border:0;border-radius:0;
+ background:linear-gradient(110deg,#6edbfa,white 45%,#d4f6ff 75%,#76e7ff);
+ clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);box-shadow:inset 0 2px white,inset 0 -3px #4ac7fa;
+ transition:transform .18s,filter .18s}
+:is([data-mode=idle],[data-mode=intro]) [data-start]::before,
+:is([data-mode=idle],[data-mode=intro]) [data-start]::after{
+ content:"";position:absolute;left:8%;width:3%;height:100%;transform:skewX(-14deg);
+ background:#062443cf;box-shadow:.31em 0 0 -.03em #1544688c}
+:is([data-mode=idle],[data-mode=intro]) [data-start]::after{left:auto;right:8%;transform:skewX(-14deg) scaleX(-1)}
+[data-mode=idle] [data-start]:is(:hover,:focus-visible){transform:scale(1.05);filter:brightness(1.16);outline-offset:-6px;outline-color:#0d4963}
+:is([data-mode=idle],[data-mode=intro]) [data-boss]{
+ font-size:clamp(13px,1.97vmin,19px);letter-spacing:.12em;min-height:38px;margin:0;border:none;
+ background:#041426a8;clip-path:polygon(7% 0,100% 0,93% 100%,0 100%);color:#fff1d8;text-shadow:0 1px 5px #000;padding:0 1.6em}
+[data-boss] svg{fill:#ffc08e;width:1em}
+[data-mode=intro] :is(.mast,.prompt){visibility:hidden;opacity:0;translate:-50% -62%;
+ pointer-events:none;transition:opacity .18s,translate .23s,visibility 0s .23s}
+@media(max-aspect-ratio:1/1){
+ :is([data-mode=idle],[data-mode=intro]) .mast{font-size:17vw;top:40%}
+ :is([data-mode=idle],[data-mode=intro]) .prompt{top:68%}
+}
+@media(max-height:490px) and (orientation:landscape){
+ :is([data-mode=idle],[data-mode=intro]) .mast{top:33%;font-size:13.8vh}
+ :is([data-mode=idle],[data-mode=intro]) .prompt{top:74%}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

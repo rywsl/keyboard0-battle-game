@@ -1,6 +1,7 @@
 // Timings use the combat clock. The kill shot advances at 30% speed, so its
 // 240 ms of simulation occupy 800 ms of the three-second boarding sequence.
 export const RAIL={board:2200,ride:5000,brake:3100,length:48,z:4.25,floor:.43,seatZ:.36};
+export const INTRO_MS=1500;
 export const sat=x=>Math.max(0,Math.min(1,x));
 export function ease(x,a=0,b=1){
   const t=sat((x-a)/(b-a));

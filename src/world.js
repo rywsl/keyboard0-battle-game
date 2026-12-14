@@ -9,6 +9,7 @@ import {isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
 import {actionBeat,angleDelta,ease,railBeat,signalCue,RAIL} from './motion.js';
 import {Director} from './camera.js';
+import {Opening} from './opening.js';
 import {Grounding} from './grounding.js';
 import {Propulsion} from './propulsion.js';
 
@@ -37,7 +38,7 @@ function beam(parent,color,r){
 }
 
 export class World {
-  constructor(canvas){
+  constructor(canvas,{opening=true}={}){
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
     this.renderer.toneMapping=T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1.07;
@@ -58,6 +59,7 @@ export class World {
     this.cart=cart(this.scene);
     this.grounding=new Grounding(this.scene);
     this.director=new Director(this.camera);
+    if(opening)this.opening=new Opening(this.scene);
     this.particles=new Particles(this.scene);
     this.trail=new SwordTrail(this.scene);
     this.jets=new Propulsion(this.scene,this.hero);
@@ -317,7 +319,7 @@ export class World {
     const accel=beat.dash?.1+.9*ease(beat.age,30,92):1;
     root.position.lerp(next,1-Math.exp(-ms*(beat.counter?.011:.016)*accel));
     const yaw=enemy?-Math.atan2(enemy.x-root.position.x,root.position.z-enemy.z):0;
-    const scan=g.mode==='idle'&&!this.reduced?ease(clock%8,1.2,2.55)*(1-ease(clock%8,3.6,4.8)):0;
+    const scan=g.mode==='idle'&&!this.opening&&!this.reduced?ease(clock%8,1.2,2.55)*(1-ease(clock%8,3.6,4.8)):0;
     // The pilot can turn through a cut without taking the spectator along.
     const targetYaw=yaw-.24*engage-.25*flight+.18*flourish-1.55*scan;
     root.rotation.y+=angleDelta(targetYaw,root.rotation.y)*dt;
@@ -356,10 +358,15 @@ export class World {
     const enemy=active?this.foes[mark.id].root.position:null;
     if(rail)this.board(rail,clock,ms,idle);
     else{this.cart.visible=false;this.fight(g,beat,enemy,mark,dt,ms,clock,idle);}
+    const launching=this.opening&&(g.mode==='idle'||g.mode==='intro');
     this.director.update({root,enemy,foes:this.foes,active,station:this.station,compact:this.compact,reduced:this.reduced,
-      snap:this.snap,ms,t,beat,rail,kick:this.kick,
+      snap:this.snap||launching,ms,t,beat,rail,kick:this.kick,
       lastKill:!!g.cinematic&&!g.bots.some(b=>b.hp),
       approachX:this.approachX,returnAngle:this.boarding?.angle,clock});
+    if(this.opening){
+      this.opening.root.visible=launching;
+      if(launching)this.opening.update(this.camera,ms,t,this.scene.background,this.reduced);
+    }
     this.grounding.update(this.hero,this.foes,this.cart,rail?.seated>.1);
     this.shield.visible=!!((block&&u<1)||(this.clash&&t-this.clash.t<150));
     if(this.shield.visible){

@@ -1,0 +1,147 @@
+import * as T from 'three';
+import {bake,box,glow,pivot,tube} from './geometry.js';
+import {openingCamera} from './camera.js';
+import {INTRO_MS,ease} from './motion.js';
+
+// A distant sky projected from the same world direction throughout the tilt,
+// not a screen-space image moving with the title. Only the cloud bank drifts.
+function skyPlate(parent){
+  const texture=new T.TextureLoader().load('sky.png');
+  texture.colorSpace=T.SRGBColorSpace;
+  texture.wrapS=T.MirroredRepeatWrapping;
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{
+      sky:{value:texture},basis:{value:new T.Vector3()},
+      framing:{value:new T.Vector4()},clock:{value:0},haze:{value:new T.Color()},amount:{value:1}
+    },
+    vertexShader:`
+      varying vec3 ray;
+      void main(){
+        ray=vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.)*mat3(viewMatrix);
+        gl_Position=vec4(position.xy,1.,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 ray;
+      uniform sampler2D sky;
+      uniform vec3 basis,haze;
+      uniform vec4 framing;
+      uniform float clock,amount;
+      void main(){
+        float d=max(.01,dot(ray.yz,basis.xy));
+        vec2 p=vec2(ray.x,dot(ray.yz,vec2(-basis.y,basis.x)))/(d*basis.z);
+        vec2 uv=framing.xy+p*framing.zw;
+        uv.x+=.009*sin(clock*.115+uv.y*3.)*(1.-smoothstep(.26,.62,uv.y));
+        vec3 color=texture2D(sky,vec2(uv.x,abs(uv.y))).rgb;
+        color=pow(color,vec3(.82))*1.2;
+        gl_FragColor=vec4(mix(haze,color,amount*smoothstep(-.09,.09,uv.y)),1.);
+      }`
+  });
+  const plane=new T.Mesh(new T.PlaneGeometry(2,2),material);
+  plane.frustumCulled=false;
+  plane.renderOrder=-10;
+  parent.add(plane);
+  return material.uniforms;
+}
+
+const steel=0x34424a,iron=0x202d39,trim=0x87613b;
+function cable(g,a,b,width){
+  const [x,y,z]=a,[dx,dy]=[b[0]-x,b[1]-y];
+  tube(g,iron,x+dx/2,y+dy/2,z,width,width,Math.hypot(dx,dy),6,0,0,-Math.atan2(dx,dy));
+}
+
+// One baked assembly. The stepped housings, trusses and suspended tackle
+// are real foreground silhouettes, so they move faster than the high clouds.
+function derrick(parent,side,x,y,z,span){
+  const g=pivot(parent,x,y,z);
+  g.scale.x=side;
+  box(g,iron,0,-10,0,3.7,20,4);
+  for(const s of [-1,1]){
+    box(g,steel,s*1.9,-8,2,.42,18,.62);
+    box(g,-0x74dfff,s*1.9,-7,2.34,.08,4,.04);
+    tube(g,steel,2.12,-8,s*.76,.18,.18,15,10);
+    for(let i=0;i<6;i++)tube(g,iron,2.12,-2.4-i*2.35,s*.76,.24,.24,.25,10);
+  }
+  for(let i=0;i<5;i++){
+    const h=-3.5-i*3.6;
+    box(g,steel,0,h,0,5.3,.37,5.4);
+    box(g,trim,0,h-.29,2.6,4.9,.12,.18);
+    box(g,-0x77dffa,2.62,h-.2,0,.12,.09,2.9);
+    for(let j=0;j<5;j++)box(g,iron,2.62,h+.45,j-2,.065,.8,.06);
+    box(g,iron,2.62,h+.85,0,.065,.06,4.85);
+    for(let j=0;j<6;j++)box(g,0x101b22,0,h+j*.28+.6,2.08,2.4,.14,.2);
+  }
+  box(g,steel,0,.4,0,5.8,1.7,4.5);
+  box(g,trim,.5,-.45,0,5.3,.31,4.7);
+  box(g,iron,-1.6,1.23,0,2.3,1.4,3.3);
+  for(let j=0;j<4;j++)box(g,-0x87d7ee,-2.51+j*.56,1.5,1.67,.42,.28,.04);
+  for(const k of [-1,1]){
+    const d=.85*k;
+    for(const h of [0,1.3])box(g,steel,span*.5,h,d,span,.2,.18);
+    for(let i=0;i<span;i++)box(g,trim,i+.5,.65,d,.13,1.67,.13,0,0,i%2?.66:-.66);
+    cable(g,[-2,.7,d],[.45,6,d],.16);
+    cable(g,[.45,6,d],[2,.65,d],.15);
+    for(const end of [span*.66,span-1])cable(g,[.45,6,d],[end,1.36,d],.041);
+  }
+  for(let i=0;i<span;i++){
+    box(g,iron,i,.05,0,.09,.14,1.8);
+    if(i%3===0)box(g,-0xffbd76,i,-.05,0,.22,.05,.74);
+  }
+  box(g,iron,span-1,-.24,0,2,.68,2.1);
+  box(g,-0xff8329,span-.3,-.61,.87,.4,.07,.26);
+  for(const k of [-.32,.32])tube(g,iron,span-1+k,-2.7,.4,.04,.04,4.6,6);
+  box(g,trim,span-1,-5,.4,1.12,.67,.6);
+  tube(g,steel,span-1,-5.56,.4,.17,.12,.48,8);
+  for(let j=0;j<3;j++)tube(g,steel,-2.4+j*.46,3.1,0,.048,.081,6-j*1.2,6);
+  box(g,-0xff4316,.45,6,0,.21,.26,.21);
+  return glow(g,0xff4610,.45,6.22,0,3,3);
+}
+
+// Silhouettes on the far rim of the excavation behind the moving cranes.
+function headframe(parent,x,y,z){
+  const g=pivot(parent,x,y,z);
+  for(const side of [-1,1]){
+    box(g,iron,side*1.48,-8,0,.36,16,.72);
+    tube(g,steel,side*1.07,-6,0,.11,.11,15,8);
+    tube(g,iron,side*.5,1.1,0,.072,.13,6+side*3,8);
+    for(let j=0;j<6;j++)box(g,steel,0,-j*2.6-1.3,0,.16,3.9,.22,0,0,.84*side);
+  }
+  for(const h of [0,-5.1,-10.3]){
+    box(g,steel,0,h,0,4.3,.46,2.2);
+    box(g,-0x67b7d4,0,h-.27,1,2.6,.06,.12);
+    box(g,iron,0,h+.8,1,4.1,.06,.06);
+    for(let i=-2;i<=2;i++)box(g,iron,i,h+.53,1,.05,.63,.06);
+  }
+  box(g,iron,0,.62,0,1.8,1.4,1.1);
+  box(g,-0xff430a,.5,5.6,0,.17,.23,.17);
+}
+
+export class Opening {
+  constructor(scene){
+    this.root=pivot(scene);
+    this.sky=skyPlate(this.root);
+    this.beacons=[derrick(this.root,1,-21,45,1,10),derrick(this.root,-1,23,37,-4,9)];
+    headframe(this.root,-19.7,39,-19);
+    headframe(this.root,20.1,43,-25);
+    headframe(this.root,-23,47,-37);
+    bake(this.root);
+    this.root.traverse(o=>{o.castShadow=o.receiveShadow=false;});
+    this.clock=0;
+  }
+  update(cam,ms,elapsed,haze,reduced){
+    if(!reduced)this.clock+=ms*.001;
+    const {skyPitch,skyFov}=openingCamera(cam,elapsed/INTRO_MS,this.clock);
+    const u=this.sky;
+    u.basis.value.set(Math.sin(skyPitch),-Math.cos(skyPitch),Math.tan(skyFov*Math.PI/360));
+    const scale=Math.min(1,cam.aspect/1.5);
+    u.framing.value.set(.5+.15*(1-scale),.48,.486*scale/cam.aspect,.729*scale/cam.aspect);
+    this.root.scale.x=.36+.64*ease(cam.aspect,.14,1.15);
+    u.clock.value=this.clock;
+    // Wide portrait lenses still see a sliver above the tunnel at landing.
+    u.amount.value=1-ease(elapsed/INTRO_MS,.6,.98);
+    u.haze.value.copy(haze);
+    this.beacons.forEach((sprite,i)=>{
+      sprite.material.opacity=reduced?.5:.35+.65*Math.max(0,Math.sin(3.2*this.clock+i*2))**8;
+    });
+  }
+}

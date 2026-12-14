@@ -5,7 +5,7 @@ async page=>{
   const screen=async name=>page.screenshot({path:'output/playwright/'+name+'.png'});
   const collision=async label=>{
     const hits=await page.locator('main').evaluate(root=>{
-      const names=['.stage','.armor','.prompt button:not([hidden])','.tools button:not([hidden])','.tag','.label:not(:empty)','.crown:not([hidden])','.key:not([hidden])','.action','.prompt strong','.prompt small'];
+      const names=['.mast','.stage','.armor','.prompt button:not([hidden])','.tools button:not([hidden])','.tag','.label:not(:empty)','.crown:not([hidden])','.key:not([hidden])','.action','.prompt strong','.prompt small'];
       const list=[...root.querySelectorAll(names.join())].map(el=>({el,r:el.getBoundingClientRect(),n:el.className+' '+el.textContent.slice(0,16)})).filter(a=>a.r.width&&a.r.height);
       const hits=[];
       for(const [i,a] of list.entries()){
@@ -25,6 +25,9 @@ async page=>{
     await page.waitForTimeout(300);
     await collision(w+' idle');
     if(w===1366||w===320)await screen('verify-idle-'+w);
+    await page.locator('[data-start]').click();
+    await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
+    await collision(w+' landed');
     await page.keyboard.press('e');
     await page.waitForTimeout(700);
     await collision(w+' energy');
@@ -47,6 +50,7 @@ async page=>{
     }
     await page.reload();
     await page.locator('[data-boss]').click();
+    await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
     await page.keyboard.press('v');
     await page.waitForTimeout(630);
     await collision(w+' boss');

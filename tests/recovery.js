@@ -6,6 +6,7 @@ async page=>{
   await page.setViewportSize({width:1280,height:720});
   await page.reload();
   await page.locator('[data-boss]').click();
+  await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
   await page.locator('.field[data-mode="dead"]').waitFor({timeout:27000});
   report(await page.locator('.armor b').textContent()==='0','HP did not reach zero');
   report(await page.locator('.next').isHidden(),'key remained after death');

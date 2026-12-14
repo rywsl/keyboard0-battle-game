@@ -1,6 +1,6 @@
 import verified from './lexicon.json' with {type:'json'};
 import {groupsFor} from './syllables.js';
-import {RAIL} from './motion.js';
+import {INTRO_MS,RAIL} from './motion.js';
 
 export const GUARDS = [
   {name:'侧翼突刺',damage:10,warning:900,count:1,rest:4300},
@@ -56,7 +56,6 @@ export class Combat {
   emit(type,data={}){this.events.push({type,t:this.time,...data});}
   get living(){return this.bots.filter(b=>b.hp>0);}
   get open(){
-    if(this.mode==='idle')return true;
     if(this.mode!=='battle')return false;
     if(this.lock)return this.at<this.lock.word.length;
     return this.living.length>0&&(!!this.cinematic||this.time>=this.readyAt&&!this.inFlight);
@@ -65,9 +64,11 @@ export class Combat {
   get groups(){return this.lock?groupsFor(this.lock.word):[];}
   get typedGroups(){let n=0,end=0;for(const s of this.groups){end+=s.length;if(end<=this.at)n++;}return n;}
   enter(mode){this.mode=mode;this.since=this.time;this.slot=null;this.emit(mode);}
-  start(station=this.station){
+  start(station=this.station,{intro=false}={}){
     if(!['idle','dead'].includes(this.mode))return;
-    this.reset(station);this.enter('battle');this.plan();
+    this.reset(station);
+    if(intro){this.enter('intro');return;}
+    this.enter('battle');this.plan();
   }
   pause(){
     if(this.mode==='battle')this.enter('paused');
@@ -111,7 +112,6 @@ export class Combat {
   }
   input(letter){
     if(!/^[a-z]$/.test(letter))return false;
-    if(this.mode==='idle'&&this.living.some(b=>b.word[0]===letter))this.start();
     if(!this.open)return false;
     const bot=this.lock??this.living.find(b=>b.word[0]===letter);
     if(!bot)return false;
@@ -238,6 +238,15 @@ export class Combat {
     if(['idle','paused','dead','won'].includes(this.mode))return;
     const previous=this.time;
     this.time+=ms*(this.cinematic?.3:1);
+    // The shot has its own time budget. Enemies get their full opening
+    // delay and the first syllable cannot be spent before the camera lands.
+    if(this.mode==='intro'){
+      if(this.time>=INTRO_MS){
+        this.time-=INTRO_MS;
+        this.enter('battle');this.plan();
+      }
+      return;
+    }
     if(this.mode==='return'){if(this.time-this.since>=RAIL.board)this.enter('won');return;}
     if(this.mode==='depart'){
       const brakeAt=this.since+RAIL.brake;

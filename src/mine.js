@@ -145,8 +145,8 @@ export function mine(scene,forge){
       }
       box(base,iron,s*10.5,18,z,1.7,.6,1.6);
       box(base,steel,s*13,15.6,z,.51,8.4,.67,0,0,s*.74);
-      for(let j=0;j<5;j++){
-        box(base,0x38484a,s*(2.2+j*2.65),24.3,z,.25,.3,1);
+      if(i>=2)for(let j=0;j<5;j++){
+        box(base,0x38484a,s*(2.2+j*2.65),24.2,z,.25,.3,1);
       }
       if(i>0&&i<6)glow(base,lit,s*17,8,z,2.8,6,.16);
     }
@@ -164,7 +164,9 @@ export function mine(scene,forge){
       shard(base,rock,x,-16,z,8,height,9,(rand()-.5)*.32,.08,7);
     }
   }
-  for(let z=8;z>-75;z-=10.6){
+  // Leave the two bays above the platform open to the sky. The covered
+  // section still begins above the outbound tunnel.
+  for(let z=8-2*10.6;z>-75;z-=10.6){
     box(base,steel,0,23.7,z,36,.72,1.5);
     box(base,iron,0,24.5,z,36,.12,.84);
     box(base,steel,0,21.2,z,27,.35,.61);

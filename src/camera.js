@@ -8,6 +8,25 @@ const mix=MathUtils.lerp;
 // the previous swing. Heading stays on one shoulder; motion comes mainly
 // from the dolly, pedestal and lateral track. Units are metres and degrees.
 const radians=Math.PI/180;
+
+// Every frame starts from the director's actual shoulder shot, including
+// the boss and portrait framing. Reach that exact lens with zero end speed.
+export function openingCamera(cam,u,clock){
+  const tilt=ease(u,0,.72),drop=ease(u,.14,1),settle=ease(u,.34,1);
+  const pastGate=.78*ease(u,0,.63)+.22*ease(u,.2,1);
+  const skyPitch=.82,skyFov=mix(64,52,ease(cam.aspect,.62,1.55));
+  const sway=(1-tilt)*Math.sin(clock*.29);
+  const p=cam.position;
+  // Clear the upper lip of the return tunnel before descending to the rail.
+  p.z=mix(17.6,p.z,pastGate);
+  p.y=mix(14.8,p.y,drop);
+  p.x+=sway*.22-(.26+.65*ease(cam.aspect,.85,1.6))*ease(u,.18,.65)*(1-ease(u,.65,1));
+  const pitch=mix(skyPitch,cam.rotation.x,tilt)-.095*ease(u,.31,.62)*(1-ease(u,.62,1));
+  cam.rotation.set(pitch+.004*sway,0,0);
+  cam.fov=mix(skyFov,cam.fov,settle);
+  cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  return {skyPitch,skyFov};
+}
 export function attackShot(beat){
   const {u,cut,flight,swing,variation,action}=beat;
   const frame=(name,yaw,height,distance,slide,zoom)=>({name,yaw:yaw*radians,height,distance,slide,zoom});
