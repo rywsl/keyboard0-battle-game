@@ -7,6 +7,7 @@ await build({entryPoints:['src/main.js'],outfile:'dist/game.js',bundle:true,form
 await copyFile('src/index.html','dist/index.html');
 await copyFile('src/style.css','dist/style.css');
 await copyFile('assets/sky.png','dist/sky.png');
+await cp('assets/opening','dist/opening',{recursive:true});
 await copyFile('node_modules/three/LICENSE','dist/three-license.txt');
 await copyFile('THIRD_PARTY.md','dist/THIRD_PARTY.md');
 await cp('LICENSES','dist/LICENSES',{recursive:true});
