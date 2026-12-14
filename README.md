@@ -35,7 +35,12 @@ npm run dev
 
 包含两站循环、侧翼守卫、远程压制守卫、重击守卫、首领三种招式、机体血条、关节动作、剑光拖尾、火花碎屑和冲击环。守卫约需 2–3 个完美词，首领按血量变招，不设置锁血或固定词数。
 
-选词时从肩后观察，连击时沿左右弧线跟进到侧前方，腾空转身和斩杀收势会露出面甲。镜头按整词连贯移动，音节仍单独驱动动作。跟随系统的“减少动态效果”偏好时，战斗改用稳定的后方视角，并关闭动态模糊和震动。
+选词时从肩后观察。普通战斗以矿轨为方向基准，水平偏转控制在同侧约 30° 内，不跟着机甲转身或翻滚。连续换敌时保持同一侧，半词停顿时稍微拉开距离，不退回全景。
+
+- 踏步斩在过肩推进、侧移和高位观察间轮换。横斩侧向跟刀，上挑从低处抬升，展翼突进压低机位追拍。
+- 招架先定镜，实际接触后才推近反击。破绽突刺沿攻击方向推近，词尾终结斩从侧面收势。
+- 只有实际击破和清场才放大转角。还有敌人时，镜头在慢动作内回到原侧，再执行预输的下一词。清场后顺势接入扬剑和登车。
+- 跟随系统的“减少动态效果”偏好时，战斗改用稳定的后方视角，并关闭动态模糊和震动。
 
 展翼突进先收拢翼片再拍翼，喷口和六个翼尖分别带出蓝白尾迹；接触时才出现冲击环和局部闪光。钢板接收机翼、脚甲、车体的动态投影，金属反射按主光遮蔽程度衰减。脚底与车轮的接触阴影共用一批实例。
 
@@ -53,7 +58,7 @@ npm run dev
 | `src/actors/`、`src/enemies.js` | 装甲轮廓、骨骼、步态、双骨 IK 和战斗姿态 |
 | `src/geometry.js`、`src/models.js` | 场景几何缓存、材质、角色入口与矿车 |
 | `src/rendering.js` | 多重采样 HDR、接触阴影、动态模糊、辉光、调色与 SMAA |
-| `src/motion.js`、`src/camera.js`、`src/world.js` | 动作节拍、镜头避挡、登车与跨站时序 |
+| `src/motion.js`、`src/camera.js`、`src/world.js` | 动作节拍、分镜与角度限制、镜头避挡、登车与跨站时序 |
 | `src/mine.js`、`src/grounding.js`、`src/effects.js` | 两站与隧道、脚底与车轮接触阴影、粒子池和剑光 |
 | `src/atmosphere.js`、`src/signals.js`、`src/propulsion.js`、`src/fx-batch.js` | 熔岩与蒸汽、轨旁信号、翼尖与喷口尾焰、实例批次 |
 | `src/main.js`、`src/style.css` | 键盘门控、世界坐标键帽、HUD 与自适应布局 |
@@ -84,6 +89,7 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/recovery.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/rendering-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/direction-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/camera-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/atmosphere-browser.js
 ```
 
