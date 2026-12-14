@@ -103,7 +103,11 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 }
 /* The launch screen shares the battle canvas. */
 .mast{display:none}
-:is([data-mode=idle],[data-mode=intro]) :is(.stage,.crown,.armor,.enemies,.next){display:none}
+/* Resolve the battle fonts and initial word widths before the landing frame. */
+[data-mode=idle] :is(.stage,.crown,.armor,.enemies,.next){visibility:hidden}
+[data-mode=intro] :is(.stage,.crown,.armor,.enemies,.next){display:none}
+:is([data-mode=idle],[data-mode=intro]) :is(.mast,.prompt){will-change:translate,opacity}
+:is([data-mode=idle],[data-mode=intro]) .edge{will-change:opacity}
 .edge{transition:opacity .45s}
 [data-mode=idle] .edge{opacity:.4}
 :is([data-mode=idle],[data-mode=intro]) .mast{

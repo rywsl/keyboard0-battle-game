@@ -6,7 +6,12 @@ async page=>{
   const collision=async label=>{
     const hits=await page.locator('main').evaluate(root=>{
       const names=['.mast','.stage','.armor','.prompt button:not([hidden])','.tools button:not([hidden])','.tag','.label:not(:empty)','.crown:not([hidden])','.key:not([hidden])','.action','.prompt strong','.prompt small'];
-      const list=[...root.querySelectorAll(names.join())].map(el=>({el,r:el.getBoundingClientRect(),n:el.className+' '+el.textContent.slice(0,16)})).filter(a=>a.r.width&&a.r.height);
+      // The title pre-lays out the hidden HUD to warm its fonts. Its boxes
+      // have size but cannot overlap visible labels or receive pointer input.
+      const list=[...root.querySelectorAll(names.join())]
+        .filter(el=>getComputedStyle(el).visibility==='visible')
+        .map(el=>({el,r:el.getBoundingClientRect(),n:el.className+' '+el.textContent.slice(0,16)}))
+        .filter(a=>a.r.width&&a.r.height);
       const hits=[];
       for(const [i,a] of list.entries()){
         if(a.r.right>innerWidth+.5||a.r.bottom>innerHeight+.5||a.r.left<-.5||a.r.top<-.5)hits.push('clipped '+a.n);
