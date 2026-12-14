@@ -151,6 +151,55 @@ test('queued syllables are reinterpreted as parries when a threat appears',()=>{
   assert.equal(g.bots[0].attack.contacted,false);
   g.step(200);assert.equal(g.life,100);
 });
+test('the swing redirects an unspent strike, counters the attacker and keeps the word on its owner',()=>{
+  const g=new Combat();g.start();
+  const [attacker,,owner]=g.bots;
+  g.step(2900); // telegraphed, 30 ms before the actual swing
+  for(const c of 'pro')g.input(c);
+  assert.equal(g.previous.action,'踏步斩');
+  g.step(29);assert.equal(g.inFlight.bot,owner);
+  g.step(1);
+  assert.equal(g.previous.action,'招架');assert.equal(g.slot.danger,attacker);
+  assert.equal(g.lock,owner);assert.equal(g.expected,'t');
+  assert.equal(g.executed,1);assert.equal(g.queue.length,0);
+  g.step(270);
+  assert.equal(g.life,100);assert.equal(owner.hp,230);assert.equal(attacker.hp,230);
+  assert.equal(g.events.find(e=>e.type==='counter').bot,attacker);
+  g.step(110);
+  assert.equal(g.lock,owner);assert.equal(owner.hp,230);assert.equal(attacker.hp,194);
+  for(const c of 'tect')g.input(c);
+  until(g,()=>g.completed===1);
+  assert.deepEqual(g.events.filter(e=>e.type==='hit').map(e=>e.bot),[attacker,owner]);
+  assert.equal(owner.hp,166);assert.equal(attacker.word,'ability');
+  assert.notEqual(owner.word,'protect');
+});
+test('a queued syllable can guard during recovery; a spent beat cannot be reused',()=>{
+  for(const buffered of [false,true]){
+    const g=new Combat();g.start();g.step(2710);
+    for(const c of buffered?'ability':'a')g.input(c);
+    g.step(219);assert.equal(g.bots[0].hp,221);
+    g.step(1);
+    assert.equal(g.executed,buffered?2:1);
+    if(buffered){
+      assert.equal(g.inFlight.action,'招架');
+      assert.equal(g.queue.length,2);
+    }
+    g.step(270);assert.equal(g.life,buffered?100:90);
+  }
+});
+test('a last-beat cross-target riposte kills the attacker but settles and rotates the original word',()=>{
+  const g=new Combat();g.start();g.life=50;
+  const [attacker,,owner]=g.bots;
+  attacker.hp=1;owner.word='flight';g.step(3000);
+  for(const c of 'flight')g.input(c);
+  g.step(309);
+  assert.equal(g.lock,owner);assert.equal(g.life,50);
+  g.step(1);
+  assert.equal(g.cinematic.bot,attacker);assert.equal(attacker.hp,0);
+  assert.equal(owner.hp,230);assert.notEqual(owner.word,'flight');
+  assert.equal(g.completed,1);assert.equal(g.life,75);assert.equal(g.lock,null);
+  assert.ok(g.input(owner.word[0]));assert.equal(g.lock,owner);
+});
 test('pause freezes enemy timers, current input, queue and cinematic',()=>{
   const g=new Combat();g.start();for(const c of 'ability')g.input(c);g.step(100);
   const time=g.time,queue=g.queue.length;g.pause();g.step(30000);g.input('x');

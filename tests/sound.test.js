@@ -161,6 +161,14 @@ test('sword wind precedes contact, alternate strokes pan oppositely and a word a
   assert.equal(first.to,null);
 });
 
+test('turning an unspent strike into a guard stops its swish without a phantom hit',t=>{
+  const {log,step}=encounter(t);
+  step(2900);step(30,'pro');
+  assert.ok(log[0].voices.every(n=>n.stopAt===undefined));
+  step(270);
+  assert.deepEqual(log.map(e=>e.type),['action','enemySwing','enemyContact','counter']);
+});
+
 test('parry rings only once at contact, followed by a separate counter slash and cut',t=>{
   const {log,step}=encounter(t);
   step(3000);

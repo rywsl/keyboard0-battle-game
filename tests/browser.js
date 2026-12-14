@@ -149,6 +149,9 @@ async page=>{
   await screen('combat-upgrade-parry-contact');
   await completed(0);words.push('protectCrit.wav');
   s=await state();
+  const remaining=await page.locator('.meter i').evaluateAll(bars=>bars.map(i=>Math.round(parseFloat(i.style.width)*2.3)));
+  assert(remaining.join(',')==='194,230,166'&&s.words[0]==='ability'&&s.words[2]!=='protect',
+    'counter and follow-up targeted the wrong guards '+JSON.stringify({remaining,words:s.words}));
   let ordinaryWords=1,nextQueued=false;
   while(s.mode==='battle'&&s.words.length&&ordinaryWords<14){
     s=await send(s.words[0]);ordinaryWords++;
@@ -201,5 +204,5 @@ async page=>{
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;
   const performance={frames:sorted.length,medianMs:round(sorted[Math.floor(sorted.length*.5)]),p95Ms:round(sorted[Math.floor(sorted.length*.95)]),meanMs:round(sorted.reduce((a,b)=>a+b,0)/sorted.length)};
-  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,clips,signals,ducks:observed.ducks,fx:observed.fx,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
+  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,remaining,clips,signals,ducks:observed.ducks,fx:observed.fx,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
 }

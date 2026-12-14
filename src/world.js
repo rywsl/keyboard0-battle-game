@@ -157,7 +157,7 @@ export class World {
   }
   event(e,game){
     if(e.type==='reset'){this.reset(game.station);return;}
-    if(e.type==='action'||e.type==='counter'){
+    if(e.type==='action'||e.type==='redirect'||e.type==='counter'){
       if(!this.phrase||e.type==='action'&&e.index===0){
         // A target swap is still part of the same camera move. Only an
         // actual rest can release the framing back to the wide shot.
@@ -165,6 +165,7 @@ export class World {
         this.phrase={t:e.t,lift:null,carry,variation:this.phraseNumber++%3};
       }
       this.action=e;this.focus=e.bot;
+      if(e.action==='招架')this.phrase.lift=null;
       if(e.type==='counter')this.action={...e,duration:240,action:'招架反击'};
       if(['展翼突进','上挑','回旋斩','侧闪斩','招架反击'].includes(this.action.action)
         &&(this.phrase.lift==null||e.t-this.phrase.lift>720))this.phrase.lift=e.t;
@@ -310,8 +311,8 @@ export class World {
       +(sidestep?side*pulse*.64:0)+bank*.53*flight:this.homeX;
     const z=stand?stand.z+2.05-strideIn+.38*flourish:startingDepth(this.station);
     const lift=flight*(dash?1.16:.99)+pulse*(sidestep?.24:0);
-    // Plant both feet for the incoming hit. A cross-target counter travels
-    // to the selected opponent only once the guard has actually connected.
+    // Plant both feet for contact. The riposte follows the attacker;
+    // the next regular beat restores focus to the locked word's owner.
     const next=guarding?vec(root.position.x,0,root.position.z):vec(x,g.mode==='dead'?-.52:lift,z);
     const accel=beat.dash?.1+.9*ease(beat.age,30,92):1;
     root.position.lerp(next,1-Math.exp(-ms*(beat.counter?.011:.016)*accel));

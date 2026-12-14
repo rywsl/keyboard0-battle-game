@@ -1,3 +1,5 @@
+const swing=Symbol('sword wind');
+
 // Shape the swing around the *scheduled* contact, but make steel ring only
 // on an actual hit. A counter has a shorter lead than its original parry.
 function slash(m,e){
@@ -6,15 +8,15 @@ function slash(m,e){
   const pan=(e.index%2?-1:1)*(thrust?.08:.38);
   const force=e.finish||e.counter?1.15:1;
   if(e.action==='展翼突进'){
-    m.effect({from:330,to:1650,q:.64,level:.23,duration:lead+.065,attack:.04});
+    m.effect({emitter:swing,from:330,to:1650,q:.64,level:.23,duration:lead+.065,attack:.04});
   }
   // Broad displaced air followed by the much narrower edge passing the ear.
-  m.effect({from:up?390:1690,to:up?2850:375,q:.82,pan,level:.34*force,
+  m.effect({emitter:swing,from:up?390:1690,to:up?2850:375,q:.82,pan,level:.34*force,
     duration:lead+.072,attack:lead*.72});
-  m.effect({from:up||thrust?1420:6100,to:up||thrust?6700:1280,q:1.9,pan,
+  m.effect({emitter:swing,from:up||thrust?1420:6100,to:up||thrust?6700:1280,q:1.9,pan,
     level:.21*force,delay:lead*.31,attack:lead*.56,duration:lead*.69+.082});
   if(e.action==='回旋斩'||e.action==='终结斩'){
-    m.effect({from:3100,to:640,q:1.1,pan:-pan,level:.15,
+    m.effect({emitter:swing,from:3100,to:640,q:1.1,pan:-pan,level:.15,
       delay:lead*.67,attack:lead*.31,duration:lead*.33+.155});
   }
 }
@@ -72,7 +74,9 @@ function beam(m,e){
 }
 
 export function combatSfx(m,e){
-  if(e.type==='execution'){
+  if(e.type==='redirect'){
+    m.stopTransients(swing);
+  }else if(e.type==='execution'){
     m.stopTransients(e.bot);
   }else if(e.type==='action'||e.type==='counter'){
     if(e.action!=='招架')slash(m,e);

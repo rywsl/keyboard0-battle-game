@@ -58,7 +58,7 @@ function dispatch(){
       field.dataset.action='失误';
       flash(e.bot?nodes.get(e.bot).tag:title,[{translate:'-5px 0'},{translate:'5px 0'},{translate:'0 0'}],200);
     }
-    if(e.type==='action'||e.type==='counter')field.dataset.action=e.action;
+    if(e.type==='action'||e.type==='redirect'||e.type==='counter')field.dataset.action=e.action;
     if(e.type==='parry')field.dataset.contact='parry';
     if(e.type==='damage')field.dataset.contact='damage';
     if(e.type==='word'){

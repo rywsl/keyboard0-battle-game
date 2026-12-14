@@ -36,6 +36,7 @@ async page=>{
       const hips=w.hero.pelvis.getWorldPosition(p.clone());
       const tip=w.hero.tip.getWorldPosition(p.clone());
       return {shot:w.director.shot,mode:g.mode,stage:w.stageIndex,station:g.station,x,y,face,blocked:blockedBy(),
+        focus:w.focus?.id,locked:g.lock?.id,shield:w.shield.visible,
         angle:round(w.director.angle),elevation:round(w.hero.root.position.y),
         crew:w.foes.filter(f=>f.root.visible).map(f=>f.id),hips:round(hips.y),tip:round(tip.y),
         cart:w.cart.visible,contacts:w.grounding.mesh.count,
@@ -71,6 +72,13 @@ async page=>{
     return {word,from,angle:w.director.angle,carry:w.phrase.carry};
   });
   check(chained.carry>.5&&chained.angle>0&&Math.abs(chained.angle-chained.from)<.09,'fast chain restarted the shot');
+  await page.evaluate(()=>{begin(0);go(2900)});
+  const brace=await shot('guard',240,'pro');
+  check(brace.shot==='brace'&&brace.shield&&brace.locked===2&&brace.focus===0,'guard the incoming swing');
+  const riposte=await shot('riposte',180);
+  check(riposte.shot==='counter'&&riposte.locked===2&&riposte.focus===0,'counter targeted the owner');
+  const resume=await shot('resume',250,'tect');
+  check(!resume.shield&&resume.locked===2&&resume.focus===2,'failed to return to the locked target');
   await page.evaluate(()=>{begin(1,true);go(500)});
   await shot('boss',510,'victory');
   await shot('finish',730);

@@ -83,9 +83,17 @@ export class Combat {
     }
     return this.bag.splice(this.bag.findIndex(ok),1)[0];
   }
-  choose(){
-    const danger=this.living.filter(b=>isThreat(b,this.time)&&!b.parry&&b.attack.contact-this.time<=310)
-      .sort((a,b)=>a.attack.contact-b.attack.contact)[0];
+  // Warnings remain visible throughout windup. Only a released swing can
+  // claim an action, and the earliest crossing wins when threats overlap.
+  incoming(){
+    let first=null;
+    for(const b of this.bots){
+      if(!isThreat(b,this.time)||b.parry||this.time<b.attack.swing)continue;
+      if(!first||b.attack.contact<first.attack.contact)first=b;
+    }
+    return first;
+  }
+  choose(danger=this.incoming()){
     let action='横斩',duration=280;
     if(danger){action='招架';duration=clamp(danger.attack.contact-this.time+190,260,500);}
     else if(this.executed===0){action=this.lock?.role==='suppress'?'展翼突进':'踏步斩';duration=300;}
@@ -98,7 +106,7 @@ export class Combat {
   }
   plan(){
     if(this.mode!=='battle'||!this.open){this.slot=null;return;}
-    const next=this.choose();
+    const next=this.inFlight?.awaitParry?this.inFlight:this.choose();
     if(this.slot?.action!==next.action||this.slot?.danger!==next.danger)this.slot=next;
   }
   input(letter){
@@ -121,20 +129,28 @@ export class Combat {
     this.pump();this.plan();return true;
   }
   pump(){
-    if(this.mode!=='battle'||this.cinematic||this.inFlight||this.time<this.readyAt||!this.queue.length)return;
-    const token=this.queue.shift(),next=this.choose();
-    this.executed++;
+    if(this.mode!=='battle'||this.cinematic)return;
+    const pending=this.inFlight;
+    // A committed guard/counter already paid for one swing. Don't spend
+    // it twice. A normal strike remains redirectable until contact.
+    if(pending?.danger||(!pending&&!this.queue.length))return;
+    const danger=this.incoming();
+    if(!danger&&(pending||this.time<this.readyAt))return;
+    const token=pending??this.queue.shift(),next=this.choose(danger);
+    if(!pending)this.executed++;
     Object.assign(token,next,{start:this.time,hitAt:this.time+Math.round(next.duration*.56),done:false});
     this.previous={action:next.action,t:this.time,duration:next.duration};
     this.readyAt=this.time+next.duration;
-    if(next.danger){
-      const a=next.danger.attack;
-      next.danger.parry={id:a.id,until:a.contact+60};
+    if(danger){
+      const a=danger.attack;
+      danger.parry={id:a.id,until:a.contact+60};
+      // Redirect this beat only, never the lock or later queued syllables.
+      token.bot=danger;
       token.hitAt=a.contact+110;
       token.awaitParry=true;
     }
     this.inFlight=token;
-    this.emit('action',{...token,perfect:this.perfect,damage:0});
+    this.emit(pending?'redirect':'action',{...token,perfect:this.perfect,damage:0});
   }
   phase(bot){
     if(!bot.boss||!bot.hp)return;
@@ -157,12 +173,14 @@ export class Combat {
     this.completed++;
     const healed=Math.min(WORD_HEAL,MAX_LIFE-this.life);
     this.life+=healed;
-    this.emit('word',{bot,word,perfect,healed,damage:this.wordDamage,killed:!bot.hp});
+    this.emit('word',{bot,owner:this.lock,word,perfect,healed,damage:this.wordDamage,killed:!bot.hp});
     if(!bot.hp){
       this.cinematic={bot,t:this.time,end:this.time+240,word};
       this.emit('execution',{bot,word});
     }
-    if(bot.hp)bot.word=this.draw();
+    // The counter may have landed on a different enemy, even on the
+    // final beat. Rotate the word that was actually typed.
+    if(this.lock.hp)this.lock.word=this.draw();
     Object.assign(this,{lock:null,at:0,perfect:true,executed:0,wordDamage:0,wordBaseDamage:0,queue:[]});
   }
   coordinate(){
