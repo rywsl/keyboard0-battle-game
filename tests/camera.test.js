@@ -60,6 +60,15 @@ test('a long pause mid-word does not release the camera and guarding holds until
   assert.ok(director.radius<r-.65);
 });
 
+test('a final counter releases to wide while a mid-word counter keeps the shoulder',()=>{
+  for(const finish of [true,false]){
+    const {director,update}=rig();
+    const a={action:'招架反击',index:1,duration:240,t:0,finish};
+    for(let t=0;t<=1200;t+=16)update(actionBeat(a,{t:-700,lift:0},t));
+    assert.ok(finish?director.angle<3*rad:director.angle>15*rad);
+  }
+});
+
 test('guard execution returns inside the limit before input resumes; final salute does not orbit',()=>{
   for(const lastKill of [false,true]){
     const {director,update}=rig();

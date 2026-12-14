@@ -79,6 +79,8 @@ async page=>{
   check(riposte.shot==='counter'&&riposte.locked===2&&riposte.focus===0,'counter targeted the owner');
   const resume=await shot('resume',250,'tect');
   check(!resume.shield&&resume.locked===2&&resume.focus===2,'failed to return to the locked target');
+  const hold=await page.evaluate(()=>{begin(0);go(2900);return go(1400,'pro')});
+  check(hold.shot==='hold'&&hold.locked===2&&hold.angle>.18,'lost the shoulder while waiting after a parry');
   await page.evaluate(()=>{begin(1,true);go(500)});
   await shot('boss',510,'victory');
   await shot('finish',730);

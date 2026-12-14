@@ -101,8 +101,9 @@ export class Director {
         ease(execution,0,.48)*(1-ease(execution,.52,1));
       portrait=insert;
       this.shot=execution>0?'execution':shot.name;
-      // A last-moment parry can occur before the word's push-in starts.
-      const riposte=beat.counter?ease(beat.u,0,.36):0;
+      // A last-moment parry can precede the word's push-in. Give the
+      // lens back to the phrase as the counter finishes, even on a final beat.
+      const riposte=beat.counter?ease(beat.u,0,.36)*(1-ease(beat.u,.62,1)):0;
       const weight=Math.max(1-(1-engage)**3,insert,riposte);
       const frame=p.clone().lerp(enemy,.43-.4*insert);
       frame.x+=shot.slide*(1-insert);

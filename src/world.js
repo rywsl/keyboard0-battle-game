@@ -349,7 +349,10 @@ export class World {
     this.stageFrame(rail,clock,t-this.phaseAt);
     this.placeFoes(g,clock,dt,ms);
     const mark=g.cinematic?.bot??(block&&u<1?a.danger:this.focus);
-    const active=!!(mark&&!rail&&g.mode!=='dead'&&(g.lock===mark||age<950||g.cinematic));
+    // A mid-word riposte can face someone other than the word's owner.
+    // Keep the same shoulder while waiting for the next syllable.
+    const engaged=g.lock===mark||beat.counter&&!beat.finish;
+    const active=!!(mark&&!rail&&g.mode!=='dead'&&(engaged||age<950||g.cinematic));
     const enemy=active?this.foes[mark.id].root.position:null;
     if(rail)this.board(rail,clock,ms,idle);
     else{this.cart.visible=false;this.fight(g,beat,enemy,mark,dt,ms,clock,idle);}
