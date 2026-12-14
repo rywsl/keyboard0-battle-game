@@ -135,8 +135,9 @@ async page=>{
   assert(ordinaryWords>=7&&ordinaryWords<=10&&nextQueued,'guard durability or execution queue '+ordinaryWords);
   await screen('combat-upgrade-cart');
   await page.keyboard.press('Space');
-  await page.waitForTimeout(850);await screen('combat-upgrade-transit');
-  await page.locator('.field[data-mode="battle"]').waitFor({timeout:3500});
+  await page.waitForTimeout(2030);await screen('combat-upgrade-transit');
+  assert((await state()).mode==='depart','rail transfer interrupted');
+  await page.locator('.field[data-mode="battle"]').waitFor({timeout:5500});
   s=await state();assert(s.station==='赤焰熔炉'&&s.boss===1380&&s.hp===100,'boss arrival');
   await screen('combat-upgrade-forge');
   const phases=new Set();
@@ -156,7 +157,7 @@ async page=>{
   assert(observed.cinematics===4,'three guards and boss executions');
   assert(observed.heldQueue.samples>0&&!observed.heldQueue.releasedEarly,'cinematic queue '+JSON.stringify(observed.heldQueue));
   await page.keyboard.press('Space');
-  await page.locator('.field[data-mode="battle"]').waitFor({timeout:3500});
+  await page.locator('.field[data-mode="battle"]').waitFor({timeout:7500});
   s=await state();assert(s.station==='晶矿前哨'&&s.hp===100,'station loop');
   await page.keyboard.press('Escape');
   assert(!errors.length,errors.join('\n'));

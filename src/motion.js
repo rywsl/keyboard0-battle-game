@@ -1,0 +1,64 @@
+// Timings use the combat clock. The kill shot advances at 30% speed, so its
+// 240 ms of simulation occupy 800 ms of the three-second boarding sequence.
+export const RAIL={board:2200,ride:5000,length:48,z:4.25,floor:.43,seatZ:.36};
+export const sat=x=>Math.max(0,Math.min(1,x));
+export function ease(x,a=0,b=1){
+  const t=sat((x-a)/(b-a));
+  return t*t*(3-2*t);
+}
+const bell=(x,a,b,c,d)=>ease(x,a,b)*(1-ease(x,c,d));
+export const angleDelta=(to,from)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+
+// Accelerate, hold speed through the tunnel, brake before the pilot stands.
+// Integral of a trapezoidal speed curve, not a position jump at the portal.
+export function railDistance(u){
+  if(u>=.79)return RAIL.length;
+  const t=sat(u/.79),r=.22;
+  const x=t<r?t*t/(2*r):t>1-r?1-r-(1-t)**2/(2*r):t-r/2;
+  return RAIL.length*x/(1-r);
+}
+
+export function railBeat(mode,elapsed){
+  const board=mode==='return'?sat(elapsed/RAIL.board):1;
+  const ride=mode==='depart'?sat(elapsed/RAIL.ride):0;
+  const distance=railDistance(ride),arrival=distance>=RAIL.length/2;
+  const seated=ease(board,.78,.99)*(1-ease(ride,.77,.85));
+  const hop=ease(board,.45,.81),exit=ease(ride,.835,.978);
+  const ascent=Math.sin(Math.PI*hop),descent=Math.sin(Math.PI*exit);
+  return {
+    board,ride,arrival,distance,offset:distance-(arrival?RAIL.length:0),
+    approach:ease(board,.12,.5),hop,exit,seated,
+    jump:ascent+descent, height:RAIL.floor*(hop-exit)+1.14*ascent+.93*descent,
+    stow:ease(board,.17,.41)*(1-ease(ride,.863,.96)),
+    fold:ease(board,.54,.88)*(1-ease(ride,.805,.915)),
+    landing:bell(board,.74,.81,.81,.93)+bell(ride,.944,.977,.977,1),
+    speed:bell(ride,0,.174,.616,.79),
+    tunnel:bell(distance,14,20,30,38),
+    flourish:1-ease(board,.10,.32)
+  };
+}
+
+// One camera move spans a whole phrase. Independent, faster attack envelopes
+// drive the body and blade without restarting the orbit for every syllable.
+export function actionBeat(a,phrase,t,cinematic){
+  const age=a?t-a.t:1e6,duration=a?.duration||300;
+  const execution=cinematic?sat((t-cinematic.t)/(cinematic.end-cinematic.t)):0;
+  const u=cinematic?.bot===a?.bot&&cinematic?
+    .56+.44*ease(execution,0,.73):sat(age/duration);
+  const block=a?.action==='招架',counter=a?.action==='招架反击';
+  const rising=a?.action==='上挑',spinning=a?.action==='回旋斩';
+  const sidestep=a?.action==='侧闪斩',dash=a?.action==='展翼突进';
+  const finish=!!a?.finish&&!block,thrust=a?.action==='破绽突刺';
+  const side=(a?.index%2?1:-1)*(phrase?.side??1);
+  const pulse=Math.sin(Math.PI*u),cut=bell(u,.16,.56,.56,1);
+  const anticipation=Math.sin(Math.PI*sat(u/.26))*.32;
+  const life=phrase?t-phrase.t:0;
+  const linger=cinematic?1:1-ease(age,duration,duration+530);
+  const orbit=ease(life,0,510)*linger;
+  const flightAge=phrase?.lift==null?-1:t-phrase.lift;
+  const flight=flightAge<0?0:bell(flightAge,0,240,355,720)*(block?.17:1)*(1-ease(execution,0,.6));
+  const swing=block||thrust?0:side*(ease(u,.18,.77)*2-1)*pulse;
+  return {age,u,side,life,orbit,execution,pulse,cut,anticipation,block,counter,rising,
+    spinning,sidestep,dash,finish,thrust,swing,flight,
+    flourish:cinematic?ease(execution,.23,.86):0};
+}

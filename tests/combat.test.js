@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {Combat,PHASES} from '../src/combat.js';
+import {RAIL} from '../src/motion.js';
 import {GROUPS,groupsFor} from '../src/syllables.js';
 import words from '../src/lexicon.json' with {type:'json'};
 
@@ -136,7 +137,7 @@ test('three tactical roles, unique initials and ordinary enemies take 2-3 perfec
     while(bot.hp&&g.mode==='battle'){playWord(g);n++;assert.equal(new Set(g.living.map(b=>b.word[0])).size,g.living.length);}
     assert.ok(n>=2&&n<=3,n);
   }
-  until(g,()=>g.mode==='won');g.depart();g.step(1850);
+  until(g,()=>g.mode==='won');g.depart();g.step(RAIL.ride);
   assert.equal(g.station,1);assert.equal(g.life,100);
 });
 test('flanker moves around unselected target and suppression remains ranged',()=>{
@@ -155,7 +156,7 @@ test('boss sustains long battle and complete station loop survives',()=>{
   const g=new Combat(()=>.65);g.start(1);const phases=new Set();
   while(g.mode==='battle'&&g.living.length&&g.completed<30){phases.add(g.bots[0].pattern);playWord(g);}
   assert.ok(g.cinematic);assert.equal(phases.size,3);assert.ok(g.completed>=12);
-  until(g,()=>g.mode==='won');g.depart();g.step(1850);assert.equal(g.station,0);
+  until(g,()=>g.mode==='won');g.depart();g.step(RAIL.ride);assert.equal(g.station,0);
 });
 test('large time steps have the same contacts and actions as small steps',()=>{
   const a=new Combat(()=>.4),b=new Combat(()=>.4);

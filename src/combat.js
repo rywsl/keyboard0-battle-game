@@ -1,5 +1,6 @@
 import verified from './lexicon.json' with {type:'json'};
 import {groupsFor} from './syllables.js';
+import {RAIL} from './motion.js';
 
 export const GUARDS = [
   {name:'侧翼突刺',damage:10,warning:900,count:1,rest:4300},
@@ -202,9 +203,9 @@ export class Combat {
   tick(ms){
     if(['idle','paused','dead','won'].includes(this.mode))return;
     this.time+=ms*(this.cinematic?.3:1);
-    if(this.mode==='return'){if(this.time-this.since>=1050)this.enter('won');return;}
+    if(this.mode==='return'){if(this.time-this.since>=RAIL.board)this.enter('won');return;}
     if(this.mode==='depart'){
-      if(this.time-this.since>=1850){this.reset(1-this.station);this.enter('battle');this.plan();}return;
+      if(this.time-this.since>=RAIL.ride){this.reset(1-this.station);this.enter('battle');this.plan();}return;
     }
     if(this.cinematic&&this.time>=this.cinematic.end){
       this.cinematic=null;this.emit('cinematicEnd');

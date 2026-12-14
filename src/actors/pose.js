@@ -80,51 +80,73 @@ export function footfall(r,l,i,target,lift){
   plant(l,target,-1,lift);
 }
 
-export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,sidestep,dash,finish,onCart,leap,recoil,thrust}){
-  const brace=block?Math.min(1,pulse*1.65):0,strike=block?0:cut;
-  const air=Math.sin(Math.PI*leap);
-  const weight=.06+.09*pulse+.07*brace+.16*air;
-  const wind=side*(strike*(spinning?2.2:.88)-anticipation*1.8);
-  r.pelvis.position.set(sidestep?-.13*pulse:.025*strike,1.83-weight,-.045*strike);
-  r.pelvis.rotation.set(0,wind*.2,0);
-  r.waist.rotation.set(-strike*.12+.09*recoil,.11+wind*.37,-.08*side*pulse);
-  r.body.rotation.set(-.035+(finish?-.22:-.09)*strike+.008*idle+.14*brace,wind*.43-.29*brace,.04*idle+.11*side*strike);
-  r.neck.rotation.set(.01*idle,-wind*.22,0);
-  r.head.rotation.set(.05*strike-.08*recoil,-wind*.39-.08,-.04*side*strike);
+
+const mix=(a,b,t)=>a+(b-a)*t;
+export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
+  sidestep,dash,finish,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
+  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0}){
+  const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
+  const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
+  const weight=.06+.12*pulse+.15*brace+.17*air+.31*landing;
+  const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
+  const hipRoll=-.12*swing-.085*flight*side+.09*flourish;
+  const twist=wind-.42*brace-.38*flourish;
+  r.pelvis.position.set(sidestep?-.19*pulse:.04*strike,mix(1.83-weight,1.15,seat),-.06*strike);
+  r.pelvis.rotation.set(.06*landing,twist*.22,hipRoll*.36);
+  r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean+.1*flourish,
+    .11*(1-seat)+twist*.34,hipRoll*.44-.10*side*pulse);
+  r.body.rotation.set(-.04-(finish?.3:.13)*strike+.016*idle+.11*brace-.19*flight-.1*seat+.1*flourish,
+    twist*.44,.05*idle+.12*side*strike+hipRoll*.2);
+  // The head leads the return, counter-rotating relative to the shoulders.
+  r.neck.rotation.set(.015*idle+.12*flight,-wind*.29+glance*.32,0);
+  r.head.rotation.set(.09*strike-.12*recoil-.1*flourish+.09*seat,
+    -wind*.47-.08+glance*.68+.29*flourish,-.08*side*strike+.09*glance);
+  const rest=Math.max(stow,seat);
   for(const [i,l] of r.limbs.entries()){
     const s=i*2-1,lead=i?1:0;
-    l.scapula.rotation.set(.06*idle,.16*s+.26*s*brace+lead*(strike*.43-anticipation),s*(.09*pulse+.04*idle));
-    l.shoulder.rotation.set(0,.12*s*brace,s*(.05+.23*pulse));
-    l.arm.rotation.set(.06+.025*idle+.58*brace+(i?(rising?.54:1.08)*strike-.83*anticipation:-.47*strike),
-      s*(.08+.68*brace)+lead*strike*.33,s*(.24+.13*brace+.24*strike+anticipation));
-    l.elbow.rotation.x=.24+.85*brace+(i?anticipation*3+(counter?.4:thrust?-.16:.32)*strike:.7*strike);
-    l.twist.rotation.y=s*(.11+.64*brace+.3*strike);
-    l.wrist.rotation.set(.04+.12*brace,.1*s,(i?1:-1)*(.18*pulse-.06));
-    const open=i?(onCart?.3:0):.21+.49*brace+.18*strike;
+    l.scapula.rotation.set(.045*idle,
+      mix(.16*s+.26*s*brace+lead*(strike*.36-anticipation+swing*.6),s*.06,rest),
+      s*(.12*pulse+.035*idle+.07*flourish));
+    l.shoulder.rotation.set(0,.12*s*brace,s*(.05+.3*pulse+.07*liftOff));
+    const reach=i?(rising?.82:thrust?1.28:1.15)*strike-1.2*anticipation:-.68*strike;
+    const raise=i?.8*flourish:-.18*flourish;
+    l.arm.rotation.set(mix(.06+.025*idle+.74*brace+reach+raise-.22*air,.05+.32*seat,rest),
+      mix(s*(.08+.65*brace)+lead*(strike*.48+swing*.56),s*.08,rest),
+      s*mix(.23+.16*brace+.33*strike+.65*anticipation+(i?.42:.12)*flourish+(i?.1:.74)*flight,.19,rest));
+    l.elbow.rotation.x=mix(.24+.96*brace+(i?anticipation*2.6+(counter?.43:thrust?-.2:.19)*strike+.47*flourish:.5*strike),
+      .34+.84*seat,rest);
+    l.twist.rotation.y=s*(.11+.64*brace+.3*strike+.4*seat);
+    l.wrist.rotation.set(.04+.12*brace+.15*seat,.1*s,s*(.18*pulse-.06+.13*flourish));
+    const open=i?(onCart?.3:0):.21+.49*brace+.21*liftOff+.18*strike;
     l.digits.forEach((b,j)=>{b.rotation.z=s*open*(1-j*.09);b.rotation.x=(1.5-j)*open*.15;});
     l.thumb.rotation.y=s*(.12+.6*open);
-    const flare=pulse*(dash?.6:finish?.4:.2)+air*.32;
-    l.wing.rotation.set(-.04-.25*flare,s*(.04+.28*flare),s*(-.095+flare+.024*idle));
-    l.spar.rotation.z=s*(.04*idle+flare*.48);
+    const flare=pulse*(dash?.34:finish?.32:.15)+liftOff*.58+.23*flourish;
+    l.wing.rotation.set(-.04-.3*flare-.88*fold,s*(.04+.21*flare-.29*fold),
+      s*(-.095+flare+.035*idle-.25*fold)+.12*swing);
+    l.spar.rotation.z=s*(.04*idle+flare*.42-.09*fold);
     for(const [j,f] of l.feathers.entries()){
-      f.rotation.z=s*((1-j)*(.055+.38*flare)+.024*idle);
+      f.rotation.z=s*((1-j)*(.055+.34*flare-.13*fold)+.025*idle);
       f.rotation.y=s*(.05+j*.06)*flare;
     }
-    const lift=(i?air*.63:air*.26)+Math.max(0,anticipation)*.45*lead;
-    footfall(r,l,i,v(s*(.45+.09*brace),.414+lift,-s*(.14+.18*strike)-lift*.45),lift);
-    l.skirt.rotation.x=l.leg.rotation.x*.6;
-    l.skirt.rotation.z=s*(.08+Math.abs(l.leg.rotation.x)*.2);
+    // Tuck one knee into the turn, leave the other leg trailing. On board,
+    // the ankles stay on the footwell while the pelvis lowers to the seat.
+    const inside=s===side;
+    const lift=(i?air*.63:air*.26)+anticipation*.45*lead+flight*(inside?.72:.29);
+    const z=-s*(.14+.2*strike+.13*flourish)-air*.3+flight*(inside?-.46:.53);
+    const foot=v(s*mix(.45+.12*brace+.1*flourish,.35,seat),.414+lift,mix(z,-.88,seat));
+    footfall(r,l,i,foot,lift);
+    l.skirt.rotation.x=l.leg.rotation.x*.63;
+    l.skirt.rotation.z=s*(.08+Math.abs(l.leg.rotation.x)*.22);
   }
-  r.scabbard.rotation.x=-.12-.28*pulse;
+  r.scabbard.rotation.x=-.12-.28*pulse-1.02*seat;
   r.blade.visible=!onCart;r.stored.visible=onCart;
-  // The edge direction is defined in pilot space, independent of forearm roll.
-  // The grip is always at the palm and the tip follows the whole chain.
-  const x=.97-1.04*brace+(side===1?-1.95:.36)*strike-.7*anticipation;
-  const y=-.68+1.58*brace+(rising?1.47:finish?.19:.62)*strike+4.1*anticipation;
-  const z=-.24-.36*brace-(thrust?3:1.1)*strike;
-  const wrist=r.limbs[1].wrist;
+  // Blade orientation is authored in pilot space and remains palm-mounted.
+  const x=.97-1.04*brace+(side===1?-1.88:.24)*strike-1.45*swing-.7*anticipation;
+  const y=-.68+1.58*brace+(rising?1.76:finish?.33:.68)*strike+4.1*anticipation;
+  const z=-.24-.36*brace-(thrust?3:1.25)*strike;
+  const blade=v(x,y,z).lerp(v(.62,1.38,.34),flourish).lerp(v(.22,-1,.46),stow);
   const inverse=new Quaternion();
-  for(let p=wrist;p!==r.frame;p=p.parent)inverse.premultiply(p.quaternion);
-  r.blade.quaternion.copy(inverse.invert()).multiply(turn(up,v(x,y,z)));
-  r.blade.rotateY(.52*strike);
+  for(let p=r.limbs[1].wrist;p!==r.frame;p=p.parent)inverse.premultiply(p.quaternion);
+  r.blade.quaternion.copy(inverse.invert()).multiply(turn(up,blade));
+  r.blade.rotateY(.52*strike+.25*flourish);
 }
