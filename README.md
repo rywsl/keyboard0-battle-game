@@ -19,6 +19,7 @@ npm run dev
 
 ## 怎么玩
 
+- 首页先显示开场机位的静帧，天空贴图加载、着色器预热和首帧绘制完成后，再用 160 ms 切换到实时场景。按钮出现后即可点击，初始化期间只记一次开始请求，不提前计时。
 - 点击「开始游戏」从晶矿前哨出发。未聚焦按钮时，Enter 或空格也可开始。击破三名守卫后，才能乘矿车前往赤焰熔炉挑战首领。
 - 镜头用 1.5 秒从云层和矿塔之间俯下，沿矿轨推进到机甲肩后，随后显示词牌并开始战斗。开场不接收或缓存字母，敌人不会提前行动。开启系统「减少动态效果」或死亡后重新挑战会跳过开场。
 - 输入敌人头顶单词的首字母选定目标。同屏首字母唯一，选定后整词锁定。
@@ -94,6 +95,16 @@ node tools/build-render-fixture.mjs
 ```
 
 本地服务器启动后可运行 `node tests/http.mjs`，核对构建文件内容、全部语音和战斗分轨响应和 HTTP 状态。
+
+在新开的 Edge 进程中测量首屏、模拟天空贴图延迟并核对静帧交接：
+
+```powershell
+npx --yes --package @playwright/cli playwright-cli -s=rail-cover open --browser=msedge about:blank
+npx --yes --package @playwright/cli playwright-cli -s=rail-cover run-code --filename tests/cover-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail-cover close
+```
+
+如果修改开场机位、天空或矿塔，先构建游戏及渲染测试页，再通过上述 Playwright CLI 会话执行 `run-code --filename tools/capture-opening.js`。脚本直接从场景画布导出 6 种画幅，不包含标题或按钮。重新运行 `npm run build` 发布到本地游戏。
 
 首次启动性能需单独使用新浏览器进程，先不要打开游戏。该脚本自行打开首页，验证首屏已准备好装甲着色器、顶点缓冲和顶点数组，并记录俯冲期间的帧间隔：
 

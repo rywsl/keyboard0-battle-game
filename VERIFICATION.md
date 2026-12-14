@@ -22,11 +22,18 @@
 - 检查翼片先收后振、八条尾迹的发射点与停机回收，检查蒸汽与火星的实例上限、减少动态效果模式及主光阴影采样复用。
 - 检查发车与进站信号次数、变招阈值及脉冲时序。以模拟节点验证音量控制、连续读词、播报失败、静音、页面隐藏、暂停和重试，不读取音频内容。
 
-`npm run build` 成功。`node tests/http.mjs` 核对 7 个构建文件（含本地天空贴图）响应与磁盘内容一致，186 个语音和 14 个战斗音效资源 HEAD 请求成功。缺失资源返回 404，不支持的方法返回 405。
+`npm run build` 成功。`node tests/http.mjs` 核对 13 个构建文件（含天空贴图和 6 张 WebP 开场静帧）响应与磁盘内容一致，186 个语音和 14 个战斗音效资源 HEAD 请求成功。缺失资源返回 404，不支持的方法返回 405。
 
 ## 真实浏览器
 
-使用 Playwright CLI，在 Windows、HeadlessChrome 158.0.0.0 中运行。浏览器脚本保存在 `tests/opening-browser.js`、`tests/browser.js`、`tests/recovery.js`、`tests/layout.js`、`tests/rendering-browser.js`、`tests/direction-browser.js`、`tests/camera-browser.js`、`tests/skills-browser.js`、`tests/tactics-browser.js`、`tests/sightlines-browser.js` 和 `tests/atmosphere-browser.js`。运行输出与截图位于被 Git 忽略的 `output/playwright/`。
+使用 Playwright CLI，在 Windows 上运行。除 Edge 专项外，历史记录来自 HeadlessChrome 158.0.0.0。浏览器脚本保存在 `tests/opening-browser.js`、`tests/browser.js`、`tests/recovery.js`、`tests/layout.js`、`tests/rendering-browser.js`、`tests/direction-browser.js`、`tests/camera-browser.js`、`tests/skills-browser.js`、`tests/tactics-browser.js`、`tests/sightlines-browser.js` 和 `tests/atmosphere-browser.js`。运行输出与截图位于被 Git 忽略的 `output/playwright/`。
+
+### Edge 开场背景交接（2026-12-15）
+
+- 相同脚本在两个新开的无头 Edge 160 进程中各测一次 1280×720 首次导航。改动前首次内容绘制为 680 ms，改动后为 160 ms；改动后同进程再加载三次为 40、52、60 ms。见 `before-launch-bench.txt`、`final-cover-launch-bench.txt`。这是页面首次出现内容的时间，不是 3D 加载完成时间，也不是其他设备的延迟保证。
+- `tests/cover-browser.js` 独立测得首次内容绘制 148 ms，开始创建 WebGL 上下文时匹配画幅的图片已加载，场景首帧交接在 1818 ms，静帧在 1979 ms 移除。人为延迟天空贴图时，桌面和竖屏均保持全屏静帧，桌面标题与按钮位置不变。竖屏提前点击并按空格，开战仍为 100 HP、0 个已输入字母。见 `edge-cover-cover-browser.txt` 和 `cover-desktop-still.png`、`cover-desktop-live.png`。
+- 另核对 1440×720、1280×800、1024×768、720×900，每次只请求对应画幅的一张 WebP。模拟天空贴图返回 404 时，标题页保留静帧，按 Enter 仍能进入战斗。见 `variants-cover-variants.txt`。
+- Edge 复测冷启动俯冲无新增着色器链接、缓冲上传或 VAO 创建。点击和空格开场分别为 1507 和 1511 ms，减少动态效果模式通过。完整流程以 9 词清空前哨、15 词击破首领，乘车回到前哨，无页面错误。见 `cover-cold-opening-cold-browser.txt`、`cover-cold-opening-browser.txt`、`edge-full-browser.txt`。
 
 ### 首次启动俯冲卡顿专项（2026-12-15）
 
