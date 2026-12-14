@@ -32,7 +32,74 @@ async function velocityCheck(){
   pass.dispose();read.dispose();write.dispose();geometry.dispose();material.dispose();r.dispose();
   return result;
 }
-function portrait(id){
+// All silhouettes are measured from the same floor in a single orthographic
+// shot. Unlike the individual turnarounds, no actor gets its own zoom.
+function lineup(s,key){
+  const pilot=player(s),models=[pilot,...[0,1,2,3].map(id=>foe(s,id))];
+  pilot.root.rotation.y=Math.PI;
+  pilot.blade.visible=false;pilot.stored.visible=true;
+  const names=['玩家机甲','铜甲守卫','晶翼守卫','重甲守卫','熔冠君王'];
+  const x=[-8.7,-5.3,-1.78,1.88,7.03];
+  const aspect=innerWidth/innerHeight,h=Math.max(7.7,21.55/aspect),w=h*aspect;
+  const camera=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,35);
+  camera.position.set(0,2.7,9);
+  key.position.multiplyScalar(2);
+  Object.assign(key.shadow.camera,{left:-12,right:12,top:12,bottom:-12});
+  key.shadow.camera.updateProjectionMatrix();
+  const label=(text,px,py,size,color)=>{
+    const el=document.createElement('div');
+    el.textContent=text;
+    Object.assign(el.style,{position:'absolute',left:(.5+px/w)*100+'%',top:(.5+(2.7-py)/h)*100+'%',
+      transform:'translate(-50%,-50%)',font:'bold '+size*innerHeight/h+'px "Microsoft YaHei", sans-serif',
+      whiteSpace:'nowrap',letterSpacing:'.06em',color});
+    document.body.append(el);
+  };
+  const guide=(y,color,opacity)=>{
+    const g=new T.BufferGeometry().setFromPoints([new T.Vector3(-10.3,y,-2),new T.Vector3(10.3,y,-2)]);
+    s.add(new T.Line(g,new T.LineBasicMaterial({color,transparent:true,opacity})));
+  };
+  let baseline;
+  const heights=models.map((m,i)=>{
+    m.root.position.x=x[i];m.root.updateMatrixWorld(true);
+    const bounds=new T.Box3();
+    m.root.traverseVisible(o=>{if(o.isMesh)bounds.expandByObject(o,true);});
+    const height=bounds.max.y;
+    baseline??=height;
+    label(names[i],x[i],-.36,.24,'#e7f3fd');
+    label((height/baseline).toFixed(2)+' ×',x[i],-.71,.19,'#7bd6df');
+    return height;
+  });
+  label('晶矿轨线   /   机体高度对照',-8.36,6.04,.32,'#e7f3fd');
+  label('CRYSTAL LINE   /   02',8.95,6.04,.2,'#7bd6df');
+  for(const y of [0,5.63])guide(y,0x96d4ee,.38);
+  guide(baseline,0x85d4e8,.23);
+  return {camera,models,heights};
+}
+function portrait(s,id){
+  const model=id<0?player(s):foe(s,id);
+  model.root.rotation.y=id<0?-.25:.31;
+  if(id<0){model.blade.rotation.z=-2.5;model.elbows[1].rotation.x=-.34;}
+  model.arms[0].rotation.x=-.14;model.arms[1].rotation.x=-.13;
+  model.arms[0].rotation.z=-.1;model.arms[1].rotation.z=.1;
+  model.legs[0].rotation.x=-.06;model.legs[1].rotation.x=.06;
+  const height=model.height??3.4;
+  const c=new T.PerspectiveCamera(34,innerWidth/innerHeight,.1,60);c.position.set(id<0?4.6:4.1,height*.8,id===3?10:8);c.lookAt(0,height*.48,0);c.updateMatrixWorld();
+  const view=query.get('view');
+  let camera=c;
+  if(view){
+    model.root.updateMatrixWorld(true);
+    const box=new T.Box3().setFromObject(model.root),size=box.getSize(new T.Vector3());
+    const h=Math.max(id<0?3.48:model.height*1.16,size.x*innerHeight/innerWidth*1.12),w=h*innerWidth/innerHeight;
+    camera=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,35);
+    const middle=box.getCenter(new T.Vector3()).y;
+    camera.position.set(0,middle,9);camera.lookAt(0,middle,0);
+    for(const b of model.bones??[])b.rotation.set(0,0,0);
+    model.root.rotation.y=Number(view)*Math.PI/180;
+    if(id<0){model.blade.visible=false;model.stored.visible=true;}
+  }
+  return {camera,model};
+}
+function studio(){
   const r=new T.WebGLRenderer({canvas,antialias:true});r.setSize(innerWidth,innerHeight,false);r.setPixelRatio(1.25);
   r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.04;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;
   const s=new T.Scene();s.background=new T.Color(0x18232e);s.fog=new T.Fog(0x18232e,12,24);
@@ -41,30 +108,10 @@ function portrait(id){
   const key=new T.DirectionalLight(0xffdfbd,4);key.position.set(-4,7,4);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.normalBias=.02;s.add(key);
   const rim=new T.DirectionalLight(0x80d9ff,3.3);rim.position.set(3,4,-3);s.add(rim);
   const ground=new T.Mesh(new T.PlaneGeometry(100,100),new T.MeshStandardMaterial({color:0x25313c,metalness:.46,roughness:.4}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;ground.position.y=-.025;s.add(ground);
-  const model=id<0?player(s):foe(s,id);
-  model.root.rotation.y=id<0?-.25:.31;
-  if(id<0){model.blade.rotation.z=-2.5;model.elbows[1].rotation.x=-.34;}
-  model.arms[0].rotation.x=-.14;model.arms[1].rotation.x=-.13;
-  model.arms[0].rotation.z=-.1;model.arms[1].rotation.z=.1;
-  model.legs[0].rotation.x=-.06;model.legs[1].rotation.x=.06;
-  const height=id===3?4.6:3.4;
-  const c=new T.PerspectiveCamera(34,innerWidth/innerHeight,.1,60);c.position.set(id<0?4.6:4.1,height*.8,id===3?10:8);c.lookAt(0,height*.48,0);c.updateMatrixWorld();
-  const view=query.get('view');
-  let camera=c;
-  if(view){
-    model.root.updateMatrixWorld(true);
-    const box=new T.Box3().setFromObject(model.root),size=box.getSize(new T.Vector3());
-    const h=Math.max(id===3?5.12:id<0?3.48:3.7,size.x*innerHeight/innerWidth*1.12),w=h*innerWidth/innerHeight;
-    camera=new T.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,35);
-    const middle=box.getCenter(new T.Vector3()).y;
-    camera.position.set(0,middle,9);camera.lookAt(0,middle,0);
-    for(const b of model.bones??[])b.rotation.set(0,0,0);
-    model.root.rotation.y=Number(view)*Math.PI/180;
-    if(id<0){model.blade.visible=false;model.stored.visible=true;}
-  }
+  const {camera,...study}=query.has('lineup')?lineup(s,key):portrait(s,Number(query.get('id')??-1));
   const pipeline=new RenderPipeline(r,s,camera,{reduced:true});pipeline.resize(innerWidth,innerHeight);
   requestAnimationFrame(()=>{pipeline.render(16.667);window.renderReady=true;});
-  window.renderStudy={r,s,c:camera,model,pipeline};
+  window.renderStudy={r,s,c:camera,...study,pipeline};
 }
 function arena(){
   const world=new World(canvas),game=new Combat(()=>.31);game.start();game.step(16);world.update(game,16);
@@ -73,4 +120,4 @@ function arena(){
 const query=new URLSearchParams(location.search);
 if(query.has('velocity'))velocityCheck().then(result=>{window.renderResult=result;});
 else if(query.has('arena'))arena();
-else portrait(Number(query.get('id')??-1));
+else studio();

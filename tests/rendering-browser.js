@@ -23,6 +23,13 @@ async page=>{
     await page.evaluate(()=>renderStudy.pipeline.render(16.667));
     const path='output/playwright/render-portrait-'+id+'.png';await page.screenshot({path});portraits.push(path);
   }
+  await page.setViewportSize({width:2240,height:800});
+  await page.goto('http://127.0.0.1:5187/render-fixture.html?lineup');
+  await page.waitForFunction(()=>window.renderReady);
+  const heights=await page.evaluate(()=>renderStudy.heights);
+  assert(heights.length===5&&heights.slice(1,4).every(h=>h>heights[0]&&h<heights[4]),'cast heights');
+  await page.screenshot({path:'output/playwright/cast-webgl.png'});
+  await page.setViewportSize({width:1280,height:720});
   await page.goto('http://127.0.0.1:5187/render-fixture.html?arena');
   await page.waitForFunction(()=>window.renderReady);
   const config=await page.evaluate(()=>{
@@ -49,6 +56,32 @@ async page=>{
     return {frames:frames.length,median:frames[60],p95:frames[114],draw:world.renderer.info.render.calls,
       triangles:world.renderer.info.render.triangles,renderer:world.renderer.getContext().getParameter(world.renderer.getContext().RENDERER)};
   });
+  // Measure projected armor, not just world-space height. A close foreground
+  // pilot can make the two front guards look smaller despite their longer legs.
+  const framing=await page.evaluate(()=>{
+    const {world,game}=renderArena;
+    function silhouette(r){
+      const p=r.root.position.clone();
+      let top=Infinity,bottom=-Infinity;
+      r.root.traverseVisible(m=>{
+        if(!m.isMesh||m.parent===r.blade)return;
+        const vertices=m.geometry.attributes.position;
+        for(let i=0;i<vertices.count;i++){
+          p.fromBufferAttribute(vertices,i).applyMatrix4(m.matrixWorld).project(world.camera);
+          const y=(1-p.y)*innerHeight/2;
+          top=Math.min(top,y);bottom=Math.max(bottom,y);
+        }
+      });
+      return {top:Math.round(top),bottom:Math.round(bottom),height:Math.round(bottom-top)};
+    }
+    return [0,1].map(station=>{
+      game.reset(station);world.reset(station);world.update(game,16);
+      return [world.hero,...game.bots.map(b=>world.foes[b.id])].map(silhouette);
+    });
+  });
+  const [[pilot,copper,,carrier],[challenger,boss]]=framing;
+  assert(copper.height>pilot.height&&carrier.height>pilot.height,'foreground dwarfs guards');
+  assert(boss.height>challenger.height*1.35&&boss.top>175&&challenger.bottom<640,'boss framing');
   assert(!errors.length,errors.join('\n'));
-  return {velocity,config,performance,portraits,errors,warnings};
+  return {velocity,config,performance,portraits,heights,framing,errors,warnings};
 }
