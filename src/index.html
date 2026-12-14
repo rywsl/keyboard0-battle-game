@@ -5,13 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#071322">
   <link rel="icon" href="data:,">
-  <link rel="preload" as="image" href="sky.png" crossorigin>
   <title>晶矿轨线 · Crystal Line</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="preload" as="image" href="sky.png" crossorigin fetchpriority="low">
 </head>
 <body>
-<main class="field" data-mode="idle" aria-label="晶矿轨线">
+<main class="field" data-mode="cover" aria-label="晶矿轨线">
   <canvas aria-label="矿轨战场"></canvas>
+  <picture class="poster" aria-hidden="true">
+    <source media="(min-aspect-ratio: 19/10)" srcset="opening/wide.webp">
+    <source media="(min-aspect-ratio: 17/10)" srcset="opening/desktop.webp">
+    <source media="(min-aspect-ratio: 3/2)" srcset="opening/laptop.webp">
+    <source media="(min-aspect-ratio: 11/10)" srcset="opening/compact.webp">
+    <source media="(min-aspect-ratio: 5/8)" srcset="opening/tablet.webp">
+    <img src="opening/phone.webp" fetchpriority="high" decoding="sync" alt="">
+  </picture>
   <div class="edge"></div>
   <header class="mast">
     <svg viewBox="-100 -40 200 88" aria-hidden="true">
@@ -60,6 +68,6 @@
     <button type="button" aria-label="暂停" data-pause hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
   </div>
 </main>
-<script src="game.js"></script>
+<script defer src="game.js"></script>
 </body>
 </html>

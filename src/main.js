@@ -10,11 +10,10 @@ const field=q('.field'), start=q('[data-start]'),
   pace=q('.pace i'), title=q('.prompt strong'),detail=q('.prompt small'), outcome=q('.outcome');
 const sound=new Sound(),game=new Combat();
 sound.prepare();
-const world=new World(q('canvas'));
+let world,ready=false,startRequested=false;
 const nodes=new Map();
 const hudBounds=[q('.stage'),q('.armor')];
 const actionLabel=q('.action');
-const reduced=world.reduced;
 const text=(node,value)=>{const s=String(value);if(node.textContent!==s)node.textContent=s;};
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
 let last=performance.now(),lastHUD='',lastSlot=null;
@@ -23,7 +22,7 @@ function place(el,x,y){
 }
 function flash(el,frames,duration){
   el.getAnimations().forEach(a=>a.cancel());
-  if(!reduced)el.animate(frames,{duration,easing:'ease-out'});
+  if(!world.reduced)el.animate(frames,{duration,easing:'ease-out'});
   else if(el===outcome||el===q('.damage'))el.animate([{opacity:1},{opacity:1}],duration);
 }
 function result(word,perfect){
@@ -202,15 +201,18 @@ function draw(){
 }
 function run(){
   sound.unlock();
+  if(!ready){startRequested=true;return;}
   if(game.mode==='won')game.depart();
   else if(game.mode==='dead')game.start();
   else if(game.mode==='idle'){
+    revealScene();
     last=performance.now();
-    game.start(0,{intro:!reduced});
+    game.start(0,{intro:!world.reduced});
   }
   dispatch();updateStatus();
 }
 function toggle(){
+  if(!ready)return;
   sync();
   game.pause();dispatch();updateStatus();
 }
@@ -240,5 +242,35 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&game.mode==='battle')toggle();
   last=performance.now();
 });
-window.addEventListener('resize',()=>world.resize());
-draw();
+window.addEventListener('resize',()=>world?.resize());
+
+function revealScene(){
+  const poster=q('.poster');
+  if(!poster||poster.getAnimations().length)return;
+  if(world.reduced){poster.remove();return;}
+  const fade=poster.animate([{opacity:1},{opacity:0}],{duration:160,easing:'ease-out',fill:'forwards'});
+  fade.onfinish=()=>poster.remove();
+}
+
+// Paint the still before resolving title/HUD fonts, then let the interactive
+// title paint before the synchronous scene build and shader warm-up.
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+async function boot(){
+  await nextFrame();
+  await nextFrame();
+  field.dataset.mode='idle';
+  await nextFrame();
+  world=new World(q('canvas'));
+  const skyLoaded=await world.opening.ready;
+  dispatch();
+  world.update(game,0);
+  await nextFrame();
+  // A missing sky leaves the still in place until launch, then uses mine haze.
+  if(skyLoaded)revealScene();
+  ready=true;
+  last=performance.now();
+  updateStatus();
+  if(startRequested)run();
+  draw();
+}
+boot();

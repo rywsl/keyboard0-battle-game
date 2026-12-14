@@ -1,0 +1,86 @@
+// Run against the shipped page in a fresh Edge process, starting on about:blank.
+async page=>{
+  const home='http://127.0.0.1:5187/';
+  const check=(value,message)=>{if(!value)throw Error(message)};
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+    const log=window.coverTest={},now=()=>Math.round(performance.now());
+    const native=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      if(type==='webgl2'&&this.closest('.field')&&!log.gl){
+        log.gl=now();
+        const img=document.querySelector('.poster img');
+        log.poster=img?.naturalWidth?new URL(img.currentSrc).pathname:null;
+      }
+      return native.call(this,type,...args);
+    };
+    new MutationObserver(()=>{
+      const field=document.querySelector('.field');
+      if(!field)return;
+      if(field.dataset.open&&!log.scene)log.scene=now();
+      if(!field.querySelector('.poster')&&!log.gone)log.gone=now();
+    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-open']});
+  });
+  const result=async name=>{
+    await page.waitForFunction(()=>window.coverTest?.gone);
+    const log=await page.evaluate(()=>({
+      ...coverTest,paint:Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime),
+      requests:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.webp')).length
+    }));
+    check(log.poster==='/opening/'+name+'.webp'&&log.requests===1,'wrong or late backdrop '+JSON.stringify(log));
+    check(log.gl<log.scene&&log.scene<=log.gone,'removed before the scene was ready '+JSON.stringify(log));
+    return log;
+  };
+  const loads=[];
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.setViewportSize({width:1280,height:720});
+  for(let i=0;i<3;i++){
+    await page.goto(home);
+    loads.push(await result('desktop'));
+  }
+  // Hold the texture past the title paint. It is the first rendered sky, not
+  // a timeout, that should retire the still and release a queued start.
+  const delayed=async(width,height,name,early)=>{
+    await page.setViewportSize({width,height});
+    let release;
+    const gate=new Promise(resolve=>release=resolve);
+    const sky='**/sky.png';
+    await page.route(sky,async route=>{await gate;await route.continue()});
+    try{
+      await page.goto(home,{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>window.coverTest?.gl);
+      const field=page.locator('.field');
+      const boxes=()=>page.evaluate(()=>['.mast','[data-start]'].map(s=>document.querySelector(s).getBoundingClientRect().toJSON()));
+      const before=await boxes();
+      if(early){
+        await page.locator('[data-start]').click();
+        await page.keyboard.press('Space');
+        await page.keyboard.type('ability');
+      }
+      await page.waitForTimeout(450);
+      const covered=await field.evaluate(f=>{
+        const img=f.querySelector('.poster img');
+        return f.dataset.mode==='idle'&&img?.naturalWidth&&getComputedStyle(img.parentElement).opacity==='1'
+          &&img.clientWidth===innerWidth&&img.clientHeight===innerHeight;
+      });
+      check(covered,'exposed a blank canvas or started without a sky');
+      await page.screenshot({path:'output/playwright/cover-'+name+'-still.png'});
+      release();
+      const log=await result(name);
+      if(early){
+        await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
+        check(await field.evaluate(f=>f.dataset.typed==='0'&&f.querySelector('.armor b').textContent==='100'),
+          'early typing or enemy timers leaked into combat');
+      }else{
+        check(JSON.stringify(before)===JSON.stringify(await boxes()),'title or button shifted');
+        await page.screenshot({path:'output/playwright/cover-'+name+'-live.png'});
+      }
+      return log;
+    }finally{release();await page.unroute(sky)}
+  };
+  const desktop=await delayed(1280,720,'desktop',false);
+  const phone=await delayed(390,844,'phone',true);
+  check(!errors.length,errors.join('; '));
+  return {loads,desktop,phone,errors};
+}

@@ -6,13 +6,10 @@ import {INTRO_MS,ease} from './motion.js';
 // A distant sky projected from the same world direction throughout the tilt,
 // not a screen-space image moving with the title. Only the cloud bank drifts.
 function skyPlate(parent){
-  const texture=new T.TextureLoader().load('sky.png');
-  texture.colorSpace=T.SRGBColorSpace;
-  texture.wrapS=T.MirroredRepeatWrapping;
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     uniforms:{
-      sky:{value:texture},basis:{value:new T.Vector3()},
+      sky:{value:null},basis:{value:new T.Vector3()},
       framing:{value:new T.Vector4()},clock:{value:0},haze:{value:new T.Color()},amount:{value:1}
     },
     vertexShader:`
@@ -120,6 +117,12 @@ export class Opening {
   constructor(scene){
     this.root=pivot(scene);
     this.sky=skyPlate(this.root);
+    this.ready=new T.TextureLoader().loadAsync('sky.png').then(texture=>{
+      texture.colorSpace=T.SRGBColorSpace;
+      texture.wrapS=T.MirroredRepeatWrapping;
+      this.sky.sky.value=texture;
+      return true;
+    },()=>false);
     this.beacons=[derrick(this.root,1,-21,45,1,10),derrick(this.root,-1,23,37,-4,9)];
     headframe(this.root,-19.7,39,-19);
     headframe(this.root,20.1,43,-25);
@@ -138,7 +141,7 @@ export class Opening {
     this.root.scale.x=.36+.64*ease(cam.aspect,.14,1.15);
     u.clock.value=this.clock;
     // Wide portrait lenses still see a sliver above the tunnel at landing.
-    u.amount.value=1-ease(elapsed/INTRO_MS,.6,.98);
+    u.amount.value=u.sky.value?1-ease(elapsed/INTRO_MS,.6,.98):0;
     u.haze.value.copy(haze);
     this.beacons.forEach((sprite,i)=>{
       sprite.material.opacity=reduced?.5:.35+.65*Math.max(0,Math.sin(3.2*this.clock+i*2))**8;
