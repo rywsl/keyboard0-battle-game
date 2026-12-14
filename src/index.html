@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071322">
+  <link rel="icon" href="data:,">
+  <title>晶矿轨线 · Crystal Line</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="field" data-mode="idle" aria-label="晶矿轨线">
+  <canvas aria-label="矿轨战场"></canvas>
+  <div class="edge"></div>
+  <div class="stage"><b>01</b><div><small>CRYSTAL LINE</small><span class="station">晶矿前哨</span></div></div>
+  <div class="crown" hidden>
+    <header><em>BOSS</em> 熔冠君王 <small></small><b></b></header>
+    <div class="crown-track" role="meter" aria-label="熔冠君王生命值" aria-valuemin="0" aria-valuemax="1080"><u></u><i></i></div>
+  </div>
+  <div class="enemies"></div>
+  <template id="enemy">
+    <div class="bot"><span class="label"></span><div class="tag"></div><div class="meter"><i></i></div></div>
+  </template>
+  <div class="next" hidden><div class="key"></div><div class="action"></div></div>
+  <div class="wound"></div>
+  <div class="damage"></div>
+  <div class="outcome" aria-live="polite"><b></b><span></span></div>
+  <div class="armor"><b>100</b>机体<div role="meter" aria-label="机体生命值" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div></div>
+  <div class="prompt">
+    <strong></strong>
+    <button type="button" data-start>开始战斗</button>
+    <button type="button" data-boss>挑战 BOSS</button>
+    <small></small><span class="pace"><i></i></span>
+  </div>
+  <div class="overlay" hidden></div>
+  <div class="tools">
+    <button type="button" data-listen aria-pressed="false" aria-label="试听普通与暴击播报"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-9v14m5-17v20m5-16v12m4-8v4"/></svg>试听</button>
+    <button type="button" aria-label="声音" aria-pressed="true" data-volume><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q6 7 0 14"/><path class="mute" d="m16 9 6 6m0-6-6 6"/></svg></button>
+    <button type="button" aria-label="暂停" data-pause hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+  <div class="fade"></div>
+</main>
+<script src="game.js"></script>
+</body>
+</html>

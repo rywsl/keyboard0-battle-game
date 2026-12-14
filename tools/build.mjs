@@ -1,0 +1,13 @@
+import {build} from 'esbuild';
+import {mkdir,copyFile,cp} from 'node:fs/promises';
+
+await mkdir('dist',{recursive:true});
+await build({entryPoints:['src/main.js'],outfile:'dist/game.js',bundle:true,format:'iife',minify:true,target:'es2022',legalComments:'eof'});
+await copyFile('src/index.html','dist/index.html');
+await copyFile('src/style.css','dist/style.css');
+await copyFile('node_modules/three/LICENSE','dist/three-license.txt');
+await copyFile('THIRD_PARTY.md','dist/THIRD_PARTY.md');
+await cp('LICENSES','dist/LICENSES',{recursive:true});
+await cp('assets/voice','dist/voice',{recursive:true});
+console.log('Built dist/index.html');
+if(process.argv.includes('--serve'))await import('./serve.mjs');

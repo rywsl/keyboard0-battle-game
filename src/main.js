@@ -1,0 +1,220 @@
+import {Combat,isThreat,STATIONS} from './combat.js';
+import {World} from './world.js';
+import {Sound} from './sound.js';
+
+const q=s=>document.querySelector(s);
+const field=q('.field'), start=q('[data-start]'), boss=q('[data-boss]'), listen=q('[data-listen]'),
+  volume=q('[data-volume]'),pause=q('[data-pause]'), next=q('.next'), cap=q('.key'),
+  pace=q('.pace i'), title=q('.prompt strong'),detail=q('.prompt small'), outcome=q('.outcome');
+const sound=new Sound(),game=new Combat();
+const world=new World(q('canvas'));
+const nodes=new Map();
+const reduced=world.reduced;
+const text=(node,value)=>{const s=String(value);if(node.textContent!==s)node.textContent=s;};
+const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
+let listening=false,last=performance.now(),lastHUD='',lastSlot=null;
+function place(el,x,y){
+  el.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0)';
+}
+function flash(el,frames,duration){
+  el.getAnimations().forEach(a=>a.cancel());
+  if(!reduced)el.animate(frames,{duration,easing:'ease-out'});
+  else if(el===outcome||el===q('.damage'))el.animate([{opacity:1},{opacity:1}],duration);
+}
+function result(word,perfect){
+  field.style.setProperty('--glow',perfect?'#ffe184':'#8cfaff');
+  text(q('.outcome b'),word);text(q('.outcome span'),perfect?'零失误 · 暴击':'完成');
+  flash(outcome,[{opacity:0,transform:'scale(.81)'},{opacity:1,transform:'none',offset:.15},{opacity:1,offset:.72},{opacity:0,transform:'translateY(-12px)'}],980);
+}
+function cancelPreview(){
+  if(listening){sound.stop();outcome.getAnimations().forEach(a=>a.cancel());}
+  listening=false;
+  listen.setAttribute('aria-pressed','false');
+}
+function reset(){
+  cancelPreview();
+  nodes.clear();
+  q('.enemies').replaceChildren();
+  field.removeAttribute('data-result');
+  field.removeAttribute('data-action');
+  for(const b of game.bots){
+    const el=q('#enemy').content.firstElementChild.cloneNode(true);
+    el.classList.toggle('boss',b.boss);
+    q('.enemies').append(el);
+    nodes.set(b,{el,tag:el.querySelector('.tag'),label:el.querySelector('.label'),meter:el.querySelector('.meter i')});
+  }
+  text(q('.stage b'),'0'+(game.station+1));
+  text(q('.station'),STATIONS[game.station]);
+  text(q('.stage small'),game.station?'FURNACE LINE':'CRYSTAL LINE');
+  q('.crown').hidden=!game.station;
+  lastHUD='';
+}
+function dispatch(){
+  for(const e of game.events){
+    if(e.type==='reset')reset();
+    world.event(e,game);
+    sound.event(e);
+    if(e.type==='damage')flash(q('.wound'),[{opacity:1},{opacity:0}],375);
+    if(e.type==='miss'){
+      field.dataset.action='失误';
+      flash(e.bot?nodes.get(e.bot).tag:title,[{translate:'-5px 0'},{translate:'5px 0'},{translate:'0 0'}],200);
+    }
+    if(e.type==='action'){
+      field.dataset.action=e.action;
+      if(e.finish){
+        field.dataset.result=e.perfect?'critical':'normal';
+        result(e.word,e.perfect);
+        if(e.bot.boss){
+          const [x,y]=world.screen(world.contact(e.bot)), amount=q('.damage');
+          place(amount,x+world.width*.083,y);
+          text(amount,'−'+e.damage);
+          flash(amount,[{opacity:1,marginTop:'0px'},{opacity:1,marginTop:'-22px',offset:.63},{opacity:0,marginTop:'-45px'}],565);
+        }
+      }
+    }
+  }
+  game.events.length=0;
+}
+function updateStatus(){
+  const {mode,life,at,perfect,lock,slot,open,previous}=game;
+  const signature=[mode,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,
+    previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.strike,isThreat(b,game.time)]).join()].join('|');
+  if(signature===lastHUD)return;
+  lastHUD=signature;
+  Object.assign(field.dataset,{mode,open,typed:at,perfect,locked:lock?.word??''});
+  const paused=mode==='paused';
+  pause.hidden=mode!=='battle'&&!paused;
+  pause.setAttribute('aria-label',paused?'继续':'暂停');
+  pause.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M8 5v14M16 5v14');
+  q('.overlay').hidden=!paused&&mode!=='dead';
+  text(q('.overlay'),paused?'暂停':'机体损毁');
+  boss.hidden=listen.hidden=mode!=='idle';
+  start.hidden=!['idle','dead','won'].includes(mode);
+  text(start,mode==='won'?(game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始战斗');
+  text(q('.armor b'),life);
+  q('.armor div').setAttribute('aria-valuenow',life);
+  q('.armor i').style.width=life+'%';
+  q('.armor').classList.toggle('low',life<=30);
+  if(game.station){
+    const b=game.bots[0];
+    text(q('.crown b'),b.hp+' / 1080');
+    text(q('.crown small'),b.hp?b.pattern.name:'已击破');
+    q('.crown-track').setAttribute('aria-valuenow',b.hp);
+    q('.crown-track i').style.width=q('.crown-track u').style.width=(b.hp/10.8)+'%';
+  }
+  for(const [b,{el,tag,label,meter}] of nodes){
+    el.hidden=!b.hp;
+    if(!b.hp)continue;
+    const chosen=lock===b,danger=isThreat(b,game.time);
+    const hit=b.pattern.count>1?' '+(b.strike+1)+'/'+b.pattern.count:'';
+    text(label,b.blocked?'已格挡':danger?b.pattern.name+hit:chosen?'锁定':'');
+    el.classList.toggle('picked',chosen);
+    el.classList.toggle('free',!!lock&&!chosen);
+    el.classList.toggle('ready',danger);
+    el.classList.toggle('failed',chosen&&!perfect);
+    el.classList.toggle('miss',chosen&&!slot&&previous?.action==='失误');
+    const chars=[...b.word].map((ch,i)=>{
+      const span=document.createElement('span');
+      span.textContent=ch;
+      span.className=!lock&&open&&!i?'initial':chosen&&i<at?'typed':chosen&&i===at?'current':'';
+      return span;
+    });
+    tag.replaceChildren(...chars);
+    tag.setAttribute('aria-label',b.word+(chosen?'，已锁定，已输入 '+at+' 个字母':''));
+    meter.style.width=b.hp+'%';
+  }
+  next.hidden=!(lock&&slot);
+  if(!next.hidden){
+    text(cap,game.expected.toUpperCase());text(q('.action'),slot.action);
+    if(lastSlot!==slot)flash(cap,[{transform:'scale(.8)'},{transform:'none'}],105);
+  }
+  lastSlot=slot;
+  q('.prompt').classList.toggle('bad',!perfect);
+  if(mode==='return'){text(title,'战斗胜利');text(detail,game.completed+' 词');}
+  else if(lock){
+    text(title,'锁定 · '+lock.name);
+    text(detail,slot?(perfect?'零失误':'本词无暴击'):
+      previous?.action==='格挡'?'格挡成功':previous?.action==='失误'?'失误 · 重试':'蓄势');
+  }else{
+    text(title,slot?game.living.length>1?'选择目标':'目标就绪':previous?.action==='失误'?'选择目标':'收剑');
+    text(detail,slot?slot.danger?'格挡 · '+slot.danger.name:game.living.map(b=>b.word[0].toUpperCase()).join('  /  '):'蓄势');
+  }
+}
+function project(){
+  const {width:w,height:h}=world;
+  for(const [b,{el}] of nodes){
+    if(!b.hp)continue;
+    const [x,y]=world.head(b);
+    const inset=el.offsetWidth/2+6;
+    const floor=b.boss?q('.crown').getBoundingClientRect().bottom+8:5;
+    place(el,clamp(x,inset,w-inset),Math.max(floor+el.offsetHeight,y-6));
+  }
+  if(!next.hidden){
+    const [x,y]=world.keyPosition(game);
+    place(next,clamp(x,38,w-38),clamp(y,50,h-129));
+  }
+  const r=game.previous;
+  const ratio=game.open||!r?1:clamp((game.time-r.t)/r.duration,0,1);
+  pace.style.transform='scaleX('+ratio+')';
+  const fade=game.mode==='depart'?clamp(((game.time-game.since)/1850-.72)/.28,0,1):0;
+  q('.fade').style.opacity=fade;
+}
+function sync(){
+  const t=performance.now();
+  const delta=Math.max(0,t-last);
+  last=t;
+  game.step(delta);
+  dispatch();
+  return delta;
+}
+function draw(){
+  const dt=sync();
+  world.update(game,dt);
+  updateStatus();
+  project();
+  requestAnimationFrame(draw);
+}
+function run(){
+  sound.unlock();
+  if(game.mode==='won')game.depart();
+  else if(['idle','dead'].includes(game.mode))game.start();
+  dispatch();updateStatus();
+}
+function toggle(){
+  sync();
+  game.pause();dispatch();updateStatus();
+}
+listen.onclick=()=>{
+  if(listening)return cancelPreview();
+  listening=true;
+  listen.setAttribute('aria-pressed','true');
+  sound.say('victory',false,()=>result('victory',false));
+  sound.say('victory',true,()=>result('victory',true),cancelPreview);
+};
+volume.onclick=()=>{
+  sound.enabled=!sound.enabled;
+  if(!sound.enabled){cancelPreview();sound.stop();}else sound.unlock();
+  listen.disabled=!sound.enabled;
+  volume.setAttribute('aria-pressed',sound.enabled);
+};
+pause.onclick=toggle;
+start.onclick=run;
+boss.onclick=()=>{sound.unlock();game.start(1);dispatch();updateStatus();};
+document.addEventListener('keydown',e=>{
+  if(e.isComposing||e.repeat||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.code==='Space'&&game.mode==='won'){e.preventDefault();run();return;}
+  if(e.key==='Escape'){e.preventDefault();toggle();return;}
+  if(!/^[a-zA-Z]$/.test(e.key)||!game.open)return;
+  e.preventDefault();
+  sound.unlock();
+  // The previous rendered frame must already have offered the letter.
+  sync();
+  game.input(e.key.toLowerCase());
+  dispatch();updateStatus();project();
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&game.mode==='battle')toggle();
+  last=performance.now();
+});
+window.addEventListener('resize',()=>world.resize());
+draw();
