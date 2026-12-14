@@ -60,6 +60,7 @@ export function railSignals(base){
         mv.xy+=position.xy*vec2(2.55,2.25);
         mv.z+=.18;
       }
+      brightness*=smoothstep(.75,2.35,-mv.z);
       gl_Position=projectionMatrix*mv;
     }`,/* glsl */`
     uniform vec4 signal;

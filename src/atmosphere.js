@@ -104,9 +104,12 @@ function vapor(parent,uniforms){
       p.x+=age*(.38*sin(phase)+.55*s);
       p.z+=.42*cos(phase)+age*.4;
       vec4 mv=modelViewMatrix*vec4(p,1.);
+      // A side orbit crosses the nearer vent. Cull billboards at the lens
+      // instead of letting a single puff cover the entire combat frame.
+      if(mv.z>-.95){gl_Position=vec4(2.,2.,2.,1.);return;}
       mv.xy+=position.xy*(.53+age*2.67)*vec2(1.,1.33);
       st=uv*2.-1.;
-      opacity=sin(age*3.14159)*mix(.31,.42,hot)*blast*(1.+.33*surge);
+      opacity=sin(age*3.14159)*mix(.31,.42,hot)*blast*(1.+.33*surge)*smoothstep(.95,4.5,-mv.z);
       gl_Position=projectionMatrix*mv;
     }`,noise+/* glsl */`
     uniform float hot;
