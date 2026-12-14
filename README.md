@@ -19,7 +19,9 @@ npm run dev
 
 ## 怎么玩
 
-- 点击开始战斗，或输入敌人头顶单词的首字母。同屏首字母唯一，选定后整词锁定。
+- 在仰望天空的标题画面，点击「开始游戏」进入晶矿前哨，或点击「挑战 BOSS」直达赤焰熔炉。未聚焦按钮时，Enter 或空格也可开始第一站。
+- 镜头用 1.5 秒从云层和矿塔之间俯下，沿矿轨推进到机甲肩后，随后显示词牌并开始战斗。开场不接收或缓存字母，敌人不会提前行动。开启系统「减少动态效果」或死亡后重新挑战会跳过开场。
+- 输入敌人头顶单词的首字母选定目标。同屏首字母唯一，选定后整词锁定。
 - 每词按发音节拍分组，以不同淡色标示。`ability` 使用已确认的 `a / bi / li / ty`。动作位置的键帽只显示下一字母。
 - 完成一组拼写产生一个动作。可以提前输入当前整词，普通连招按 200–500 ms 的间隔执行，招架可提前打断收招。完整输入后继续敲字会被忽略，普通战斗不跨词缓存，按住按键不会连发。
 - 本地规则 AI 在动作实际执行时决定踏步斩、展翼突进、上挑、回旋、侧闪、突刺或招架。已缓存的音节也能用于应对新出现的威胁。
@@ -29,7 +31,7 @@ npm run dev
 - 击破时短暂慢动作并拉近镜头，此时允许预输下一词，镜头结束后再执行。这个例外最多缓存一词。
 - 停止输入时敌人继续攻击。Esc 或右下角按钮暂停，切换到后台会自动暂停。
 - 机体生命耗尽后点击重新挑战。最后一击至收翼坐稳约 3 秒。坐稳后按空格，约 5 秒穿过隧道、到站并跃下矿车，落地才开始下一场战斗。
-- 首领可从首页直达。长血条持续战，65% 和 30% 血量阈值切换招式。没有锁血或固定完成词数。
+- 首领为长血条持续战，65% 和 30% 血量阈值切换招式。没有锁血或固定完成词数。
 - 右下角可切换声音，战斗时还可暂停。语音只读预生成的整词；环境声、战斗音效与警报在本机合成，不请求麦克风权限。
 
 ## 本阶段范围
@@ -87,6 +89,7 @@ node tools/build-render-fixture.mjs
 
 ```powershell
 npx --yes --package @playwright/cli playwright-cli -s=rail3d open http://127.0.0.1:5187/
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/opening-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/layout.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/recovery.js
