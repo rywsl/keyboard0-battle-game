@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {shadeMetal} from '../grounding.js';
 
 // Hard-surface sheets are authored in the same axes as the character turnaround.
 // Each rigid island is attached to one bone, so neither paint nor hinges stretch.
@@ -10,6 +11,7 @@ export const steel=paint(0x8e98a6,.84,.28), iron=paint(0x424857,.74,.36),
 
 const alloy=new T.MeshPhysicalMaterial({vertexColors:true,clearcoat:.32,clearcoatRoughness:.26});
 alloy.onBeforeCompile=shader=>{
+  shadeMetal(shader,true);
   shader.vertexShader='attribute vec3 alloy; varying vec3 spec; varying vec3 rest;\n'+
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n spec=alloy;rest=position;');
   shader.fragmentShader=/* glsl */`

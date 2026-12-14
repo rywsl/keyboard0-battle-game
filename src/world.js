@@ -71,9 +71,9 @@ export class World {
     }
     this.scene.add(new T.HemisphereLight(0xc7dbea,0x101722,.28));
     this.rim=new T.DirectionalLight(0x7bb4c6,3.25);
-    this.rim.position.set(4,5,-7);
+    this.rim.position.set(4,5,6);
     const sun=this.sun=new T.DirectionalLight(0xffe4c7,4.35);
-    sun.position.set(-6,8,4);
+    sun.position.set(-6.6,9,-4.4);
     sun.castShadow=true;
     sun.shadow.mapSize.set(1536,1536);
     Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:1,far:27});

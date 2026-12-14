@@ -1,5 +1,23 @@
 import * as T from 'three';
 
+// The steel deck reflects the bright studio environment even in cast shade.
+// Retain the visibility already computed for the key; don't sample PCF twice.
+const lights=T.ShaderChunk.lights_fragment_begin.replace(
+  /directLight\.color \*= (.*getShadow\( directionalShadowMap.*);/,
+  'keyVisibility = $1; directLight.color *= keyVisibility;'
+);
+export function shadeMetal(shader,armor){
+  const floor=armor?'vec3(.48,.53,.61)':'vec3(.19,.235,.3)';
+  shader.fragmentShader=shader.fragmentShader
+    .replace('#include <lights_fragment_begin>', 'float keyVisibility=1.;\n'+lights)
+    .replace('#include <aomap_fragment>',`#include <aomap_fragment>
+       vec3 shade=mix(${floor},vec3(1.),keyVisibility);
+       reflectedLight.indirectDiffuse*=shade;
+       reflectedLight.indirectSpecular*=shade;
+       reflectedLight.directSpecular*=shade;
+       reflectedLight.directDiffuse*=shade;`);
+}
+
 // The moving contacts fit into one transparent draw, excluded from the
 // velocity and AO buffers. The existing directional light casts long shadows.
 export class Grounding {
@@ -43,11 +61,11 @@ export class Grounding {
     const {x,y,z}=r.root.position;
     const size=(r.height??3.15)/3.15;
     const strength=1/(1+2*Math.abs(y));
-    this.spot(x,z,3*size,1.9*size,.47*strength);
+    this.spot(x,z,3.65*size,2.3*size,.64*strength);
     for(const l of r.limbs){
       const p=l.ankle.getWorldPosition(this.p);
       const sole=r.id==null?.414:(r.waist?42:30)*r.scale;
-      this.spot(p.x,p.z,1.03*size,1.2*size,.82/(1+8*Math.abs(p.y-sole)));
+      this.spot(p.x,p.z,1.29*size,1.54*size,.94/(1+8*Math.abs(p.y-sole)));
     }
   }
   update(hero,foes,cart,riding){

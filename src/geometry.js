@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {shadeMetal} from './grounding.js';
 
 import {mergeGeometries,toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -42,6 +43,7 @@ const materials=[coat,led,alloy,darkMetal,whiteCoat];
 // fwidth filters the micro finish when armor gets small on screen.
 for(const material of [coat,alloy,darkMetal,whiteCoat]){
   material.onBeforeCompile=shader=>{
+    shadeMetal(shader,false);
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vPartPosition;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvPartPosition=position;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',/* glsl */`#include <common>
