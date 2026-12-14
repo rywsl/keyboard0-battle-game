@@ -233,3 +233,15 @@ test('a guard destroyed while charging never releases a phantom beam',t=>{
   assert.ok(log.find(e=>e.type==='hit').voices.every(n=>n.stopAt>0));
   assert.ok(!log.some(e=>e.type==='enemySwing'&&e.bot===g.bots[1]));
 });
+
+test('a pulse that misses still fires, with jet motion but without a discharge or a counter',t=>{
+  const {g,log,step}=encounter(t);
+  g.roll=()=>0;
+  step(3100);
+  step(250,'energy');
+  assert.equal(g.bots[1].attack.contacted,true);
+  assert.ok(g.bots[1].attack.miss);
+  assert.deepEqual(log.filter(e=>e.t>=3080).map(e=>e.type),['enemySwing','action']);
+  assert.equal(log.at(-1).voices.length,1);
+  assert.equal(g.life,70);
+});

@@ -44,6 +44,24 @@ alloy.onBeforeCompile=shader=>{
 };
 alloy.customProgramCacheKey=()=> 'articulated-metal-v4';
 
+// Boss-only uniform: illuminate the existing bevels, without a duplicate
+// shell, extra draw calls or a light that also colors the pilot.
+export function armorRim(rig){
+  const strength={value:0},material=alloy.clone();
+  material.onBeforeCompile=shader=>{
+    alloy.onBeforeCompile(shader);
+    shader.uniforms.brace=strength;
+    shader.fragmentShader='uniform float brace;\n'+shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+        outgoingLight+=vec3(1.,.48,.048)*brace*(.09+2.5*rim*rim*rim);
+        #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey=()=> 'regent-braced-v1';
+  rig.frame.traverse(o=>{if(o.material===alloy)o.material=material;});
+  return strength;
+}
+
 const V=(a)=>new T.Vector3(...a);
 const center=row=>row.reduce((v,p)=>v.add(p),new T.Vector3()).divideScalar(row.length);
 const signed=(t,q)=>Math.sign(t)*Math.abs(t)**q;

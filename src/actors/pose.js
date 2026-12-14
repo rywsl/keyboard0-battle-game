@@ -84,16 +84,18 @@ export function footfall(r,l,i,target,lift){
 const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
   sidestep,dash,finish,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
-  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,bank=side,draw=0,stroke=0,drive=0}){
+  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0}){
   const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
-  const weight=.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw;
+  const run=(r.gait?.amount??0)*(1-pulse)*(1-liftOff)*(1-seat)*(1-brace);
+  const step=run*Math.sin(r.gait?.phase??0);
+  const weight=.044*run+.055*Math.abs(step)+.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw+.28*slip;
   const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
-  const hipRoll=-.12*swing-.085*flight*bank+.09*flourish;
-  const twist=wind-.42*brace-.38*flourish;
+  const hipRoll=.056*step-.12*swing-.085*flight*bank+.09*flourish;
+  const twist=wind+.16*step-.42*brace-.38*flourish-.62*side*slip;
   r.pelvis.position.set(sidestep?-.19*pulse:.04*strike,mix(1.83-weight,1.15,seat),-.06*strike);
   r.pelvis.rotation.set(.06*landing,twist*.22,hipRoll*.36);
-  r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean+.1*flourish,
+  r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean-.09*run+.1*flourish,
     .11*(1-seat)+twist*.34,hipRoll*.44-.10*side*pulse);
   r.body.rotation.set(-.04-(finish?.3:.13)*strike+.016*idle+.11*brace-.19*flight-.1*seat+.1*flourish,
     twist*.44,.05*idle+.12*side*strike+hipRoll*.2);
@@ -110,9 +112,9 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     l.shoulder.rotation.set(0,.12*s*brace,s*(.05+.3*pulse+.07*liftOff));
     const reach=i?(rising?.82:thrust?1.28:1.15)*strike-1.2*anticipation:-.68*strike;
     const raise=i?.8*flourish:-.18*flourish;
-    l.arm.rotation.set(mix(.06+.025*idle+.74*brace+reach+raise-.22*air,.05+.32*seat,rest),
+    l.arm.rotation.set(mix(.06+.025*idle+.74*brace+.23*step*s+reach+raise-.22*air-.61*slip,.05+.32*seat,rest),
       mix(s*(.08+.65*brace)+lead*(strike*.48+swing*.56),s*.08,rest),
-      s*mix(.23+.16*brace+.33*strike+.65*anticipation+(i?.42:.12)*flourish+(i?.1:.74)*flight,.19,rest));
+      s*mix(.23+.16*brace+.33*strike+.48*slip+.65*anticipation+(i?.42:.12)*flourish+(i?.1:.74)*flight,.19,rest));
     l.elbow.rotation.x=mix(.24+.96*brace+(i?anticipation*2.6+(counter?.43:thrust?-.2:.19)*strike+.47*flourish:.5*strike),
       .34+.84*seat,rest);
     l.twist.rotation.y=s*(.11+.64*brace+.3*strike+.4*seat);
@@ -135,7 +137,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     const inside=(s*bank+1)*.5;
     const lift=(i?air*.63:air*.26)+anticipation*.45*lead+flight*mix(.29,.72,inside);
     const z=-s*(.14+.2*strike+.13*flourish)-air*.3+flight*mix(.53,-.46,inside);
-    const foot=v(s*mix(.45+.12*brace+.1*flourish,.35,seat),.414+lift,mix(z,-.88,seat));
+    const foot=v(s*mix(.45+.12*brace+.1*flourish+.3*slip,.35,seat),.414+lift,mix(z,-.88,seat));
     footfall(r,l,i,foot,lift);
     l.skirt.rotation.x=l.leg.rotation.x*.63;
     l.skirt.rotation.z=s*(.08+Math.abs(l.leg.rotation.x)*.22);
@@ -146,7 +148,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   const x=.97-1.04*brace+(side===1?-1.88:.24)*strike-1.45*swing-.7*anticipation;
   const y=-.68+1.58*brace+(rising?1.76:finish?.33:.68)*strike+4.1*anticipation;
   const z=-.24-.36*brace-(thrust?3:1.25)*strike;
-  const blade=v(x,y,z).lerp(v(1.15,1.03,.22),flourish).lerp(v(.22,-1,.46),stow);
+  const blade=v(x,y,z).lerp(v(.8,-.28,1.4),slip).lerp(v(1.15,1.03,.22),flourish).lerp(v(.22,-1,.46),stow);
   const inverse=new Quaternion();
   for(let p=r.limbs[1].wrist;p!==r.frame;p=p.parent)inverse.premultiply(p.quaternion);
   r.blade.quaternion.copy(inverse.invert()).multiply(turn(up,blade));

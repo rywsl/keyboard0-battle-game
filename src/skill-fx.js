@@ -122,6 +122,9 @@ export class SkillFX {
       const hand=f.limbs[side<0?0:1].wrist.localToWorld(new T.Vector3(0,-.24,-.06));
       const target=bot.parry||a.blocked?hero.limbs[0].wrist.localToWorld(new T.Vector3(0,0,-.12)):
         hero.body.localToWorld(new T.Vector3(0,-.12,-.1));
+      // From the moment an escape commits, the beam and the rig strike
+      // empty space. The ground decal stays there throughout recovery.
+      if(a.miss)target.set(a.miss.x,1.75,a.miss.z);
       this.tint=a.blocked?0x63efff:palette[move];
       const flare=this.show(0,(.08+prep*.92)*(1-tail),prep);
       flare.position.copy(hand);flare.quaternion.copy(camera.quaternion);
@@ -129,7 +132,8 @@ export class SkillFX {
       if(ground){
         const ring=this.show(3,a.contacted?1.34*(1-tail):.12+.3*prep,a.contacted?tail:(swing+prep)*.5-1);
         if(!a.contacted||this.groundId!==a){
-          this.floor.copy(hero.root.position).setY(.095);
+          const mark=a.miss??hero.root.position;
+          this.floor.set(mark.x,.095,mark.z);
           this.groundId=a;
         }
         ring.position.copy(this.floor);
@@ -145,7 +149,7 @@ export class SkillFX {
           target.x+=side*(1-swing)*1.95;
           target.y+=.7*(1-swing);
         }else{
-          const start=new T.Vector3(f.baseX,1.45,f.baseZ);
+          const start=new T.Vector3(a.origin.x,1.45,a.origin.z);
           if(!reduced)this.streak(this.show(4,power,swing),start,hand,1.58,camera);
           hand.lerp(start,.36);
           target.lerp(hand,(1-swing)*.7);

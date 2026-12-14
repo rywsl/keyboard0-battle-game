@@ -84,7 +84,12 @@ async page=>{
   await page.evaluate(()=>{begin(1,true);go(500)});
   await shot('boss',510,'victory');
   await shot('finish',730);
-  const pose=await shot('pose',620);
+  // Armor can defer the last syllable into a separate cut after a dodge.
+  const toSalute=await page.evaluate(()=>{
+    const g=renderArena.game;
+    return (g.cinematic.end-g.time)/.3;
+  });
+  const pose=await shot('pose',toSalute+64);
   check(pose.mode==='return'&&pose.face>.75&&pose.tip>3.4&&!pose.blocked.length,'raised sword');
   await shot('boarding',1130);
   const seated=await shot('seated',1125);

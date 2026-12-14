@@ -62,10 +62,11 @@ export function actionBeat(a,phrase,t,cinematic){
   const block=a?.action==='招架',counter=a?.action==='招架反击';
   const rising=a?.action==='上挑',spinning=a?.action==='回旋斩';
   const sidestep=a?.action==='侧闪斩',dash=a?.action==='展翼突进';
-  const finish=!!a?.finish&&!block,thrust=a?.action==='破绽突刺';
-  const side=(a?.index%2?1:-1)*(phrase?.side??1);
-  const pulse=Math.sin(Math.PI*u),cut=bell(u,.16,.56,.56,1);
-  const anticipation=Math.sin(Math.PI*sat(u/.26))*.32;
+  const evade=a?.action==='闪避';
+  const finish=!!a?.finish&&!block&&!evade,thrust=a?.action==='破绽突刺';
+  const side=a?.escape?.side??(a?.index%2?1:-1)*(phrase?.side??1);
+  const pulse=Math.sin(Math.PI*u),cut=evade?0:bell(u,.16,.56,.56,1);
+  const anticipation=evade?0:Math.sin(Math.PI*sat(u/.26))*.32;
   const life=phrase?t-phrase.t:0;
   // The user may need more than a second to spell a syllable. Stay on
   // the chosen shoulder while waiting; only release after a whole word.
@@ -77,17 +78,18 @@ export function actionBeat(a,phrase,t,cinematic){
   const flightAge=phrase?.lift==null?-1:t-phrase.lift;
   // A leg changes lead through the arc, never by snapping to the new
   // strike side on a syllable boundary.
-  const bank=-(phrase?.side??1)*Math.cos(Math.PI*ease(flightAge,115,565));
-  const flight=flightAge<0?0:bell(flightAge,0,240,355,720)*(block?.17:1)*(1-ease(execution,0,.6));
+  const bank=evade?side:-(phrase?.side??1)*Math.cos(Math.PI*ease(flightAge,115,565));
+  const slip=evade?bell(u,0,.23,.53,1):0;
+  const flight=evade?.42*slip:flightAge<0?0:bell(flightAge,0,240,355,720)*(block?.17:1)*(1-ease(execution,0,.6));
   // The servo first draws the vanes in, then drives a downstroke before
   // contact (u=.56). A flight can coast across syllables without re-igniting.
-  const power=block?0:dash||counter?1:rising||sidestep?.83:finish?.68:spinning?.5:.42;
+  const power=block?0:evade||dash||counter?1:rising||sidestep?.83:finish?.68:spinning?.5:.42;
   const draw=power*bell(u,0,.135,.135,.32);
   const stroke=power*(bell(u,.135,.36,.36,.63)-.52*bell(u,.38,.68,.68,1));
   const boost=power*bell(u,.12,.29,.43,.85);
-  const drive=block?0:Math.max(boost,flight*.37);
-  const swing=block||thrust?0:side*(ease(u,.18,.77)*2-1)*pulse;
-  return {age,u,side,life,engage,hold,action:a?.action,variation:phrase?.variation??0,execution,pulse,cut,anticipation,block,counter,rising,
+  const drive=evade?Math.max(slip*.8,1-ease(u,0,.34)):block?0:Math.max(boost,flight*.37);
+  const swing=block||thrust||evade?0:side*(ease(u,.18,.77)*2-1)*pulse;
+  return {age,u,side,life,evade,slip,engage,hold,action:a?.action,variation:phrase?.variation??0,execution,pulse,cut,anticipation,block,counter,rising,
     spinning,sidestep,dash,finish,thrust,swing,flight,bank,draw,stroke,drive,release:0,
     flourish:cinematic?ease(execution,.23,.86):0};
 }

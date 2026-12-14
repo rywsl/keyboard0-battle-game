@@ -74,7 +74,11 @@ function beam(m,e){
 }
 
 export function combatSfx(m,e){
-  if(e.type==='redirect'){
+  if(e.escape&&(e.type==='action'||e.type==='redirect')){
+    if(e.type==='redirect')m.stopTransients(swing);
+    m.effect({from:460,to:3350,q:.75,pan:e.escape.side*.61,level:.23,
+      duration:(e.hitAt-e.t)/1000+.065,attack:.024});
+  }else if(e.type==='redirect'){
     m.stopTransients(swing);
   }else if(e.type==='execution'){
     m.stopTransients(e.bot);
@@ -86,6 +90,10 @@ export function combatSfx(m,e){
     // enemyContact already carries the block result. Never replay it on
     // the accompanying damage or parry notification.
     const {move,side,ground}=e.attack,emitter=e.bot;
+    if(e.evaded){
+      if(ground)m.effect({from:147,to:42,level:.085,duration:.29});
+      return;
+    }
     if(move==='pulse')beam(m,e);
     else if(e.type==='enemyContact'){
       steel(m,e,true);

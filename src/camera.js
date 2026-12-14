@@ -30,6 +30,7 @@ export function openingCamera(cam,u,clock){
 export function attackShot(beat){
   const {u,cut,flight,swing,variation,action}=beat;
   const frame=(name,yaw,height,distance,slide,zoom)=>({name,yaw:yaw*radians,height,distance,slide,zoom});
+  if(beat.evade)return frame('slip',17,4.25,11.45,beat.side*.68*beat.slip,-1.6*beat.slip);
   if(beat.block)return frame('brace',14,3.6,10,0,0);
   if(beat.counter){
     const contact=ease(u,0,.42)*(1-ease(u,.62,1));
@@ -53,11 +54,11 @@ export function attackShot(beat){
 // Look just ahead of the lens on its arc. If an unrelated guard crosses
 // the line to the pilot, crane above its shoulders rather than hiding it.
 // Only the guard centres are needed, not a raycast against every armour panel.
-function craneHeight(foes,enemy,p,eyeX,eyeZ){
+function craneHeight(foes,p,eyeX,eyeZ){
   const dx=eyeX-p.x,dz=eyeZ-p.z,len=Math.max(.01,Math.hypot(dx,dz));
   let height=0;
   for(const {root,height:h} of foes){
-    if(!root.visible||root.position===enemy)continue;
+    if(!root.visible)continue;
     const x=root.position.x-p.x,z=root.position.z-p.z;
     const along=(x*dx+z*dz)/len,lateral=Math.abs(x*dz-z*dx)/len;
     const cover=ease(along,.25,1.4)*(1-ease(along,len,len+2))*(1-ease(lateral,1.3,3.4));
@@ -67,6 +68,33 @@ function craneHeight(foes,enemy,p,eyeX,eyeZ){
     height=Math.max(height,cover*Math.min(7.8,above));
   }
   return height;
+}
+
+// Pan in the rail frame, then fit the projected shoulder line and the
+// nearest head. Never rotate the camera to chase a change in pilot facing.
+function fitGroup(p,foes,aim,angle,radius,aspect,fov,weight){
+  const members=[p];
+  let left=p.x,right=p.x,near=p.z,far=p.z;
+  for(const {root} of foes){
+    if(!root.visible)continue;
+    const q=root.position;
+    members.push(q);
+    left=Math.min(left,q.x);right=Math.max(right,q.x);
+    far=Math.min(far,q.z);near=Math.max(near,q.z);
+  }
+  const share=weight*(members.length>2?.78:.69);
+  aim.x=mix(aim.x,(left+right)/2,share);
+  aim.z=mix(aim.z,(near+far)/2,share);
+  const dx=Math.sin(angle),dz=Math.cos(angle);
+  const vertical=Math.tan(fov*radians*.5),horizontal=vertical*aspect;
+  let safe=radius;
+  for(const q of members){
+    const x=q.x-aim.x,z=q.z-aim.z;
+    const depth=x*dx+z*dz,lateral=Math.abs(x*dz-z*dx);
+    safe=Math.max(safe,depth+(lateral+1.55)/horizontal,
+      depth+(q===p?2.15+q.y*.74:2.52)/vertical);
+  }
+  return mix(radius,safe,weight);
 }
 
 // Compose the shot in polar space around the subject. Interpolating Cartesian
@@ -80,9 +108,9 @@ export class Director {
   }
 
   update({root,enemy,foes,station,compact,active,reduced,snap,ms,t,beat,rail,
-    lastKill,kick,approachX,returnAngle,clock}){
+    lastKill,kick,approachX,returnAngle,clock,arena}){
     const p=root.position,cam=this.camera;
-    const cx=compact?0:Math.max(0,p.x-approachX)*.4;
+    const cx=compact||arena?0:Math.max(0,p.x-approachX)*.4;
     const wide=v(cx*.45,station?2.94:compact?1.9:1.5,-1.1);
     const aim=wide.clone();
     const far=(station?12.75:11.6)-wide.z,high=compact?4.9:active?4.2:3.55;
@@ -149,6 +177,11 @@ export class Director {
         radius=this.radius;zoom=baseFov-cam.fov;
       }
     }
+    const group=arena&&!rail&&!beat.block?ease(t,450,1000)*(1-portrait):0;
+    if(group){
+      aim.y=mix(aim.y,station?2.88:2.14,group*(active?.36:.87));
+      radius=fitGroup(p,foes,aim,this.heading,radius,cam.aspect,baseFov-zoom,group);
+    }
     const dt=Math.min(ms,50);
     const follow=snap?1:1-Math.exp(-dt*(rail?.014:.008+portrait*.005));
     const smooth=(value,target,speed,response=follow)=>snap?target:value+
@@ -161,10 +194,10 @@ export class Director {
     this.angle=mix(this.heading,lastKill?1.76:.99,portrait);
     this.radius=smooth(this.radius,radius,rail?.019:.009);
     this.look.lerp(aim,follow);
-    if(active&&!station&&!reduced&&this.shot!=='brace'){
+    if((active||group>0)&&!reduced&&this.shot!=='brace'&&!portrait){
       const lead=mix(this.angle,az,.3);
       for(const a of [this.angle,lead]){
-        height=Math.max(height,craneHeight(foes,enemy,p,
+        height=Math.max(height,craneHeight(foes,p,
           this.look.x+Math.sin(a)*this.radius,this.look.z+Math.cos(a)*this.radius));
       }
     }

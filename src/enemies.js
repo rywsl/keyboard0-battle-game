@@ -1,4 +1,5 @@
 import {Box3,Vector3} from 'three';
+import {armorRim} from './actors/surfaces.js';
 import {foundry} from './actors/foundry.js';
 import {regent} from './actors/regent.js';
 import {footfall,reachGuard} from './actors/pose.js';
@@ -15,6 +16,7 @@ export function foe(parent,id){
     l.contactOffset=new Vector3(0,-length,-8).multiplyScalar(r.scale);
   }
   r.finish();
+  if(id===3)r.armor=armorRim(r);
   const bounds=new Box3().setFromObject(r.frame,true);
   r.height=bounds.max.y-bounds.min.y;
   r.headHeight=r.height+(id===3?.28:.19);
@@ -24,12 +26,14 @@ export function foe(parent,id){
 export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1}){
   const slam=move==='quake'||move==='rupture',chop=slam||move==='rift';
   const wing=move==='wing'||move==='surge',aim=move==='pulse';
-  const turn=-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
+  const run=(f.gait?.amount??0)*(1-wind)*(1-attack)*(1-recoil);
+  const step=run*Math.sin(f.gait?.phase??0);
+  const turn=.21*step-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
   const knight=!!f.waist;
-  f.pelvis.position.y=f.rest-.025-(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
+  f.pelvis.position.y=f.rest-.025-.082*Math.abs(step)-(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
   f.pelvis.rotation.y=-turn*.16;
   if(f.waist)f.waist.rotation.y=-turn*.33;
-  f.body.rotation.set(-.04-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),-turn*(knight?.51:.84)+.04*wobble,.03*wobble-.08*wind);
+  f.body.rotation.set(-.04-.14*run-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),-turn*(knight?.51:.84)+.04*wobble,.03*wobble-.08*wind-.068*step);
   f.head.rotation.set(-.035+.08*wind,turn*.51,-.04*wobble);
   if(f.lantern)f.lantern.rotation.z=.084*wobble+.46*attack-.18*wind;
   f.limbs.forEach((l,i)=>{
@@ -38,7 +42,7 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
     const lift=slam||lead&&chop;
     const fan=wing&&(lead||move==='surge');
     l.shoulder.rotation.z=s*(.033*wobble+.16*wind);
-    l.arm.rotation.set(-.09+.035*wobble+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
+    l.arm.rotation.set(-.09+.035*wobble+.29*step*s+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
       s*(.08+wind*.22),s*((knight?.11:.045)+(lead?.49:.11)*wind+.11*attack));
     l.elbow.rotation.set(.21+(lead?1.12*wind-.10*attack:.4*wind+.51*attack),0,0);
     l.wrist.rotation.set(0,0,s*(.08*wobble-.18*attack));
@@ -63,7 +67,7 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
   f.rays?.forEach((ray,j)=>{
     const s=j<5?-1:1;
     const unfold=wing&&s===side||move==='rupture';
-    ray.rotation.z=s*(Math.sin(clock*1.4+j%5)*.032+wind*(unfold?.48:.16)-attack*(unfold?.6:.11));
+    ray.rotation.z=s*(Math.sin(clock*1.4+j%5)*.032-.076*run+wind*(unfold?.48:.16)-attack*(unfold?.6:.11));
     ray.rotation.x=-.02+.14*wind-(unfold?.7:.21)*attack;
   });
 }

@@ -59,6 +59,7 @@ function dispatch(){
       flash(e.bot?nodes.get(e.bot).tag:title,[{translate:'-5px 0'},{translate:'5px 0'},{translate:'0 0'}],200);
     }
     if(e.type==='action'||e.type==='redirect'||e.type==='counter')field.dataset.action=e.action;
+    if(e.type==='evade')field.dataset.contact='evade';
     if(e.type==='parry')field.dataset.contact='parry';
     if(e.type==='damage')field.dataset.contact='damage';
     if(e.type==='word'){
@@ -77,7 +78,7 @@ function dispatch(){
 function updateStatus(){
   const {mode,life,at,perfect,lock,slot,open,previous}=game;
   const signature=[mode,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
-    previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.strike,isThreat(b,game.time)]).join()].join('|');
+    previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.armored,!!b.attack?.miss,b.strike,isThreat(b,game.time)]).join()].join('|');
   if(signature===lastHUD)return;
   lastHUD=signature;
   Object.assign(field.dataset,{mode,open,typed:at,perfect,locked:lock?.word??'',
@@ -108,7 +109,10 @@ function updateStatus(){
     if(!b.hp)continue;
     const chosen=lock===b,danger=isThreat(b,game.time);
     const hit=danger&&b.attack.pattern.count>1?' '+(b.attack.strike+1)+'/'+b.attack.pattern.count:'';
-    text(label,b.blocked?'招架 · 破绽':danger?b.attack.pattern.name+hit:chosen?'锁定':'');
+    const prefix=b.armored?'霸体 · ':'';
+    text(label,b.blocked?(b.armored?'霸体 · 招架':'招架 · 破绽'):danger?prefix+b.attack.pattern.name+hit:
+      b.attack?.miss?'闪避':chosen?'锁定':'');
+    el.classList.toggle('armored',b.armored);
     el.classList.toggle('picked',chosen);
     el.classList.toggle('free',!!lock&&!chosen);
     el.classList.toggle('ready',danger);
@@ -146,7 +150,7 @@ function updateStatus(){
       slot?(perfect?'零失误':'本词无暴击'):'连击');
   }else{
     text(title,slot?game.living.length>1?'选择目标':'目标就绪':previous?.action==='失误'?'选择目标':'收剑');
-    text(detail,slot?slot.danger?'格挡 · '+slot.danger.name:game.living.map(b=>b.word[0].toUpperCase()).join('  /  '):'蓄势');
+    text(detail,slot?slot.danger?(slot.escape?'闪避 · ':'格挡 · ')+slot.danger.name:game.living.map(b=>b.word[0].toUpperCase()).join('  /  '):'蓄势');
   }
 }
 function project(){
