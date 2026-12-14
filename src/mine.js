@@ -1,140 +1,180 @@
 import * as T from 'three';
-import {pivot,box,tube,shard,ring,bake,glow} from './geometry.js';
+import {pivot,box,tube,shard,ring,bake,glow,radial} from './geometry.js';
 
 const pi=Math.PI;
-function randomSequence(n){
-  return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-}
-
 export function mine(scene,forge){
-  const base=pivot(scene);
-  const random=randomSequence(1928);
-  const wall=forge?0x3d2632:0x132943;
-  const dark=forge?0x251925:0x091524;
-  const frame=forge?0x633e3b:0x294664;
-  const trim=forge?0xbc7750:0x537997;
-  const tile=forge?0x51363a:0x273f57;
-  const beacon=forge?0xff712a:0x1ce3ff;
-  const lamp=forge?0xffda82:0xbefbff;
-  const hazard=0xe19433;
-  const haze=forge?0x401925:0x102840;
-  const sky=forge?0xff5923:0x27c3f4;
-  // Raised deck and recessed rails above the lower galleries.
-  box(base,dark,0,-.51,-8,15,.883,36);
-  box(base,-beacon,0,-1.34,-6,37,.38,44);
-  for(let i=-6;i<18;i++){
-    const z=-i*1.54;
-    for(const s of [-1,1]){
-      for(let j=0;j<3;j++){
-        const x=s*(2.13+j*2.085);
-        box(base,(i+j)%2?tile:wall,x,-.093,z,2.065,.175,1.51);
-        for(const sign of [-1,1]){
-          box(base,frame,x+sign*.936,.001,z+.61,.075,.011,.105);
-          box(base,dark,x+sign*.895,.002,z-.54,.085,.008,.235);
+  const base=pivot(scene),lit=forge?0xff7436:0x7fdfec,white=0xc6d0d6;
+  const steel=forge?0x393330:0x29383d,dark=0x151d21,iron=0x465052;
+  const rock=forge?0x302a27:0x252c30;
+  let seed=149;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  // The combat deck crosses a deep, multi-level open excavation.
+  box(base,dark,0,-1.55,-22,24,2.6,96);
+  for(let z=-60;z<19;z+=2.4){
+    for(const sign of [-1,1]){
+      for(let i=0;i<5;i++){
+        const x=sign*(2.1+i*2.1);
+        box(base,i%3===0?0x404b50:0x303b40,x,-.11,z,2.078,.22,2.372);
+        for(const s of [-1,1]){
+          tube(base,dark,x+s*.87,.01,z+.94,.047,.047,.023,8);
+          box(base,dark,x+.85*s,.009,z-.3,.023,.008,.99);
+        }
+        if(i===3){
+          for(let k=0;k<8;k++)box(base,dark,x-.8+k*.22,.011,z,.076,.014,2.1);
         }
       }
-      box(base,trim,s*1.078,-.04,z,.124,.074,1.511);
-      box(base,dark,s*.829,-.02,z,.195,.116,1.54);
-      box(base,trim,s*.829,.033,z,.151,.04,1.529);
-      box(base,silverEdge(forge),s*.798,.058,z,.037,.016,1.542);
-      box(base,frame,s*6.91,.054,z,.29,.265,1.543);
-      for(let j=-2;j<3;j++){
-        box(base,i%4===0?-beacon:hazard,s*5.89,.014,z+j*.279,.562,.019,.156,0,s*.48,0);
+      box(base,iron,sign*.83,.015,z,.13,.1,2.4);
+      box(base,0xaeb7b5,sign*.83,.069,z,.039,.023,2.4);
+      box(base,0x212b31,sign*11.84,.27,z,.17,.58,2.4);
+      if(Math.round(z*10)%48===0){
+        tube(base,iron,sign*11.7,.79,z,.047,.047,1.45,8);
+        for(const h of [.63,1.38])tube(base,iron,sign*11.7,h,z,.036,.036,2.4,8,pi/2);
       }
-      if(i%2===0)box(base,-lamp,s*1.184,.015,z,.068,.018,.433);
+      if(Math.round(z*10)%72===0){
+        box(base,-lit,sign*1.1,.018,z,.08,.023,.65);
+        box(base,0x927948,sign*10.55,.023,z,.66,.03,1.27,0,sign*.45,0);
+      }
     }
-    for(const off of [-.52,0,.52]){
-      box(base,frame,0,-.063,z+off,1.76,.098,.214);
-      box(base,wall,0,-.011,z+off,.84,.016,.133);
-      for(const s of [-1,1])box(base,trim,.611*s,.002,z+off,.103,.047,.108);
-    }
+    for(let i=0;i<4;i++)box(base,iron,0,-.06,z-1+i*.57,1.7,.1,.17);
   }
-
-  // Tall buttresses, cable trays and paired strip lights recede into the fog.
-  for(let i=-1;i<8;i++){
-    const z=3-i*4.88;
-    for(const s of [-1,1]){
-      box(base,wall,11.15*s,4,z,.51,14,5.021);
-      box(base,dark,9.01*s,4,z,1.08,12,.983);
-      box(base,frame,8.89*s,4.6,z,.69,11,1.1);
-      box(base,trim,8.485*s,3.63,z,.161,9,.126);
-      box(base,frame,7.136*s,8.65,z,.776,5.55,.899,0,0,s*.8);
-      box(base,dark,8.46*s,5.113,z,1.94,.429,5);
-      for(let k=0;k<2;k++){
-        box(base,trim,s*7.635,5.18+k*.593,z,.086,.089,5);
-        box(base,frame,s*7.635,5.369,z+k*2.47,.081,.931,.081);
-      }
-      box(base,-lamp,s*7.406,4.94,z,.101,.111,2.27);
-      box(base,-beacon,s*8.274,3.49,z,.24,1.679,.171);
-      if(i>0&&i<5)glow(base,sky,8.03*s,3.48,z+.1,3,4,.64);
-      for(let j=0;j<2;j++){
-        tube(base,frame,(5.03+j*.57)*s,7.39,z,.193,.193,4.92,10,pi/2);
-        tube(base,dark,(5.03+j*.57)*s,7.39,z,.265,.265,.27,10,pi/2);
-      }
-      const cluster=pivot(base,s*(7.714+random()*.606),-.93,z-1.14);
-      if(forge){
-        for(let j=0;j<4;j++){
-          const h=2+random()*5, x=j*.716-.896;
-          box(cluster,wall,x,h/2,0,.577,h,.715);
-          box(cluster,-beacon,x,h*.53,.359,.179,h*.872,.056);
-          box(cluster,trim,x,h-.153,0,.693,.157,.816);
-          for(let k=0;k<4;k++)box(cluster,dark,x,k*.95,.41,.618,.177,.059);
-        }
-        glow(cluster,beacon,0,1.24,.65,5,3,.69);
-      }else{
-        for(let j=0;j<9;j++){
-          const r=.57+random()*1.09, h=1.56+random()*4.1;
-          const x=random()*2.18-1.09,bend=(random()-.5)*.93;
-          const depth=random()*1.9;
-          shard(cluster,[0x147698,0x124e82,0x168eac][j%3],x,0,depth,r,h,r,bend);
-          shard(cluster,j%2?-0x27bafa:-0x31eddc,x,.265,depth+.237,r*.364,h*.888,r*.537,bend);
-        }
-        glow(cluster,beacon,0,1.621,1.541,4.5,5,.91);
-      }
-      if(i>0&&i<6){
-        for(let k=0;k<4;k++){
-          const x=(6.65+random()*1.13)*s;
-          tube(base,wall,x,.1,z+random()*2,.38,.615,.35+random()*.44,5,.11,.7,-.18);
-        }
-      }
-    }
-    box(base,wall,0,10.315,z,11.54,.684,1.127);
-    box(base,-lamp,0,9.957,z,4.463,.078,.307);
-  }
-  // A large illuminated circular shaft on the track's vanishing point.
+  // Worn landing paint, docking machinery and scattered deck fittings.
   for(const s of [-1,1]){
-    box(base,wall,8.12*s,4.23,-16.58,8,12,1.4);
-    for(let j=0;j<6;j++)box(base,dark,s*(4.62+j*1.13),4,-15.74,.226,8,.33);
-    for(let j=0;j<3;j++)box(base,-beacon,s*(4.77+j*1.13),2.461,-15.51,.086,3.4,.055);
+    for(let i=0;i<7;i++){
+      box(base,0x8e7a43,s*(6+i*.22),.017,5.6,.1,.017,1.7,0,s*.55);
+      box(base,iron,s*10.3,.44,-4-i*7,.7,.87,1.2);
+      box(base,dark,s*10.3,.94,-4-i*7,.79,.1,1.3);
+      box(base,-lit,s*9.94,.5,-3.39-i*7,.035,.075,.045);
+    }
+    for(let i=-1;i<9;i++){
+      const z=8-i*10.6;
+      // Exposed concrete supports, cable trays, service levels and overhead spans.
+      box(base,rock,s*22.8,10,z,6,42,9.6);
+      box(base,steel,s*18,9.2,z,1.3,23,1.8);
+      box(base,iron,s*17.3,8.2,z,.09,17,.77);
+      for(const h of [5.5,12.3,20.5]){
+        box(base,dark,s*16.1,h,z,5.1,.43,10.5);
+        box(base,iron,s*13.9,h+.7,z,.1,1.5,.1);
+        for(const p of [-4,0,4]){
+          tube(base,iron,s*13.9,h+.72,z+p,.04,.04,1.5,8);
+        }
+        for(const y of [h+.68,h+1.4])tube(base,steel,s*13.9,y,z,.032,.032,10.6,8,pi/2);
+        box(base,-lit,s*14.1,h-.21,z,.065,.04,4.8);
+        for(let k=0;k<3;k++){
+          tube(base,steel,s*(17.7+k*.42),h+1.28,z,.17,.17,10.6,12,pi/2);
+          tube(base,iron,s*(17.7+k*.42),h+1.28,z,.23,.23,.22,12,pi/2);
+        }
+      }
+      box(base,iron,s*10.5,18,z,1.7,.6,1.6);
+      box(base,steel,s*13,15.6,z,.51,8.4,.67,0,0,s*.74);
+      for(let j=0;j<5;j++){
+        box(base,0x38484a,s*(2.2+j*2.65),24.3,z,.25,.3,1);
+      }
+      if(i>0&&i<6)glow(base,lit,s*17,8,z,2.8,6,.16);
+    }
+    // Deep pits, turbine shafts and lift gantries beyond the combat floor.
+    for(let i=0;i<8;i++){
+      const z=-i*11-2;
+      tube(base,steel,s*(24+rand()*4),-1,z,3.4,3.4,19,24);
+      for(const y of [-9,-4,2,7])tube(base,iron,s*25,y,z,3.6,3.6,.23,24);
+      box(base,-lit,s*21.4,-1,z,.06,10,.22);
+      box(base,rock,s*31,-3,z,5,50,10);
+    }
+    for(let i=0;i<10;i++){
+      const z=-i*8;
+      const x=s*(25+rand()*5),height=8+rand()*15;
+      shard(base,rock,x,-16,z,8,height,9,(rand()-.5)*.32,.08,7);
+    }
   }
-  box(base,dark,0,9.18,-16.66,10.68,5.24,1.6);
-  box(base,dark,0,3.27,-29.84,23,9,.6);
-  for(let i=0;i<3;i++){
-    const z=-15.024-4.05*i;
-    ring(base,frame,0,2.15,z,4.644,.615,0,0,14);
-    ring(base,-beacon,0,2.15,z+.497,4.46,.065,0,0,28);
-    ring(base,dark,0,2.15,z,3.943,.214,0,0,14);
+  for(let z=8;z>-75;z-=10.6){
+    box(base,steel,0,23.7,z,36,.72,1.5);
+    box(base,iron,0,24.5,z,36,.12,.84);
+    box(base,steel,0,21.2,z,27,.35,.61);
+    for(const x of [-12,-6,0,6,12]){
+      tube(base,iron,x,22.4,z,.034,.034,2.6,8);
+      box(base,0xa8acaa,x,20.91,z,1.3,.3,.6);
+      box(base,-0xe0f1ef,x,20.72,z,1.12,.018,.44);
+    }
+  }
+  // Heavy transfer crane, overhead cabling and cargo frames.
+  const crane=pivot(base,0,17,-22);
+  box(crane,0x75613f,0,0,0,26,1.1,2.8);
+  box(crane,dark,0,.68,0,27,.23,3.1);
+  for(let i=0;i<15;i++)box(crane,iron,-12+i*1.7,.15,1.44,.08,.6,.14,0,0,-.52);
+  box(crane,steel,2,-1.1,0,2.3,1.4,2.1);
+  for(const s of [-1,1]){
+    tube(crane,iron,2+s*.37,-4,0,.035,.035,5.2,8);
+    tube(crane,dark,2+s*.37,-6.8,0,.17,.17,.68,12,0,0,pi/2);
+  }
+  box(crane,iron,2,-7.3,0,2.3,.4,1);
+  // Nearby extraction machinery gives depth and scale to the open arena.
+  for(const s of [-1,1]){
+    const gen=pivot(base,s*9.8,0,-8.5);
+    tube(gen,steel,0,2.6,0,1.1,1.1,4.8,24,pi/2);
+    for(let i=0;i<6;i++){
+      tube(gen,iron,0,2.6,-2+i*.8,1.2,1.2,.12,24,pi/2);
+    }
+    for(const x of [-.8,.8]){
+      box(gen,steel,x,1.4,0,.32,2.7,3.8);
+      box(gen,dark,x,.2,0,.9,.4,5.2);
+      box(gen,iron,x,3.6,0,.31,.16,4.8);
+      for(let k=0;k<4;k++){
+        box(gen,0x74694b,x,1.4,k*.65-1,.36,1.1,.1);
+      }
+    }
+    box(gen,steel,0,.9,2.7,1.7,1.8,.48);
+    box(gen,dark,0,1.1,2.96,1.37,.85,.03);
+    box(gen,-lit,-.34,1.18,2.99,.49,.16,.02);
+    for(let k=0;k<3;k++)tube(gen,k===0?-0xfcb86c:iron,.48,.8+k*.17,3,.037,.037,.02,12,pi/2);
+    const crane=pivot(base,s*16,0,-14);
+    box(crane,steel,0,5,0,1.8,10,2.1);
+    for(const x of [-.8,.8]){
+      box(crane,iron,x,5,0,.09,9,.13);
+      for(let k=0;k<12;k++)box(crane,iron,0,1+k*.65,1.13,1.48,.04,.08);
+    }
+    tube(crane,dark,-s*2,8,0,.43,.43,4.2,20,0,0,pi/2);
+    tube(crane,iron,-s*4.1,8,0,.72,.72,.26,24,0,0,pi/2);
+    box(crane,steel,-s*4,6.4,0,1.4,3.6,1.9,0,0,-s*.28);
+    tube(crane,dark,-s*4.3,4.75,0,.51,.51,1.8,16);
+    for(let k=0;k<6;k++)tube(crane,iron,-s*4.3,4.1-k*.24,0,.57-k*.069,.52-k*.069,.15,16);
+    glow(base,0xffb36a,s*9,4.8,-6,1.9,1.8,.19);
+  }
+  // Reactor doors at the end of the branch.
+  for(let i=0;i<4;i++){
+    const z=-36-i*12;
+    ring(base,steel,0,7,z,11.5,.54,0,0,48);
+    ring(base,iron,0,7,z+.45,10.72,.13,0,0,48);
+    ring(base,-lit,0,7,z+.49,10.43,.026,0,0,64);
     for(let j=0;j<16;j++){
       const a=j*pi/8;
-      box(base,trim,Math.sin(a)*4.305,2.15+Math.cos(a)*4.305,z+.614,.625,.784,.264,0,0,-a);
-      box(base,-lamp,Math.sin(a)*4.305,2.15+Math.cos(a)*4.305,z+.756,.321,.249,.04,0,0,-a);
+      box(base,steel,Math.sin(a)*11,7+Math.cos(a)*11,z+.5,1.1,.64,.9,0,0,-a);
+      if(j%2===0)box(base,-lit,Math.sin(a)*11,7+Math.cos(a)*11,z+1,.54,.09,.01,0,0,-a);
     }
   }
-  glow(base,sky,0,2.984,-14.03,19,17,.93);
-  glow(base,sky,0,2.24,-13.88,11,6,.61);
-  const motes=new T.BufferGeometry(),positions=new Float32Array(225*3);
-  for(let i=0;i<positions.length;i+=3){
-    positions[i]=random()*22-11;
-    positions[i+1]=random()*10;
-    positions[i+2]=random()*23-17;
+  box(base,dark,0,8,-96,44,32,1.5);
+  glow(base,lit,0,7,-38,13,12,.21);
+  if(forge){
+    box(base,-0xe13a09,0,-13,-20,66,.3,112);
+    for(const s of [-1,1]){
+      for(let i=0;i<5;i++){
+        const z=-8-i*14;
+        tube(base,steel,s*21,1,z,2.8,3.4,20,24);
+        tube(base,dark,s*21,11,z,2.9,2.9,.4,24);
+        for(let k=0;k<7;k++)box(base,-0xff6223,s*21,8-k*.8,z+2.76,.18,.42,.12);
+        glow(base,0xff5622,s*21,-4,z,9,13,.34);
+      }
+    }
   }
-  motes.setAttribute('position',new T.BufferAttribute(positions,3));
-  const dust=new T.Points(motes,new T.PointsMaterial({size:forge?.044:.031,color:lamp,blending:T.AdditiveBlending,transparent:true,opacity:.75,depthWrite:false}));
+  const motes=new T.BufferGeometry(),p=new Float32Array(840*3);
+  for(let i=0;i<p.length;i+=3){p[i]=(rand()-.5)*54;p[i+1]=rand()*27;p[i+2]=rand()*94-76;}
+  motes.setAttribute('position',new T.BufferAttribute(p,3));
+  const dust=new T.Points(motes,new T.PointsMaterial({map:radial('light'),size:forge?.10:.073,color:lit,
+    opacity:.44,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));
   base.add(dust);
   bake(base);
-  return {base,haze,sky,dust,update(t){
-    dust.position.x=Math.sin(t*.35)*.21;
-    dust.position.y=.55*Math.sin(.31*t)-.1;
+  // The environment has static contact shadowing and receives character shadows.
+  base.traverse(n=>{if(n.isMesh)n.castShadow=false;});
+  return {base,dust,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t){
+    dust.position.y=Math.sin(t*.14)*.5;
+    crane.position.x=Math.sin(t*.15)*1.8;
   }};
 }
-function silverEdge(forge){return forge?0xefa876:0x9cb9c6;}

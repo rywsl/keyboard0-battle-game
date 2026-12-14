@@ -1,93 +1,152 @@
-// Use playwright-cli run-code --filename tests/browser.js on the running game.
+// Run with playwright-cli run-code --filename tests/browser.js on the local game.
 async page=>{
-  const errors=[], timeline=[];
-  page.on('pageerror',err=>errors.push(err.message));
-  page.on('console',event=>{if(event.type()==='error')errors.push(event.text())});
-  page.on('requestfailed',req=>errors.push(new URL(req.url()).pathname+' '+req.failure()?.errorText));
+  const errors=[],timeline=[],words=[],screens=[];
   const assert=(ok,why)=>{if(!ok)throw Error(why)};
-  const main=page.locator('.field'),key=k=>page.keyboard.press(k);
-  const wait=ms=>page.waitForTimeout(ms);
-  const screen=name=>page.screenshot({path:'output/'+name+'.png'});
-  const state=()=>main.evaluate(f=>({
-    ...f.dataset,station:f.querySelector('.station').textContent,
-    words:[...f.querySelectorAll('.bot:not([hidden]) .tag')].map(n=>n.textContent),
-    hp:+f.querySelector('.armor b').textContent,
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',e=>{if(e.type()==='error')errors.push(e.text())});
+  page.on('requestfailed',r=>errors.push(new URL(r.url()).pathname+' '+r.failure()?.errorText));
+  const field=page.locator('.field');
+  const state=()=>field.evaluate(f=>({
+    ...f.dataset,hp:+f.querySelector('.armor b').textContent,
+    station:f.querySelector('.station').textContent,
     boss:+f.querySelector('.crown-track').getAttribute('aria-valuenow'),
     phase:f.querySelector('.crown small').textContent,
-    voice:window.events.length
+    words:[...f.querySelectorAll('.bot:not([hidden]) .tag')].map(n=>n.textContent),
+    key:f.querySelector('.next').hidden?'':f.querySelector('.key').textContent
   }));
-  const ready=()=>page.locator('.field[data-mode="battle"][data-open="true"]').waitFor({timeout:2600});
-  const press=async ch=>{await ready();await key(ch)};
-  const finish=async word=>{
-    for(const letter of word)await press(letter);
-    const s=await state();
-    assert(!s.locked&&s.open==='false','incomplete '+word+' '+JSON.stringify(s));
-    return s;
+  const screen=async name=>{const path='output/playwright/'+name+'.png';await page.screenshot({path});screens.push(path)};
+  const ready=()=>page.locator('.field[data-mode="battle"][data-open="true"]').waitFor({timeout:5000});
+  const completed=async n=>page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,n,{timeout:5000});
+  const send=async word=>{
+    await ready();
+    const before=await state();
+    await page.keyboard.type(word);
+    await completed(+before.completed);
+    const after=await state();
+    assert(after.result==='critical','perfect completion '+word+' '+JSON.stringify(after));
+    assert(new Set(after.words.map(w=>w[0])).size===after.words.length,'duplicate initials');
+    words.push(word+'Crit.wav');
+    return after;
   };
   await page.setViewportSize({width:1280,height:720});
-  await page.reload();
-  await main.waitFor();
-  await main.evaluate(()=>{
-    window.events=[];
+  await page.reload();await field.waitFor();
+  await field.evaluate(()=>{
+    window.railTest={media:[],contacts:[],cinematics:0,actions:[],frames:[],last:0};
     const native=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){
       const id=new URL(this.src).pathname.split('/').pop();
-      for(const name of ['playing','ended','error'])this.addEventListener(name,()=>window.events.push([id,name]),{once:true});
+      railTest.media.push([id,'play']);
+      for(const event of ['playing','ended','error'])this.addEventListener(event,()=>railTest.media.push([id,event]),{once:true});
       return native.call(this);
-    }
+    };
+    new MutationObserver(records=>{
+      const f=document.querySelector('.field');
+      for(const r of records){
+        if(r.attributeName==='data-contact')railTest.contacts.push(f.dataset.contact);
+        if(r.attributeName==='data-cinematic'&&r.oldValue!=='true'&&f.dataset.cinematic==='true')railTest.cinematics++;
+        if(r.attributeName==='data-action')railTest.actions.push(f.dataset.action);
+      }
+    }).observe(document.querySelector('.field'),{attributes:true,attributeOldValue:true});
+    function frame(t){
+      if(railTest.last)railTest.frames.push(t-railTest.last);
+      railTest.last=t;requestAnimationFrame(frame);
+    }requestAnimationFrame(frame);
   });
-  await wait(410);
-  await screen('crystal');
+  await screen('combat-upgrade-idle');
   await page.locator('[data-listen]').click();
-  await wait(2200);
-  assert((await state()).voice===4,'audition');
+  await page.waitForFunction(()=>railTest.media.filter(x=>x[1]==='ended').length===2,null,{timeout:8000});
   await page.locator('[data-start]').click();
-  await page.keyboard.type('abilityx');
+  await page.keyboard.type('ab');
   let s=await state();
-  assert(s.locked==='ability'&&s.typed==='1'&&s.perfect==='true'&&s.open==='false','early burst');
-  await key('Escape');await wait(670);await key('b');
+  assert(s.locked==='ability'&&s.typed==='2'&&s.executed==='1'&&s.queued==='0','partial group '+JSON.stringify(s));
+  assert(s.key==='I','spatial cap must show only next letter');
+  const parts=await page.locator('.picked .syllable').allTextContents();
+  assert(parts.join('/')==='a/bi/li/ty','approved ability groups');
+  await page.keyboard.press('p');
+  s=await state();assert(s.locked==='ability'&&s.typed==='2'&&s.perfect==='false','target lock and error');
+  await page.keyboard.type('ilityenergy');
+  s=await state();assert(s.locked==='ability'&&s.typed==='7'&&s.open==='false'&&+s.queued>=2,'whole-word queue');
+  await page.keyboard.press('Escape');const paused=await state();
+  await page.waitForTimeout(420);await page.keyboard.press('e');
+  s=await state();assert(s.mode==='paused'&&s.completed===paused.completed&&s.queued===paused.queued&&s.hp===paused.hp,'pause');
+  await page.keyboard.press('Escape');await completed(0);
+  s=await state();assert(s.result==='normal'&&!s.locked&&s.words.length===3,'normal word');words.push('ability.wav');
+  await screen('combat-upgrade-first-word');
+  await page.waitForFunction(()=>railTest.media.some(x=>x[0]==='ability.wav'&&x[1]==='ended'),null,{timeout:5000});
+  // A fresh encounter gives a deterministic telegraph to verify physical parry.
+  await page.reload();await page.locator('[data-start]').click();
+  // Reinstall playback telemetry after reload, without reading audio content.
+  await field.evaluate(()=>{
+    window.railTest={media:[],contacts:[],cinematics:0,actions:[],frames:[],last:0};
+    const native=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){
+      const id=new URL(this.src).pathname.split('/').pop();railTest.media.push([id,'play']);
+      for(const event of ['playing','ended','error'])this.addEventListener(event,()=>railTest.media.push([id,event]),{once:true});
+      return native.call(this);
+    };
+    new MutationObserver(records=>{
+      const f=document.querySelector('.field');
+      for(const r of records){
+        if(r.attributeName==='data-contact')railTest.contacts.push(f.dataset.contact);
+        if(r.attributeName==='data-cinematic'&&r.oldValue!=='true'&&f.dataset.cinematic==='true')railTest.cinematics++;
+        if(r.attributeName==='data-action')railTest.actions.push(f.dataset.action);
+      }
+    }).observe(document.querySelector('.field'),{attributes:true,attributeOldValue:true});
+    function frame(t){if(railTest.last)railTest.frames.push(t-railTest.last);railTest.last=t;requestAnimationFrame(frame)}requestAnimationFrame(frame);
+  });
+  words.length=0;
+  await page.locator('.bot.ready').first().waitFor({timeout:4000});
+  await page.waitForTimeout(640);
+  await page.keyboard.type('protect');
+  s=await state();assert(s.action==='招架'&&s.hp===100&&s.contact!=='parry','parry preparation');
+  await screen('combat-upgrade-parry-preparation');
+  await page.waitForFunction(()=>document.querySelector('.field').dataset.contact==='parry',null,{timeout:1000});
+  s=await state();assert(s.hp===100&&s.action==='招架反击','contact-time counter');
+  await screen('combat-upgrade-parry-contact');
+  await completed(0);words.push('protectCrit.wav');
   s=await state();
-  assert(s.mode==='paused'&&s.typed==='1','pause');
-  await key('Escape');await press('p');
-  s=await state();
-  assert(s.locked==='ability'&&s.typed==='1'&&s.perfect==='false','lock on miss');
-  await page.locator('.bot.ready').first().waitFor({timeout:4500});
-  await press('b');
-  assert((await state()).action==='格挡','guard');
-  s=await finish('ility');
-  assert(s.result==='normal'&&s.words.length===3&&new Set(s.words.map(x=>x[0])).size===3,'normal and next initials');
-  for(let i=0;i<3;i++){
-    s=await finish(s.words[0]);
-    assert(s.result==='critical','critical');
+  let ordinaryWords=1,nextQueued=false;
+  while(s.mode==='battle'&&s.words.length&&ordinaryWords<14){
+    s=await send(s.words[0]);ordinaryWords++;
+    if(s.cinematic==='true'&&s.words.length&&!nextQueued){
+      const before=+s.completed,word=s.words[0];
+      await page.keyboard.type(word);
+      s=await state();
+      assert(s.cinematic==='true'&&s.locked===word&&s.typed===String(word.length)&&s.executed==='0'&&+s.queued>0,'cinematic pretyping');
+      await page.waitForTimeout(220);await screen('combat-upgrade-execution');
+      await page.waitForTimeout(90);assert((await state()).executed==='0','cinematic released queue early');
+      await completed(before);words.push(word+'Crit.wav');ordinaryWords++;nextQueued=true;s=await state();
+    }
   }
-  await wait(1510);
-  assert((await state()).mode==='won','cart');
-  await screen('minecart');
-  await key('Space');
-  await wait(980);await screen('transit');
-  await wait(1300);s=await state();
-  assert(s.station==='赤焰熔炉'&&s.boss===1080&&s.hp===100,'next station');
-  await screen('forge');
+  await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
+  assert(ordinaryWords>=7&&ordinaryWords<=10&&nextQueued,'guard durability or execution queue '+ordinaryWords);
+  await screen('combat-upgrade-cart');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(850);await screen('combat-upgrade-transit');
+  await page.locator('.field[data-mode="battle"]').waitFor({timeout:3500});
+  s=await state();assert(s.station==='赤焰熔炉'&&s.boss===1380&&s.hp===100,'boss arrival');
+  await screen('combat-upgrade-forge');
   const phases=new Set();
-  while(s.mode==='battle'&&timeline.length<16){
-    phases.add(s.phase);
-    const word=s.words[0],previous=s.boss;
-    if(!timeline.length){
-      await press(word[0]);await press(word[1]);await ready();await wait(130);await screen('strike');
-      s=await finish(word.slice(2));
-      await wait(115);await screen('crit');
-    }else s=await finish(word);
-    assert(s.boss<previous,'missing damage '+word);
-    timeline.push(s.boss);
+  while(s.mode==='battle'&&s.words.length&&timeline.length<25){
+    phases.add(s.phase);const previous=s.boss;
+    s=await send(s.words[0]);assert(s.boss<previous,'missing boss damage');timeline.push(s.boss);
   }
-  assert(s.mode==='return'&&phases.size===3&&timeline.length>=8,'boss phase or defeat');
-  await wait(1240);await key('Space');await wait(2120);
-  s=await state();
-  assert(s.station==='晶矿前哨'&&s.hp===100,'cart loop');
-  const events=await main.evaluate(()=>window.events);
-  const clips=events.filter(e=>e[1]==='ended').map(e=>e[0]);
-  assert(clips.length===6+timeline.length&&events.length===clips.length*2,'playback '+JSON.stringify(events));
-  assert(clips[2]==='ability.wav'&&clips[6]==='victoryCrit.wav','cue selection');
-  assert(!errors.length,errors.join(', '));
-  return {timeline,clips,errors,station:s.station};
+  assert(s.boss===0&&phases.size===3&&timeline.length>=12,'boss phases or durability');
+  await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
+  // Wait for every serialized whole-word clip before the next reset stops speech.
+  await page.waitForFunction(n=>railTest.media.filter(x=>x[1]==='ended').length===n,words.length,{timeout:25000});
+  const observed=await page.evaluate(()=>railTest);
+  const clips=observed.media.filter(x=>x[1]==='ended').map(x=>x[0]);
+  assert(JSON.stringify(clips)===JSON.stringify(words),'whole-word speech order '+JSON.stringify({clips,words}));
+  assert(observed.media.length===words.length*3,'playback events '+JSON.stringify(observed.media));
+  assert(observed.contacts.includes('parry')&&observed.actions.includes('招架反击'),'missing visible counter');
+  assert(observed.cinematics===4,'three guards and boss executions');
+  await page.keyboard.press('Space');
+  await page.locator('.field[data-mode="battle"]').waitFor({timeout:3500});
+  s=await state();assert(s.station==='晶矿前哨'&&s.hp===100,'station loop');
+  await page.keyboard.press('Escape');
+  assert(!errors.length,errors.join('\n'));
+  const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;
+  const performance={frames:sorted.length,medianMs:round(sorted[Math.floor(sorted.length*.5)]),p95Ms:round(sorted[Math.floor(sorted.length*.95)]),meanMs:round(sorted.reduce((a,b)=>a+b,0)/sorted.length)};
+  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],clips,cinematics:observed.cinematics,performance,screens,errors,station:s.station};
 }

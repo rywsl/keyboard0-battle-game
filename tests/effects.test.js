@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {Particles,SwordTrail} from '../src/effects.js';
+
+const matrix=(mesh,id)=>{const m=new T.Matrix4();mesh.getMatrixAt(id,m);return m;};
+test('particle trajectory is independent of rendering step size',()=>{
+  const make=()=>{
+    const p=new Particles(new T.Scene());
+    p.items=[{id:0,origin:new T.Vector3(1,2,3),velocity:new T.Vector3(2,4,-1),t:0,duration:600,color:0xffffff,scale:.03}];
+    return p;
+  };
+  const a=make(),b=make();a.update(200);
+  for(let t=10;t<=200;t+=10)b.update(t);
+  assert.deepEqual(matrix(a.mesh,0).elements,matrix(b.mesh,0).elements);
+  const position=new T.Vector3().setFromMatrixPosition(matrix(a.mesh,0));
+  assert.ok(position.distanceTo(new T.Vector3(1.4,2.64,2.8))<1e-6);
+});
+test('particle pools expire, stay bounded and clear all visible instances',()=>{
+  const p=new Particles(new T.Scene());
+  for(let n=0;n<12;n++)p.burst(new T.Vector3(),0,0xffffff,64);
+  assert.ok(p.items.length<=480);assert.equal(new Set(p.items.map(x=>x.id)).size,p.items.length);
+  p.update(100);p.clear();
+  assert.equal(p.items.length,0);assert.ok(p.rings.every(r=>!r.mesh.visible));
+  const scale=new T.Vector3();
+  for(let id=0;id<p.max;id++){scale.setFromMatrixScale(matrix(p.mesh,id));assert.equal(scale.length(),0);}
+  p.burst(new T.Vector3(),0);p.update(1000);assert.equal(p.items.length,0);
+});
+test('sword ribbon is bounded, expires and clears on encounter reset',()=>{
+  const trail=new SwordTrail(new T.Scene()),base=new T.Vector3(),tip=new T.Vector3(0,2,0);
+  for(let t=0;t<300;t+=5)trail.update(t,base,tip,true);
+  assert.ok(trail.samples.length<=14);assert.ok(trail.geometry.drawRange.count<=78);
+  trail.update(500,base,tip,false);assert.equal(trail.geometry.drawRange.count,0);
+  trail.update(501,base,tip,true);trail.clear();assert.equal(trail.samples.length,0);assert.equal(trail.geometry.drawRange.count,0);
+});

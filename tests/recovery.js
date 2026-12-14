@@ -13,7 +13,7 @@ async page=>{
   report(await page.locator('.field').getAttribute('data-mode')==='dead','input restarted dead state');
   await page.locator('[data-start]').click();
   report(await page.locator('.armor b').textContent()==='100','retry HP');
-  report(await page.locator('.crown b').textContent()==='1080 / 1080','retry boss HP');
+  report(await page.locator('.crown b').textContent()==='1380 / 1380','retry boss HP');
   await page.keyboard.down('v');
   await page.locator('.field[data-open="true"]').waitFor();
   await page.keyboard.down('v');

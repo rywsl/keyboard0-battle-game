@@ -44,13 +44,13 @@ export class Sound {
     o.connect(amp);amp.connect(ctx.destination);o.start(t);o.stop(t+duration+.005);
   }
   event(e){
+    if(e.type==='reset'){this.stop();return;}
     if(e.type==='damage')this.tone(127,.24,.11,0,.32);
     if(e.type==='miss')this.tone(153,.12,.065,0,.44);
-    if(e.type!=='action')return;
-    if(e.danger){this.tone(920,.18,.065);this.tone(1220,.16,.04,.045);}
-    else this.tone(490+e.index*76,.085,.064);
-    this.tone(175,.07,.07,0,.36);
-    if(e.finish){
+    if(e.type==='parry'){this.tone(920,.18,.065);this.tone(1220,.16,.04,.045);}
+    if(e.type==='action')this.tone(490+e.index*76,.085,.034);
+    if(e.type==='hit'){this.tone(e.counter?210:175,.12,.09,0,.36);}
+    if(e.type==='word'){
       this.tone(180,.3,.14,0,.21);this.tone(740,.23,.069,.02,1);
       if(e.perfect){this.tone(988,.28,.06,.052,1);this.tone(1480,.32,.037,.087,1);}
       this.say(e.word,e.perfect);

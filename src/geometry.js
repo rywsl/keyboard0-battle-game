@@ -1,9 +1,43 @@
 import * as T from 'three';
+
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Geometry is baked once per rigid part. No draw call per panel, rivet or light.
-const coat=new T.MeshPhongMaterial({vertexColors:true,shininess:39,specular:0x464d58,flatShading:true});
+// A tile of brushed metal, chipped paint and grime. Project in part space
+// before merging, so detail remains pinned to every moving plate.
+function finish(){
+  let seed=21793;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const c=document.createElement('canvas');
+  c.width=c.height=512;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#eee';ctx.fillRect(0,0,512,512);
+  for(let i=0;i<3800;i++){
+    ctx.fillStyle=rand()<.52?'#ffffff10':'#24222108';
+    ctx.fillRect(rand()*512,rand()*512,rand()*84,rand()*1.25);
+  }
+  for(let i=0;i<1400;i++){
+    ctx.fillStyle=rand()>.42?'#0c0c0c14':'#fff4';
+    ctx.fillRect(rand()*512,rand()*512,rand()*2.2,rand()*2.6);
+  }
+  for(let i=0;i<65;i++){
+    const x=rand()*512,y=rand()*512;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+rand()*39-18,y+rand()*43);
+    ctx.strokeStyle='#36373320';ctx.lineWidth=rand()+.32;ctx.stroke();
+  }
+  const texture=new T.CanvasTexture(c);
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.anisotropy=4;
+  return texture;
+}
+const grain=finish();
+const coat=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.57,
+  roughness:.43,roughnessMap:grain,bumpMap:grain,bumpScale:.0007});
+const alloy=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.92,roughness:.27,bumpMap:grain,bumpScale:.0006});
+const darkMetal=new T.MeshStandardMaterial({vertexColors:true,metalness:.78,roughness:.39});
+const whiteCoat=new T.MeshPhysicalMaterial({vertexColors:true,map:grain,metalness:.24,roughness:.37,clearcoat:.25,clearcoatRoughness:.28});
 const led=new T.MeshBasicMaterial({vertexColors:true});
+const materials=[coat,led,alloy,darkMetal,whiteCoat];
 const shapes=new Map();
 function stock(key,build){
   if(!shapes.has(key)) shapes.set(key,build());
@@ -21,12 +55,30 @@ function paint(parent,shape,color,x,y,z,w,h,d,rx,ry,rz){
   const n=geo.attributes.position.count, colors=new Float32Array(n*3);
   for(let i=0;i<n;i++)c.toArray(colors,i*3);
   geo.setAttribute('color',new T.BufferAttribute(colors,3));
-  geo.deleteAttribute('uv');
+
   geo.scale(w,h,d);
   geo.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx||0,ry||0,rz||0,'YXZ')));
   geo.translate(x,y,z);
-  parent.userData.parts??=[[],[]];
-  parent.userData.parts[Number(color<0)].push(geo);
+  if(color>=0){
+    const p=geo.attributes.position,normal=geo.attributes.normal;
+    const uv=new Float32Array(n*2);
+    for(let i=0;i<n;i++){
+      const ax=Math.abs(normal.getX(i)),ay=Math.abs(normal.getY(i)),az=Math.abs(normal.getZ(i));
+      uv[2*i]=(ax>ay&&ax>az?p.getZ(i):p.getX(i))*.81;
+      uv[2*i+1]=(ay>ax&&ay>az?p.getZ(i):p.getY(i))*.81;
+    }
+    geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+  }else geo.deleteAttribute('uv');
+  let material=color<0?1:0;
+  if(color>=0){
+    const r=(color>>16&255)/255,g=(color>>8&255)/255,b=(color&255)/255;
+    const max=Math.max(r,g,b),min=Math.min(r,g,b);
+    if(max<.26)material=3;
+    else if(max-min<.13&&min>.68)material=4;
+    else if(max-min<.16&&min>.3)material=2;
+  }
+  parent.userData.parts??=materials.map(()=>[]);
+  parent.userData.parts[material].push(geo);
 }
 export function bake(root){
   root.traverse(g=>{
@@ -35,7 +87,9 @@ export function bake(root){
     parts.forEach((list,i)=>{
       if(!list.length)return;
       const geo=mergeGeometries(list);
-      const mesh=new T.Mesh(geo,i?led:coat);
+      const mesh=new T.Mesh(geo,materials[i]);
+      mesh.receiveShadow=i!==1;
+      mesh.castShadow=i!==1;
       g.add(mesh);
       for(const part of list)part.dispose();
     });
@@ -71,7 +125,7 @@ function shell(top,bottom,bevel){
   return geo;
 }
 export function armor(g,c,x,y,z,w,h,d,rz=0,top=1,bottom=1,rx=0,ry=0){
-  const shape=stock('p'+top+':'+bottom,()=>shell(top,bottom,.19));
+  const shape=stock('p'+top+':'+bottom,()=>shell(top,bottom,.095));
   paint(g,shape,c,x,y,z,w,h,d,rx,ry,rz);
 }
 export function shard(g,c,x,y,z,w,h,d,rz=0,rx=0,facets=5){

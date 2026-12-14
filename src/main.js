@@ -1,6 +1,7 @@
 import {Combat,isThreat,STATIONS} from './combat.js';
 import {World} from './world.js';
 import {Sound} from './sound.js';
+import {groupsFor} from './syllables.js';
 
 const q=s=>document.querySelector(s);
 const field=q('.field'), start=q('[data-start]'), boss=q('[data-boss]'), listen=q('[data-listen]'),
@@ -37,6 +38,7 @@ function reset(){
   q('.enemies').replaceChildren();
   field.removeAttribute('data-result');
   field.removeAttribute('data-action');
+  field.removeAttribute('data-contact');
   for(const b of game.bots){
     const el=q('#enemy').content.firstElementChild.cloneNode(true);
     el.classList.toggle('boss',b.boss);
@@ -59,9 +61,10 @@ function dispatch(){
       field.dataset.action='失误';
       flash(e.bot?nodes.get(e.bot).tag:title,[{translate:'-5px 0'},{translate:'5px 0'},{translate:'0 0'}],200);
     }
-    if(e.type==='action'){
-      field.dataset.action=e.action;
-      if(e.finish){
+    if(e.type==='action'||e.type==='counter')field.dataset.action=e.action;
+    if(e.type==='parry')field.dataset.contact='parry';
+    if(e.type==='damage')field.dataset.contact='damage';
+    if(e.type==='word'){
         field.dataset.result=e.perfect?'critical':'normal';
         result(e.word,e.perfect);
         if(e.bot.boss){
@@ -70,18 +73,18 @@ function dispatch(){
           text(amount,'−'+e.damage);
           flash(amount,[{opacity:1,marginTop:'0px'},{opacity:1,marginTop:'-22px',offset:.63},{opacity:0,marginTop:'-45px'}],565);
         }
-      }
     }
   }
   game.events.length=0;
 }
 function updateStatus(){
   const {mode,life,at,perfect,lock,slot,open,previous}=game;
-  const signature=[mode,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,
+  const signature=[mode,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
     previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.strike,isThreat(b,game.time)]).join()].join('|');
   if(signature===lastHUD)return;
   lastHUD=signature;
-  Object.assign(field.dataset,{mode,open,typed:at,perfect,locked:lock?.word??''});
+  Object.assign(field.dataset,{mode,open,typed:at,perfect,locked:lock?.word??'',
+    queued:game.queue.length,executed:game.executed,cinematic:!!game.cinematic,completed:game.completed});
   const paused=mode==='paused';
   pause.hidden=mode!=='battle'&&!paused;
   pause.setAttribute('aria-label',paused?'继续':'暂停');
@@ -97,31 +100,40 @@ function updateStatus(){
   q('.armor').classList.toggle('low',life<=30);
   if(game.station){
     const b=game.bots[0];
-    text(q('.crown b'),b.hp+' / 1080');
+    text(q('.crown b'),b.hp+' / '+b.maxHP);
     text(q('.crown small'),b.hp?b.pattern.name:'已击破');
     q('.crown-track').setAttribute('aria-valuenow',b.hp);
-    q('.crown-track i').style.width=q('.crown-track u').style.width=(b.hp/10.8)+'%';
+    q('.crown-track').setAttribute('aria-valuemax',b.maxHP);
+    q('.crown-track i').style.width=q('.crown-track u').style.width=(b.hp/b.maxHP*100)+'%';
   }
   for(const [b,{el,tag,label,meter}] of nodes){
     el.hidden=!b.hp;
     if(!b.hp)continue;
     const chosen=lock===b,danger=isThreat(b,game.time);
     const hit=b.pattern.count>1?' '+(b.strike+1)+'/'+b.pattern.count:'';
-    text(label,b.blocked?'已格挡':danger?b.pattern.name+hit:chosen?'锁定':'');
+    text(label,b.blocked?'招架 · 破绽':danger?b.attack.pattern.name+hit:chosen?'锁定':'');
     el.classList.toggle('picked',chosen);
     el.classList.toggle('free',!!lock&&!chosen);
     el.classList.toggle('ready',danger);
     el.classList.toggle('failed',chosen&&!perfect);
     el.classList.toggle('miss',chosen&&!slot&&previous?.action==='失误');
-    const chars=[...b.word].map((ch,i)=>{
-      const span=document.createElement('span');
-      span.textContent=ch;
-      span.className=!lock&&open&&!i?'initial':chosen&&i<at?'typed':chosen&&i===at?'current':'';
-      return span;
+    let offset=0;
+    const chars=groupsFor(b.word).map((part,group)=>{
+      const wrap=document.createElement('span');
+      wrap.className='syllable part-'+group;
+      if(chosen&&group<game.executed)wrap.classList.add('executed');
+      else if(chosen&&group<game.typedGroups)wrap.classList.add('queued');
+      for(const ch of part){
+        const i=offset++,span=document.createElement('span');
+        span.textContent=ch;
+        span.className=!lock&&open&&!i?'initial':chosen&&i<at?'typed':chosen&&i===at?'current':'';
+        wrap.append(span);
+      }
+      return wrap;
     });
     tag.replaceChildren(...chars);
     tag.setAttribute('aria-label',b.word+(chosen?'，已锁定，已输入 '+at+' 个字母':''));
-    meter.style.width=b.hp+'%';
+    meter.style.width=(b.hp/b.maxHP*100)+'%';
   }
   next.hidden=!(lock&&slot);
   if(!next.hidden){
@@ -133,8 +145,8 @@ function updateStatus(){
   if(mode==='return'){text(title,'战斗胜利');text(detail,game.completed+' 词');}
   else if(lock){
     text(title,'锁定 · '+lock.name);
-    text(detail,slot?(perfect?'零失误':'本词无暴击'):
-      previous?.action==='格挡'?'格挡成功':previous?.action==='失误'?'失误 · 重试':'蓄势');
+    text(detail,game.queue.length?'蓄势 · '+game.queue.length+' 拍':
+      slot?(perfect?'零失误':'本词无暴击'):'连击');
   }else{
     text(title,slot?game.living.length>1?'选择目标':'目标就绪':previous?.action==='失误'?'选择目标':'收剑');
     text(detail,slot?slot.danger?'格挡 · '+slot.danger.name:game.living.map(b=>b.word[0].toUpperCase()).join('  /  '):'蓄势');
@@ -142,12 +154,22 @@ function updateStatus(){
 }
 function project(){
   const {width:w,height:h}=world;
+  const occupied=[];
   for(const [b,{el}] of nodes){
     if(!b.hp)continue;
     const [x,y]=world.head(b);
     const inset=el.offsetWidth/2+6;
     const floor=b.boss?q('.crown').getBoundingClientRect().bottom+8:5;
-    place(el,clamp(x,inset,w-inset),Math.max(floor+el.offsetHeight,y-6));
+    const left=clamp(x,inset,w-inset),height=el.offsetHeight;
+    let bottom=Math.max(floor+height,y-6);
+    for(let i=0;i<occupied.length+1;i++){
+      const hit=occupied.find(r=>Math.abs(left-r.x)<(el.offsetWidth+r.w)/2+5&&bottom-height<r.bottom+6&&bottom>r.bottom-r.h-6);
+      if(!hit)break;
+      bottom=hit.bottom-hit.h-7;
+    }
+    bottom=Math.max(floor+height,bottom);
+    occupied.push({x:left,bottom,w:el.offsetWidth,h:height});
+    place(el,left,bottom);
   }
   if(!next.hidden){
     const [x,y]=world.keyPosition(game);
@@ -207,7 +229,7 @@ document.addEventListener('keydown',e=>{
   if(!/^[a-zA-Z]$/.test(e.key)||!game.open)return;
   e.preventDefault();
   sound.unlock();
-  // The previous rendered frame must already have offered the letter.
+  // The current word accepts pretyping. The simulation alone releases actions.
   sync();
   game.input(e.key.toLowerCase());
   dispatch();updateStatus();project();

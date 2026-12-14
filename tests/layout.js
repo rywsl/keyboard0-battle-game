@@ -2,7 +2,7 @@
 async page=>{
   const errors=[],violations=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const screen=async name=>page.screenshot({path:'output/'+name+'.png'});
+  const screen=async name=>page.screenshot({path:'output/playwright/'+name+'.png'});
   const collision=async label=>{
     const hits=await page.locator('main').evaluate(root=>{
       const names=['.stage','.armor','.prompt button:not([hidden])','.tools button:not([hidden])','.tag','.label:not(:empty)','.crown:not([hidden])','.key:not([hidden])','.action','.prompt strong','.prompt small'];
@@ -30,6 +30,21 @@ async page=>{
     await collision(w+' energy');
     await page.keyboard.press('Escape');
     await collision(w+' paused');
+    if([1366,320,667].includes(w)){
+      await page.reload();await page.locator('[data-start]').click();
+      for(let i=0;i<3;i++){
+        await page.locator('.field[data-open="true"]').waitFor({timeout:4000});
+        const before=await page.locator('.field').getAttribute('data-completed');
+        const word=await page.locator('.bot:not([hidden]) .tag').first().textContent();
+        await page.keyboard.type(word);
+        await page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,+before,{timeout:4000});
+      }
+      await page.locator('.field[data-cinematic="true"]').waitFor({timeout:1000});
+      const next=await page.locator('.bot:not([hidden]) .tag').first().textContent();
+      await page.keyboard.press(next[0]);await page.waitForTimeout(220);
+      await collision(w+' execution with next word');
+      await screen('verify-execution-'+w);
+    }
     await page.reload();
     await page.locator('[data-boss]').click();
     await page.keyboard.press('v');
@@ -37,5 +52,6 @@ async page=>{
     await collision(w+' boss');
     if(w===1366||w===320)await screen('verify-boss-'+w);
   }
+  if(errors.length||violations.length)throw Error(JSON.stringify({errors,violations}));
   return {errors,violations};
 }
