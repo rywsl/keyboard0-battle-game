@@ -135,4 +135,6 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename
 
 浏览器、页面及 CLI 需要提前可用。首次获取 CLI 可能联网。渲染检查会切换至独立测试页，重跑战斗前请先回到游戏首页。验证截图和导出模型放在忽略的 `output` 目录。测试结果、环境和覆盖边界见 `VERIFICATION.md`。
 
-本仓库按阶段提交。当前未配置 Git 远端，提交保存在本机。
+## 许可证
+
+《晶矿轨线》采用 [GNU 通用公共许可证第 2 版](LICENSE)（`GPL-2.0-only`，仅限第 2 版）。第三方依赖和素材保留各自的许可，来源与说明见 [THIRD_PARTY.md](THIRD_PARTY.md)。

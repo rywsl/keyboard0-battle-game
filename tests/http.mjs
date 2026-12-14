@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 
 const base=process.env.GAME_URL||'http://127.0.0.1:5187/';
-const files=['index.html','game.js','style.css','sky.png','three-license.txt','THIRD_PARTY.md','LICENSES/Kokoro-Apache-2.0.txt'];
+const files=['index.html','game.js','style.css','sky.png','LICENSE.txt','three-license.txt','THIRD_PARTY.md','LICENSES/Kokoro-Apache-2.0.txt'];
 for(const name of await readdir(new URL('../assets/opening/',import.meta.url)))files.push('opening/'+name);
 for(const path of files){
   const response=await fetch(new URL(path,base));
@@ -12,6 +12,7 @@ for(const path of files){
   if(path==='sky.png')assert.equal(response.headers.get('content-type'),'image/png');
   if(path.endsWith('.webp'))assert.equal(response.headers.get('content-type'),'image/webp');
   const actual=Buffer.from(await response.arrayBuffer());
+  if(path==='LICENSE.txt')assert.deepEqual(actual,await readFile(new URL('../LICENSE',import.meta.url)));
   const expected=await readFile(new URL('../dist/'+path,import.meta.url));
   assert.ok(actual.equals(expected),path+' differs');
   assert.equal(response.headers.get('content-length'),String(expected.length));
