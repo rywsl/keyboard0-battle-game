@@ -120,6 +120,14 @@ export class MotionBlurPass extends Pass {
 
 class ContactAO extends GTAOPass {
   setSize(w,h){super.setSize(Math.max(1,Math.round(w*.7)),Math.max(1,Math.round(h*.7)));}
+  render(renderer,...args){
+    // The beauty pass already rendered the animated shadow map. The normal
+    // prepass only needs depth and normals, not another full shadow draw.
+    const auto=renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate=false;
+    try{super.render(renderer,...args);}
+    finally{renderer.shadowMap.autoUpdate=auto;}
+  }
   _overrideVisibility(){
     this.scene.traverse(o=>{
       if(o.visible&&(o.isPoints||o.isLine||o.isSprite||o.isMesh&&o.material?.transparent)){

@@ -30,6 +30,11 @@ test('sword ribbon is bounded, expires and clears on encounter reset',()=>{
   const trail=new SwordTrail(new T.Scene()),base=new T.Vector3(),tip=new T.Vector3(0,2,0);
   for(let t=0;t<300;t+=5)trail.update(t,base,tip,true);
   assert.ok(trail.samples.length<=14);assert.ok(trail.geometry.drawRange.count<=78);
+  const uv=trail.geometry.attributes.uv;
+  assert.equal(uv.getX(0),0);assert.equal(uv.getX(1),1);
+  assert.ok(uv.getY(0)<uv.getY(2));
+  trail.update(360,base,tip,true);
+  assert.equal(trail.geometry.drawRange.count,0,'no ribbon spanning separate swings');
   trail.update(500,base,tip,false);assert.equal(trail.geometry.drawRange.count,0);
   trail.update(501,base,tip,true);trail.clear();assert.equal(trail.samples.length,0);assert.equal(trail.geometry.drawRange.count,0);
 });

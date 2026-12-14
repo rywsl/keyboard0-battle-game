@@ -69,26 +69,52 @@ export class Particles {
 
 export class SwordTrail {
   constructor(scene){
-    this.samples=[];this.vertices=new Float32Array(13*18);this.colors=new Float32Array(13*18);
+    this.samples=[];this.vertices=new Float32Array(13*18);this.uv=new Float32Array(13*12);
     this.geometry=new T.BufferGeometry();
     this.geometry.setAttribute('position',new T.BufferAttribute(this.vertices,3).setUsage(T.DynamicDrawUsage));
-    this.geometry.setAttribute('color',new T.BufferAttribute(this.colors,3).setUsage(T.DynamicDrawUsage));
-    this.mesh=new T.Mesh(this.geometry,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.63,
-      side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}));
+    this.geometry.setAttribute('uv',new T.BufferAttribute(this.uv,2).setUsage(T.DynamicDrawUsage));
+    // A thin hot rim and two afterimages on one swept surface. Keep the
+    // centre translucent so the guard and the pilot read through the arc.
+    this.mesh=new T.Mesh(this.geometry,new T.ShaderMaterial({
+      vertexShader:`
+        varying vec2 ribbon;
+        void main(){
+          ribbon=uv;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        varying vec2 ribbon;
+        void main(){
+          float x=ribbon.x,t=ribbon.y;
+          float edge=1.-smoothstep(.002,.035,abs(x-.978));
+          float streak=1.-smoothstep(.0,.014,abs(x-.78-.12*(1.-t)));
+          float wake=x*x*smoothstep(.0,.4,t);
+          vec3 light=vec3(.045,.64,1.35)*wake+vec3(1.,2.6,3.)*edge+vec3(.1,.6,.9)*streak;
+          gl_FragColor=vec4(light,t*t);
+        }`,
+      transparent:true,side:T.DoubleSide,forceSinglePass:true,depthWrite:false,blending:T.AdditiveBlending}));
     this.mesh.frustumCulled=false;scene.add(this.mesh);
   }
   clear(){this.samples=[];this.geometry.setDrawRange(0,0);}
+  vertex(i,p,tip,t){
+    (tip?p.tip:p.base).toArray(this.vertices,i*3);
+    this.uv[i*2]=tip;
+    this.uv[i*2+1]=1-(t-p.t)/135;
+  }
   update(t,base,tip,active){
     this.samples=this.samples.filter(p=>t-p.t<135);
-    if(active&&(!this.samples.length||t>this.samples.at(-1).t))this.samples.push({base:base.clone(),tip:tip.clone(),t});
+    const last=this.samples.at(-1);
+    if(active&&(!last||t>last.t)){
+      if(last&&t-last.t>55)this.samples.length=0;
+      this.samples.push({base:base.clone(),tip:tip.clone(),t});
+    }
     if(this.samples.length>14)this.samples.shift();
     let k=0;
     for(let i=1;i<this.samples.length;i++){
-      const a=this.samples[i-1],b=this.samples[i],fade=Math.max(0,1-(t-a.t)/135);
-      for(const v of [a.base,a.tip,b.tip,a.base,b.tip,b.base]){
-        v.toArray(this.vertices,k);this.colors[k]=.2*fade;this.colors[k+1]=1.7*fade;this.colors[k+2]=2.4*fade;k+=3;
-      }
+      const a=this.samples[i-1],b=this.samples[i];
+      this.vertex(k++,a,0,t);this.vertex(k++,a,1,t);this.vertex(k++,b,1,t);
+      this.vertex(k++,a,0,t);this.vertex(k++,b,1,t);this.vertex(k++,b,0,t);
     }
-    this.geometry.setDrawRange(0,k/3);this.geometry.attributes.position.needsUpdate=true;this.geometry.attributes.color.needsUpdate=true;
+    this.geometry.setDrawRange(0,k);this.geometry.attributes.position.needsUpdate=true;this.geometry.attributes.uv.needsUpdate=true;
   }
 }
