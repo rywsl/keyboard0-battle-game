@@ -29,13 +29,17 @@ npm run dev
 - 停止输入时敌人继续攻击。Esc 或右下角按钮暂停，切换到后台会自动暂停。
 - 机体生命耗尽后点击重新挑战。最后一击至收翼坐稳约 3 秒。坐稳后按空格，约 5 秒穿过隧道、到站并跃下矿车，落地才开始下一场战斗。
 - 首领可从首页直达。长血条持续战，65% 和 30% 血量阈值切换招式。没有锁血或固定完成词数。
-- 右下角提供试听与静音。只播放预生成单词，程序不请求麦克风权限。
+- 右下角提供试听与静音。语音只读预生成的整词；环境声、战斗音效与警报在本机合成，不请求麦克风权限。
 
 ## 本阶段范围
 
 包含两站循环、侧翼守卫、远程压制守卫、重击守卫、首领三种招式、机体血条、关节动作、剑光拖尾、火花碎屑和冲击环。守卫约需 2–3 个完美词，首领按血量变招，不设置锁血或固定词数。
 
 选词时从肩后观察，连击时沿左右弧线跟进到侧前方，腾空转身和斩杀收势会露出面甲。镜头按整词连贯移动，音节仍单独驱动动作。跟随系统的“减少动态效果”偏好时，战斗改用稳定的后方视角，并关闭动态模糊和震动。
+
+展翼突进先收拢翼片再拍翼，喷口和六个翼尖分别带出蓝白尾迹；接触时才出现冲击环和局部闪光。钢板接收机翼、脚甲、车体的动态投影，金属反射按主光遮蔽程度衰减。脚底与车轮的接触阴影共用一批实例。
+
+晶矿前哨有冷蒸汽与晶尘，赤焰熔炉有双闸岩浆、熔壳和火星。发车时琥珀灯沿轨道亮起、短鸣两声，进站转为青色、提示一声。首领两次变招都会触发红灯、警报与岩浆涌动。整词播报时机械声、熔炉声和警报自动降低，队列读完再恢复。减少动态效果时关闭上浮粒子和熔炉激涌，警灯改为缓亮缓灭。
 
 实现时采用守卫 230 HP、首领 1380 HP、完美词基础总伤害 82、普通词 54、招架反击额外 18 的调试数值。它们用于落实战斗时长目标，仍需长期平衡测试。新交互记录在 `reference/combat-v2.md`。原始 `reference/interaction-v1.html` 和 `reference/README.md` 保留冻结版本。
 
@@ -51,13 +55,14 @@ npm run dev
 | `src/rendering.js` | 多重采样 HDR、接触阴影、动态模糊、辉光、调色与 SMAA |
 | `src/motion.js`、`src/camera.js`、`src/world.js` | 动作节拍、镜头避挡、登车与跨站时序 |
 | `src/mine.js`、`src/grounding.js`、`src/effects.js` | 两站与隧道、脚底与车轮接触阴影、粒子池和剑光 |
+| `src/atmosphere.js`、`src/signals.js`、`src/propulsion.js`、`src/fx-batch.js` | 熔岩与蒸汽、轨旁信号、翼尖与喷口尾焰、实例批次 |
 | `src/main.js`、`src/style.css` | 键盘门控、世界坐标键帽、HUD 与自适应布局 |
 | `src/lexicon.json`、`src/syllables.js` | 已核验单词、大纲印刷页码和拼写分组 |
-| `assets/voice`、`src/sound.js` | 整词播报和合成战斗音效 |
+| `assets/voice`、`src/sound.js`、`src/soundscape.js` | 整词播报、合成音效、环境及警报混音 |
 | `reference` | 原型冻结快照与已确认形象参考 |
 | `tests` | 状态机及真实浏览器回归 |
 
-词纲、语音与依赖来源见 `THIRD_PARTY.md`。语音生成工具只用于构建资源，运行游戏不加载语音模型。遵循用户要求，本次没有听取或转录音频内容，声音验证限于文件存在和浏览器播放事件。播报风格仍需玩家实际试听判断。
+词纲、语音与依赖来源见 `THIRD_PARTY.md`。语音生成工具只用于构建资源，运行游戏不加载语音模型。遵循用户要求，本次没有听取或转录音频内容，声音验证限于资源响应、播放事件和合成及混音控制参数。播报风格仍需玩家实际试听判断。
 
 ## 验证
 
@@ -79,6 +84,7 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/recovery.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/rendering-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/direction-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/atmosphere-browser.js
 ```
 
 浏览器、页面及 CLI 需要提前可用。首次获取 CLI 可能联网。渲染检查会切换至独立测试页，重跑战斗前请先回到游戏首页。验证截图和导出模型放在忽略的 `output` 目录。测试结果、环境和覆盖边界见 `VERIFICATION.md`。
