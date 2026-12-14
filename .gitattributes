@@ -1,0 +1,4 @@
+* text=auto eol=lf
+reference/interaction-v1.html -text
+*.png binary
+*.wav binary
