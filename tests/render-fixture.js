@@ -115,7 +115,7 @@ function studio(){
 }
 function arena(){
   const opening=query.has('opening');
-  const world=new World(canvas,{opening}),game=new Combat(()=>.31);
+  const world=new World(canvas,{opening}),game=new Combat(()=>.31,()=>.99);
   if(!opening)game.start();
   game.step(16);world.update(game,16);
   // Test-only visibility probe. Don't charge the game for triangle raycasts.

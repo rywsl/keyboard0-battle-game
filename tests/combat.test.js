@@ -152,7 +152,7 @@ test('queued syllables are reinterpreted as parries when a threat appears',()=>{
   g.step(200);assert.equal(g.life,100);
 });
 test('the swing redirects an unspent strike, counters the attacker and keeps the word on its owner',()=>{
-  const g=new Combat();g.start();
+  const g=new Combat(undefined,()=>.99);g.start();
   const [attacker,,owner]=g.bots;
   g.step(1700); // telegraphed, 30 ms before the actual swing
   for(const c of 'pro')g.input(c);
@@ -224,7 +224,7 @@ test('execution permits exactly the next word queue and waits for cinematic end'
   g.step(310);assert.equal(g.cinematic,null);assert.ok(g.executed>0);
 });
 test('three tactical roles, unique initials and ordinary enemies take 2-3 perfect words',()=>{
-  const g=new Combat(()=>.35);g.start();
+  const g=new Combat(()=>.35,()=>.35);g.start();
   assert.deepEqual(g.bots.map(b=>b.role),['flank','suppress','heavy']);
   for(const bot of [...g.bots]){
     let n=0;
@@ -234,10 +234,17 @@ test('three tactical roles, unique initials and ordinary enemies take 2-3 perfec
   until(g,()=>g.mode==='won');g.depart();g.step(RAIL.ride);
   assert.equal(g.station,1);assert.equal(g.life,100);
 });
-test('flanker moves around unselected target and suppression remains ranged',()=>{
-  const g=new Combat();g.start();g.input('p');g.step(10);
-  assert.equal(g.bots[0].position.z,1.05);assert.equal(g.bots[0].position.x,-3.8);
-  assert.equal(g.bots[1].position.z,-4.1);
+test('flanker circles behind a pilot facing the heavy while suppression stays ranged',()=>{
+  const g=new Combat();g.start();g.input('p');
+  const [flank,ranged,heavy]=g.bots.map(b=>b.position),h=g.hero;
+  const start={...flank};
+  g.step(10);assert.deepEqual(flank,start);
+  g.step(1590);
+  const front=(flank.x-h.x)*Math.sin(h.facing)-(flank.z-h.z)*Math.cos(h.facing);
+  assert.ok(front<-1.5);
+  assert.ok(Math.hypot(ranged.x-h.x,ranged.z-h.z)>4.7);
+  assert.ok(heavy.x<3.4);
+  assert.ok(h.x>-3);
 });
 test('boss switches by health and keeps already committed attacks intact',()=>{
   const g=new Combat();g.start(1);g.step(1400);
@@ -247,7 +254,7 @@ test('boss switches by health and keeps already committed attacks intact',()=>{
   g.bots[0].hp=410;g.phase(g.bots[0]);assert.equal(g.bots[0].pattern,PHASES[2]);
 });
 test('boss sustains long battle and complete station loop survives',()=>{
-  const g=new Combat(()=>.65);g.start(1);const phases=new Set();
+  const g=new Combat(()=>.65,()=>.65);g.start(1);const phases=new Set();
   while(g.mode==='battle'&&g.living.length&&g.completed<30){phases.add(g.bots[0].pattern);playWord(g);}
   assert.ok(g.cinematic);assert.equal(phases.size,3);assert.ok(g.completed>=12);
   until(g,()=>g.mode==='won');g.depart();g.step(RAIL.ride);assert.equal(g.station,0);

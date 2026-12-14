@@ -114,7 +114,7 @@ test('mute, hidden tab and reset silence already scheduled signals; no stale ala
 
 // Drive the real combat clock; inspect node scheduling only.
 function encounter(t){
-  const s=start(t),m=s.mix,g=new Combat(()=>.31),log=[];
+  const s=start(t),m=s.mix,g=new Combat(()=>.31,()=>.99),log=[];
   g.start();
   function step(ms,letters=''){
     for(const c of letters)g.input(c);

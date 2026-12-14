@@ -55,13 +55,13 @@ test('a parry stops only its own hit, not the second thrust or the next guard',(
   assert.equal(g.lock.word,'protect');
 });
 
-test('all three overload hits can be parried with three separate syllables',()=>{
+test('late inputs still parry each overload hit when there is no time to clear the arc',()=>{
   const g=new Combat();g.start(1);
   const b=g.bots[0];b.hp=414;g.phase(b);
   for(const part of ['vic','to','ry']){
-    g.step(b.due-g.time-180);
+    g.step(b.due-g.time-60);
     for(const c of part)assert.ok(g.input(c));
-    g.step(290);
+    g.step(170);
   }
   for(const type of ['enemySwing','enemyContact','parry','counter'])
     assert.equal(g.events.filter(e=>e.type===type).length,3);
