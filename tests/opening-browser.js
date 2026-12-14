@@ -13,11 +13,18 @@ async page=>{
     await page.waitForFunction(()=>document.querySelector('.field').dataset.open==='false');
     check(await hidden('.armor')&&await hidden('.tag'),'premature HUD');
     check(await page.locator('.mast h1').textContent()==='晶矿轨线','missing title');
+    check(await page.locator('.prompt button').count()===1&&
+      await page.getByRole('button',{name:'开始游戏'}).isVisible(),'expected only the start action');
+    check(await page.locator('[data-boss]').count()===0,'boss shortcut still present');
     await page.keyboard.press('a');await mode('idle');
   };
-  const start=async boss=>{
+  const checkOutpost=async()=>{
+    check(await page.locator('.station').textContent()==='晶矿前哨'&&
+      await page.locator('.bot:visible').count()===3&&await hidden('.crown'),'skipped first station');
+  };
+  const start=async input=>{
     await title();
-    if(!boss)await page.screenshot({path:'output/playwright/opening-title.png'});
+    if(input==='click')await page.screenshot({path:'output/playwright/opening-title.png'});
     await page.evaluate(()=>{
       const f=document.querySelector('.field');
       const sample=window.sample={frames:[],leaks:0};
@@ -38,9 +45,10 @@ async page=>{
         requestAnimationFrame(frame);
       }
     });
-    await page.locator(boss?'[data-boss]':'[data-start]').click();
+    if(input==='click')await page.locator('[data-start]').click();
+    else await page.keyboard.press(input);
     await mode('intro');
-    await page.keyboard.type(boss?'victory':'ability');
+    await page.keyboard.type('ability');
     await page.keyboard.press('Escape');
     await mode('intro');
     await mode('battle');
@@ -53,23 +61,26 @@ async page=>{
         hp:f.querySelector('.armor b').textContent,typed:f.dataset.typed,open:f.dataset.open};
     });
     check(summary.elapsed>=1470&&summary.elapsed<1900&&summary.leaks===0,'intro '+JSON.stringify(summary));
-    check(summary.words===(boss?1:3)&&summary.hp==='100'&&summary.typed==='0'&&summary.open==='true','landing');
+    check(summary.hp==='100'&&summary.typed==='0'&&summary.open==='true','landing');
+    await checkOutpost();
     check(await hidden('.mast')&&!await hidden('.armor')&&!await hidden('.tag'),'HUD handoff');
-    await page.screenshot({path:'output/playwright/opening-'+(boss?'boss':'outpost')+'.png'});
-    await page.keyboard.press(boss?'v':'a');
+    if(input==='click')await page.screenshot({path:'output/playwright/opening-outpost.png'});
+    await page.keyboard.press('Space');
+    await page.keyboard.press('a');
     check(await page.locator('.field').getAttribute('data-typed')==='1','first input dropped');
     return summary;
   };
-  const outpost=await start(false),forge=await start(true);
+  const click=await start('click'),space=await start('Space');
   try{
     await page.emulateMedia({reducedMotion:'reduce'});
     await title();
     await page.keyboard.press('Enter');
     check(await page.locator('.field').getAttribute('data-mode')==='battle','reduced motion');
+    await checkOutpost();
   }finally{
     await page.emulateMedia({reducedMotion:'no-preference'});
     await page.goto(home);
   }
   check(!errors.length,errors.join('\n'));
-  return {outpost,forge,reduced:true,errors};
+  return {click,space,reduced:true,errors};
 }

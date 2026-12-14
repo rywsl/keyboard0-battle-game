@@ -19,7 +19,20 @@ async page=>{
     });
     if(hits.hits.length||hits.overflow)violations.push([label,hits]);
   };
-  for(const [w,h] of [[1366,768],[1024,700],[736,540],[571,415],[320,500],[390,820],[667,375],[1920,1080]]){
+  const playOutpost=async limit=>{
+    await page.reload();
+    await page.locator('[data-start]').click();
+    await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
+    const tags=page.locator('.bot:not([hidden]) .tag');
+    for(let i=0;i<limit&&await tags.count();i++){
+      await page.locator('.field[data-open="true"]').waitFor({timeout:4000});
+      const before=await page.locator('.field').getAttribute('data-completed');
+      await page.keyboard.type(await tags.first().textContent());
+      await page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,+before,{timeout:4000});
+    }
+  };
+  const sizes=[[1366,768],[1024,700],[736,540],[571,415],[320,500],[390,820],[667,375],[1920,1080]];
+  for(const [w,h] of sizes){
     await page.setViewportSize({width:w,height:h});
     await page.reload();
     await page.waitForTimeout(300);
@@ -34,25 +47,24 @@ async page=>{
     await page.keyboard.press('Escape');
     await collision(w+' paused');
     if([1366,320,667].includes(w)){
-      await page.reload();await page.locator('[data-start]').click();
-      for(let i=0;i<3;i++){
-        await page.locator('.field[data-open="true"]').waitFor({timeout:4000});
-        const before=await page.locator('.field').getAttribute('data-completed');
-        const word=await page.locator('.bot:not([hidden]) .tag').first().textContent();
-        await page.keyboard.type(word);
-        await page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,+before,{timeout:4000});
-      }
+      await playOutpost(3);
       await page.locator('.field[data-cinematic="true"]').waitFor({timeout:1000});
       const next=await page.locator('.bot:not([hidden]) .tag').first().textContent();
       await page.keyboard.press(next[0]);await page.waitForTimeout(220);
       await collision(w+' execution with next word');
       await screen('verify-execution-'+w);
     }
-    await page.reload();
-    await page.locator('[data-boss]').click();
-    await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
-    await page.keyboard.press('v');
-    await page.waitForTimeout(630);
+  }
+  // Reach the boss once by rail, then check the same lock at every size.
+  await playOutpost(14);
+  await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
+  await page.keyboard.press('Space');
+  await page.locator('.field[data-mode="battle"] .crown').waitFor({timeout:7500});
+  await page.keyboard.press('v');
+  await page.locator('.boss.picked').waitFor({timeout:1000});
+  for(const [w,h] of sizes){
+    await page.setViewportSize({width:w,height:h});
+    await page.waitForTimeout(180);
     await collision(w+' boss');
     if(w===1366||w===320)await screen('verify-boss-'+w);
   }

@@ -5,7 +5,7 @@ import {groupsFor} from './syllables.js';
 import {seatWord} from './word-placement.js';
 
 const q=s=>document.querySelector(s);
-const field=q('.field'), start=q('[data-start]'), boss=q('[data-boss]'),
+const field=q('.field'), start=q('[data-start]'),
   volume=q('[data-volume]'),pause=q('[data-pause]'), next=q('.next'), cap=q('.key'),
   pace=q('.pace i'), title=q('.prompt strong'),detail=q('.prompt small'), outcome=q('.outcome');
 const sound=new Sound(),game=new Combat();
@@ -88,9 +88,8 @@ function updateStatus(){
   pause.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M8 5v14M16 5v14');
   q('.overlay').hidden=!paused&&mode!=='dead';
   text(q('.overlay'),paused?'暂停':'机体损毁');
-  boss.hidden=mode!=='idle'&&mode!=='intro';
   start.hidden=!['idle','intro','dead','won'].includes(mode);
-  start.disabled=boss.disabled=mode==='intro';
+  start.disabled=mode==='intro';
   text(start,mode==='won'?(game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始游戏');
   text(q('.armor b'),life);
   q('.armor div').setAttribute('aria-valuenow',life);
@@ -196,13 +195,13 @@ function draw(){
   project();
   requestAnimationFrame(draw);
 }
-function run(station=game.station){
+function run(){
   sound.unlock();
   if(game.mode==='won')game.depart();
   else if(game.mode==='dead')game.start();
   else if(game.mode==='idle'){
     last=performance.now();
-    game.start(station,{intro:!reduced});
+    game.start(0,{intro:!reduced});
   }
   dispatch();updateStatus();
 }
@@ -215,8 +214,7 @@ volume.onclick=()=>{
   volume.setAttribute('aria-pressed',sound.enabled);
 };
 pause.onclick=toggle;
-start.onclick=()=>run();
-boss.onclick=()=>run(1);
+start.onclick=run;
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.repeat||e.altKey||e.metaKey||e.ctrlKey)return;
   if(game.mode==='idle'&&(e.code==='Space'||e.key==='Enter')&&!e.target.closest('button')){

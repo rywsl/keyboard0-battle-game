@@ -5,14 +5,25 @@ async page=>{
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width:1280,height:720});
   await page.reload();
-  await page.locator('[data-boss]').click();
+  await page.locator('[data-start]').click();
   await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
+  report(await page.locator('.station').textContent()==='晶矿前哨','wrong starting station');
+  const tags=page.locator('.bot:not([hidden]) .tag');
+  for(let n=0;n<14&&await tags.count();n++){
+    await page.locator('.field[data-open="true"]').waitFor({timeout:4000});
+    await page.keyboard.type(await tags.first().textContent());
+    await page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,n,{timeout:4000});
+  }
+  await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
+  await page.keyboard.press('Space');
+  await page.locator('.field[data-mode="battle"] .crown').waitFor({timeout:7500});
   await page.locator('.field[data-mode="dead"]').waitFor({timeout:27000});
   report(await page.locator('.armor b').textContent()==='0','HP did not reach zero');
   report(await page.locator('.next').isHidden(),'key remained after death');
   await page.keyboard.press('v');
   report(await page.locator('.field').getAttribute('data-mode')==='dead','input restarted dead state');
   await page.locator('[data-start]').click();
+  report(await page.locator('.station').textContent()==='赤焰熔炉','retry changed stations');
   report(await page.locator('.armor b').textContent()==='100','retry HP');
   report(await page.locator('.crown b').textContent()==='1380 / 1380','retry boss HP');
   await page.keyboard.down('v');
