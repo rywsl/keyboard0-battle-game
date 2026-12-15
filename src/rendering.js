@@ -50,10 +50,12 @@ void main(){
   for(int i=0;i<10;i++){
     float offset=(float(i)+0.5)/10.0-0.5;
     vec2 uv=clamp(vUv+velocity*offset,0.5/resolution,1.0-0.5/resolution);
-    vec4 neighbor=texture2D(tVelocity,uv);
+    // Adjacent pixels can take the early return above. Neither single-level
+    // render target needs implicit gradients from those missing neighbours.
+    vec4 neighbor=textureLod(tVelocity,uv,0.);
     float weight=(1.0-abs(offset))*exp(-abs(neighbor.z-movement.z)/max(0.16,movement.z*0.018));
     weight*=neighbor.w;
-    result+=texture2D(tDiffuse,uv).rgb*weight;total+=weight;
+    result+=textureLod(tDiffuse,uv,0.).rgb*weight;total+=weight;
   }
   gl_FragColor=vec4(result/total,center.a);
 }`;
