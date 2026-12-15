@@ -390,7 +390,8 @@ export class World {
     const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
     root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight-.44*beat.dive*pulse-.17*beat.chase*beat.cut;
     root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21+.31*beat.chase*beat.swing-.54*side*slip;
-    stride(r,ms,this.snap||flight>.08||descent>0||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3);
+    const resetStride=this.snap||flight>.08||descent>0||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3;
+    stride(r,ms,resetStride,g.mode==='explore');
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
     const progress=deviceProgress(g.roam);

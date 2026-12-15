@@ -169,18 +169,18 @@ function groundPose(r){
 }
 
 // Measure the actual bones in world space, not just the IK targets.
-function travel(r,speed,bearing=0,fps=60){
+function travel(r,speed,bearing=0,fps=60,exploring=r.id==null){
   const ms=1000/fps;
   r.root.rotation.y=.73;
   const axis=V(0,1,0),yaw=r.frame.rotation.y+r.root.rotation.y;
   const dir=V(Math.sin(bearing),0,-Math.cos(bearing)).applyAxisAngle(axis,yaw);
   const right=V(1,0,0).applyAxisAngle(axis,yaw);
-  stride(r,ms,true);
+  stride(r,ms,true,exploring);
   const previous=[null,null],contacts=[0,0];
   let lift=0,air=0,reach=0,opposed=0;
   for(let frame=0;frame<fps*3;frame++){
     r.root.position.addScaledVector(dir,speed/fps);
-    stride(r,ms);groundPose(r);
+    stride(r,ms,false,exploring);groundPose(r);
     if(frame<fps)continue;
     r.root.updateMatrixWorld(true);
     if(!r.gait.feet.some(f=>f.planted))air++;
@@ -221,6 +221,7 @@ test('all chassis plant their boots and bring the opposite wrist forward; runnin
     if(id<0){
       assert.ok(run.reach>walk.reach+.1);
       assert.ok(travel(r,pace.sprint).air>run.air);
+      assert.ok(travel(r,pace.walk,0,60,false).air>5,'combat still runs at 5 m/s');
     }
     for(const bearing of [Math.PI/2,-Math.PI/2,Math.PI])travel(r,pace.run,bearing);
   }

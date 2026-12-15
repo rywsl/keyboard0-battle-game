@@ -106,8 +106,7 @@ export function duty(id,seconds){
     y:.46+.23*Math.sin(seconds*1.6),task:'siphon'};
 }
 
-// A normal 39.6 m approach still takes nine seconds: 2.3 m/s on foot,
-// a one-second blend centred at 2 s, then a sustained 5 m/s run.
+// Sample the walk-to-run blend at the midpoint of each simulation step.
 function advancePilot(h,r,ms,yaw){
   if(Math.abs(angleDelta(yaw,r.heading))>2.1)r.travel=r.sprint=0;
   r.heading=yaw;

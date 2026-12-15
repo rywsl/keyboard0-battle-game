@@ -3,9 +3,9 @@
 export const RAIL={board:2200,ride:5000,brake:3100,length:48,z:4.25,floor:.43,seatZ:.36};
 export const INTRO_MS=1500;
 
-// The simulation and the gait blend share the same speed thresholds (m/s).
+// The simulation and the gait blend share exploration speeds (m/s).
 // Enemy indices follow the station roster; pursuit timings are in seconds.
-export const pilotPace={walk:2.3,run:5,sprint:8.4};
+export const pilotPace={walk:5,run:6.5,sprint:8.4};
 export const crewPaces=[
   {walk:2.3,run:4.65,hold:.32,full:.8},
   {walk:1.65,run:2.86,hold:.48,full:1.14},

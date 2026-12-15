@@ -13,7 +13,7 @@ function arrive(station=0){
   return g;
 }
 
-test('a 9 second walk, not a clock or a work route, trips each station alarm',()=>{
+test('a 6.55 second approach, not a clock or a work route, trips each station alarm',()=>{
   for(const station of [0,1]){
     const g=arrive(station);
     const positions=g.bots.map(b=>({...b.position}));
@@ -26,8 +26,9 @@ test('a 9 second walk, not a clock or a work route, trips each station alarm',()
       assert.equal(g.input(b.word[0]),false);
     }
     g.roam.keys.add('KeyW');
-    g.step(8999);
+    g.step(6553);
     assert.equal(g.mode,'explore');
+    assert.ok(g.hero.z>LINE&&g.hero.z-LINE<.0065);
     g.step(1);
     assert.equal(g.mode,'alert');
     assert.equal(g.roam.keys.size,0);
@@ -50,24 +51,27 @@ test('hold to walk, ease into a run, sprint on demand and restart on foot',()=>{
     const z=g.hero.z;g.step(ms);
     return +((z-g.hero.z)*1000/ms).toFixed(3);
   };
-  assert.equal(pace(1500),2.3);
+  const walk=pace(1500);
+  assert.equal(walk,5);
   const ramp=Array.from({length:10},()=>pace(100));
-  assert.ok(ramp.every((speed,i)=>speed>(ramp[i-1]??2.3)&&speed<5));
-  assert.equal(pace(500),5);
+  const run=pace(500);
+  assert.equal(run,walk*1.3);
+  assert.ok(ramp.every((speed,i)=>speed>(ramp[i-1]??walk)&&speed<run));
   r.keys.add('ShiftRight');g.step(440);
   assert.equal(pace(200),8.4);
   r.keys.delete('ShiftRight');g.step(440);
-  assert.equal(pace(200),5);
+  assert.equal(pace(200),run);
   r.keys.clear();assert.equal(pace(80),0);
-  r.keys.add('KeyW');assert.equal(pace(300),2.3);
-  g.step(2400);r.keys.clear();r.keys.add('KeyS');
-  assert.equal(pace(100),-2.3);
+  r.keys.add('KeyS');assert.equal(pace(300),-walk);
+  g.step(2400);assert.equal(pace(100),-run);
+  r.keys.clear();r.keys.add('KeyW');
+  assert.equal(pace(100),walk);
 });
 
 test('movement follows heading, is paused, collides with cargo and cannot skip the return gate',()=>{
   const g=arrive(),r=g.roam;
-  r.yaw=Math.PI/2;r.keys.add('KeyW');g.step(2300);
-  assert.ok(r.moved&&g.hero.x>5.9&&Math.abs(g.hero.z-PORT)<1e-6);
+  r.yaw=Math.PI/2;r.keys.add('KeyW');g.step(1200);
+  assert.ok(r.moved&&Math.abs(g.hero.x-6)<1e-6&&Math.abs(g.hero.z-PORT)<1e-6);
   r.yaw=0;r.keys.add('ShiftLeft');g.step(2000);
   assert.ok(Math.abs(g.hero.z-38.88)<.001);
   assert.equal(r.travel,0);assert.equal(r.sprint,0);

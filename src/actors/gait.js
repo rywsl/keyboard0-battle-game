@@ -4,7 +4,9 @@ import {angleDelta,crewPaces,ease,pilotPace} from '../motion.js';
 // Step length, stance width and the speed range for a running posture.
 // The two foundry rigs have similar legs, but the loaded carrier takes
 // slower, longer steps. Distances are in metres, speeds in metres/second.
-const pilot={size:1,width:.32,...pilotPace};
+// Combat and boarding still use the original movement thresholds.
+const pilot={size:1,width:.32,walk:2.3,run:5};
+const roaming={...pilot,...pilotPace};
 const crews=[
   {size:1,width:.48,...crewPaces[0]},
   {size:1.18,width:.47,...crewPaces[1]},
@@ -14,13 +16,12 @@ const crews=[
 const tau=2*Math.PI;
 const mix=(a,b,t)=>a+(b-a)*t;
 
-export function stride(r,ms,reset=false){
+export function stride(r,ms,reset=false,exploring=false){
   const p=r.root.position;
   const yaw=r.root.rotation.y+r.frame.rotation.y;
   const fresh=!r.gait;
-  const g=r.gait??={
-    profile:crews[r.id]??pilot,previous:new Vector3(),feet:[{},{}]
-  };
+  const g=r.gait??={previous:new Vector3(),feet:[{},{}]};
+  g.profile=crews[r.id]??(exploring?roaming:pilot);
   const dx=p.x-g.previous.x,dz=p.z-g.previous.z;
   const distance=Math.hypot(dx,dz);
   g.previous.copy(p);
@@ -62,11 +63,16 @@ export function stride(r,ms,reset=false){
   // Lengthen the flight phase at speed instead of cycling the legs faster
   // than the chassis can carry them. A sidestep has a shorter contact patch.
   const lateral=Math.abs(g.lateral);
-  const step=(.56*size+.24*speed)*(1-.2*lateral);
+  // At 5 m/s the old running stride would leave both boots airborne.
+  // Keep the walk inside the leg's reach, opening up again for Shift.
+  const cruise=g.profile===roaming;
+  const extension=cruise?mix(.16,.24,ease(speed,run,roaming.sprint)):.24;
+  const step=(.56*size+extension*speed)*(1-.2*lateral);
   // Short double support at a walk, a true flight interval at a run.
   // Limit the side reach so neither ankle crosses the centreline.
   g.width=width+.145*size*lateral;
-  const support=Math.min((1.08-.22*g.run)*step,(1.155+.115*g.run)*size,
+  const reach=cruise?1.39:(1.155+.115*g.run)*size;
+  const support=Math.min((1.08-.22*g.run)*step,reach,
     Math.min(2*(g.width-.15*size),.79*size)/Math.max(.01,lateral));
   g.phase=(g.phase+Math.min(distance,.009*ms)/(2*step))%1;
   g.halfStance=support/(4*step);
