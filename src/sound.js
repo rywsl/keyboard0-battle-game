@@ -77,11 +77,12 @@ export class Sound {
     this.syncClip();
   }
   event(e){
+    const retry=e.type==='reset'&&this.mode==='dead'&&this.station===e.station;
     if(e.type==='reset'||e.type==='arrival')this.station=e.station;
     if(e.type==='reset'||e.type==='dead')this.stop();
-    // Landing emits reset and explore together. Keep the destination ambience
-    // that already began under the brakes; the next mode fades out the cart.
-    if(e.type==='reset'&&e.transfer&&this.mode==='arrival')return;
+    // Landing and retry emit reset and explore together. Crossfade directly
+    // from the cart or defeat cue without briefly muting the entire mix.
+    if(retry||e.type==='reset'&&e.transfer&&this.mode==='arrival')return;
     if(['reset','intro','explore','alert','battle','paused','dead','return','won','depart','arrival'].includes(e.type)){
       this.mode=e.type==='reset'?'idle':e.type;
       this.syncMix();

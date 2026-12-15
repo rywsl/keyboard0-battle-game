@@ -166,7 +166,7 @@ test('pause during a crossfade stops outgoing music and resumes only the current
   s.setHidden(true);s.setHidden(false);
   assert.ok(Math.abs(m.loops.get('skirmish').source.offset-fight.offset-1.25)<1e-6);
   s.event({type:'dead'});
-  assert.equal(m.loops.size,0);
+  assert.deepEqual([...m.loops.keys()],['mill']);
   assert.equal(m.pausedAt.size,0);
 });
 
@@ -226,7 +226,7 @@ test('mute, hidden tab and reset silence already scheduled signals; no stale ala
   assert.ok(old.paused&&s.current===null&&s.mix.master.gain.value===0);
   s.event({type:'phase'});assert.equal(s.mix.transients.size,0);
   s.setEnabled(true);assert.equal(s.mix.master.gain.value,1);
-  s.event({type:'dead'});assert.equal(s.mix.master.gain.value,0);
+  s.event({type:'dead'});assert.equal(s.mix.master.gain.value,1);
   s.event({type:'reset',station:0});s.event({type:'battle'});
   old.onended();
   assert.ok(s.mix.loops.has('mill'));assert.equal(s.mix.transients.size,0);
@@ -251,6 +251,82 @@ function encounter(t){
   step(0);
   return {s,m,g,log,step};
 }
+
+test('the fatal contact rings through one defeat cue, then only the station ambience remains',t=>{
+  const {s,m,g,log,step}=encounter(t);
+  for(const [station,bed,fight] of [[0,'mill','skirmish'],[1,'furnace','regent']]){
+    g.reset(station);g.start(station);step(0);
+    const ambience=m.loops.get(bed),song=m.loops.get(fight).source;
+    g.life=1;
+    step(g.bots[0].due-1);
+    s.event({type:'phase'});
+    s.say('ability',true);
+    step(1);
+    assert.equal(g.mode,'dead');
+    assert.equal(s.current,null);
+    const hit=log.at(-2),end=log.at(-1);
+    assert.equal(hit.type,'enemyContact');
+    assert.equal(end.type,'dead');
+    assert.equal(end.voices.length,1);
+    const [cue]=end.voices;
+    assert.equal(cue.buffer.id,'defeat');
+    assert.equal(cue.to.to,m.music);
+    assert.ok(!cue.loop&&cue.stopAt-cue.begin>=5&&cue.stopAt-cue.begin<=7);
+    assert.ok(cue.begin>s.context.currentTime&&cue.begin<song.stopAt);
+    assert.equal(song.to.gain.value,0);
+    assert.ok(hit.voices.every(n=>n.stopAt>cue.begin));
+    assert.deepEqual([...m.transients.keys()],[...hit.voices,cue]);
+    s.syncMix();
+    assert.equal(m.transients.size,hit.voices.length+1);
+    s.context.currentTime=cue.stopAt;
+    for(const n of m.transients.keys())n.onended();
+    s.syncMix();
+    assert.equal(m.transients.size,0);
+    assert.deepEqual([...m.loops.keys()],[bed]);
+    assert.equal(m.loops.get(bed),ambience);
+    assert.ok(ambience.level.gain.value>0&&ambience.level.gain.value<.08);
+  }
+});
+
+test('retry fades the defeat cue under the same station exploration music without extending its end',t=>{
+  const s=start(t,1),m=s.mix;
+  for(const wait of [1.6,7.05]){
+    s.event({type:'dead'});
+    const [cue]=m.transients.keys(),end=cue.stopAt,bed=m.loops.get('furnace');
+    s.context.currentTime+=wait;
+    s.event({type:'reset',station:1});s.event({type:'explore'});
+    assert.equal(m.loops.get('furnace'),bed);
+    assert.deepEqual([...m.loops.keys()],['furnace','forge']);
+    assert.ok(cue.stopAt>m.loops.get('forge').source.begin);
+    assert.ok(cue.stopAt<=end&&cue.stopAt<=s.context.currentTime+.4);
+    assert.equal(cue.to.gain.value,0);
+    cue.onended();
+    s.event({type:'battle'});
+  }
+});
+
+test('a late defeat cue may join once, but mute, tab hiding and retry cancel it',t=>{
+  const s=start(t),m=s.mix,cue=s.bank.get('defeat');
+  for(const cancel of ['none','mute','hide','retry']){
+    s.bank.delete('defeat');
+    s.event({type:'dead'});
+    if(cancel==='retry'){
+      s.event({type:'reset',station:0});s.event({type:'explore'});
+    }else if(cancel==='mute')s.setEnabled(false);
+    else if(cancel==='hide')s.setHidden(true);
+    s.context.currentTime+=.5;
+    s.bank.set('defeat',cue);
+    s.syncMix();s.setEnabled(true);s.setHidden(false);
+    assert.equal(m.transients.size,cancel==='none'?1:0);
+    if(cancel==='none'){
+      const [voice]=m.transients.keys();
+      assert.equal(voice.begin,s.context.currentTime);
+      s.setHidden(true);s.setHidden(false);
+      assert.equal(m.transients.size,0);
+    }
+    s.event({type:'battle'});
+  }
+});
 
 test('sword wind precedes contact, alternate strokes pan oppositely and a word adds no bass hit',t=>{
   const {s,m,log,step}=encounter(t);

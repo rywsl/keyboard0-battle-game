@@ -286,5 +286,14 @@
     "length": 30,
     "bpm": 128,
     "loopFade": 0.08
+  },
+  {
+    "key": "defeat",
+    "bank": "scenes",
+    "author": "AUDIOREZOUT",
+    "url": "https://pixabay.com/sound-effects/musical-audiorezout-dark-rock-piano-logo-196208/",
+    "sha256": "98ef077d77a20daa22de4a1edeb12e648e646107cfc3f32e3a11cee5cda56d22",
+    "start": 0.76,
+    "length": 6.94
   }
 ]

@@ -45,21 +45,22 @@ python tools/voices.py path/to/local-model
 
 ## Pixabay 配乐、场景音与音效
 
-除上节的整词播报外，游戏使用下列 30 条来自 Pixabay 的免费作品。作品适用 [Pixabay Content License](https://pixabay.com/service/license-summary/) 和 [服务条款](https://pixabay.com/service/terms/)，不属于本项目的 GPL-2.0-only 授权范围。仅随游戏和实机演示使用，不得将这些素材单独转售或分发为素材库。
+除上节的整词播报外，游戏使用下列 31 条来自 Pixabay 的免费作品。作品适用 [Pixabay Content License](https://pixabay.com/service/license-summary/) 和 [服务条款](https://pixabay.com/service/terms/)，不属于本项目的 GPL-2.0-only 授权范围。仅随游戏和实机演示使用，不得将这些素材单独转售或分发为素材库。
 
 - 两站探索 · AlexGrohl：前哨 [Electronic Stylish Rock](https://pixabay.com/music/beats-electronic-stylish-rock-15045/)，熔炉 [Next Level (Stylish Electronic Rock)](https://pixabay.com/music/hard-rock-next-level-stylish-electronic-rock-478800/)。
 - 两场战斗 · lNPLUSMUSIC：守卫 [Action Racing Speed Music](https://pixabay.com/music/upbeat-action-racing-speed-music-331470/)，首领 [Sport - Sports Rock Music](https://pixabay.com/music/hard-rock-sport-sports-rock-music-597971/)。
 - 战后 · lNPLUSMUSIC：[Inspiring Motivational Uplifting Music](https://pixabay.com/music/rock-inspiring-motivational-uplifting-music-286226/)。
+- 机体损毁 · AUDIOREZOUT：[Dark Rock Piano Logo](https://pixabay.com/sound-effects/musical-audiorezout-dark-rock-piano-logo-196208/)，截取 0.76–7.70 秒，仅播放一次。
 - 前哨工业低鸣来自 SoundReality，熔炉炉火声来自 AudioPapkin。
 - 车轮和风声：freesound_community、SoundReality。轨道信号取自 Garuda1982（freesound_community）的列车实录；变招警报来自 freesound_community，扫描、设备确认与错字来自 RescopicSound 的 Modern Interface 系列。
 - 挥剑、斩击、格挡、装甲、喷翼、电弧、重踏、爆炸与火焰：DavidDumaisAudio、DRAGON-STUDIO、AudioPapkin、Audley_Fergine、BiWw。
 - 充能、等离子与命中：RescopicSound；晶翼脉冲：[Single Shot Bass Heavy 02](https://pixabay.com/sound-effects/film-special-effects-sci-fi-weapon-single-shot-bass-heavy-02-316418/) · DavidDumaisAudio；熔芯射线：[Ultra-Heavy Cannon B](https://pixabay.com/sound-effects/film-special-effects-08-weaponry-ultra-heavy-cannon-b-343781/) · Snoops_Audio。
 
-以上五首配乐的作品页均标有 Content ID。发布实机录像到 YouTube 时可能收到自动匹配通知，参见 [Pixabay 对授权证书和申诉的说明](https://pixabay.com/blog/posts/how-to-clear-a-youtube-content-id-claim-with-a-pix-190/)。README 内的历史录像保留原版混音，其中两首旧曲为 OB-LIX 的 [Just a Click Away](https://pixabay.com/music/build-up-scenes-just-a-click-away-sci-fi-background-music-109864/) 和 SigmaMusicArt 的 [Dark Sci-Fi Cyberpunk Trailer](https://pixabay.com/music/suspense-dark-sci-fi-cyberpunk-trailer-201657/)，均不在当前游戏音轨内。
+以上五首循环配乐和损毁尾奏的作品页均标有 Content ID。发布实机录像到 YouTube 时可能收到自动匹配通知，参见 [Pixabay 对授权证书和申诉的说明](https://pixabay.com/blog/posts/how-to-clear-a-youtube-content-id-claim-with-a-pix-190/)。README 内的历史录像保留原版混音，其中两首旧曲为 OB-LIX 的 [Just a Click Away](https://pixabay.com/music/build-up-scenes-just-a-click-away-sci-fi-background-music-109864/) 和 SigmaMusicArt 的 [Dark Sci-Fi Cyberpunk Trailer](https://pixabay.com/music/suspense-dark-sci-fi-cyberpunk-trailer-201657/)，均不在当前游戏音轨内。
 
 源码中的 `tools/pixabay.json`（构建后为 `score/pixabay.json`）列出每个声音的作者、作品页、下载原件 SHA-256 和选段。游戏只分发按事件编排的两份索引音轨，不包含独立下载原件；运行时按游戏事件切换、叠放、调整声像与音量。没有振荡器、噪声生成或合成补音。
 
-正常构建不需要 FFmpeg 或访问 Pixabay。如需重建音轨，请从清单中对应的作品页下载 MP3，保留文件名末尾的作品编号。安装含 libmp3lame 的 FFmpeg（或设置 `FFMPEG` 指向可执行文件），运行 `node tools/pack-score.mjs <下载目录>`，再执行 `npm run build`。脚本校验原件，截取游戏所用部分、对齐起音、滤除次低频和部分刺耳高频、调整响度与淡入淡出并编码。音乐清单里的 BPM 为节奏估计，选段取整小节，首尾在第一拍前用同一录音的相邻片段短暂交叉淡化。不同编码器版本的输出字节可能不同。
+正常构建不需要 FFmpeg 或访问 Pixabay。如需重建音轨，请从清单中对应的作品页下载 MP3，保留文件名末尾的作品编号。安装含 libmp3lame 的 FFmpeg（或设置 `FFMPEG` 指向可执行文件），运行 `node tools/pack-score.mjs <下载目录>`，再执行 `npm run build`。脚本校验原件，截取游戏所用部分、对齐起音、滤除次低频和部分刺耳高频、调整响度与淡入淡出并编码。循环配乐的 BPM 为节奏估计，选段取整小节，首尾在第一拍前用同一录音的相邻片段短暂交叉淡化。不同编码器版本的输出字节可能不同。
 
 ## 项目造型
 

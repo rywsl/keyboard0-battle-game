@@ -18,6 +18,7 @@ function layers(mode,station){
     case 'explore':return {[bed]:station?.17:.13,[travel]:.24};
     case 'alert':return {[bed]:.1,[combat]:.25};
     case 'battle':return {[bed]:.08,[combat]:station?.34:.3};
+    case 'dead':return {[bed]:.045};
     case 'return':
     case 'won':return {[bed]:.12,victory:.24};
     case 'depart':return {cart:.45,tunnel:.29};
@@ -45,12 +46,40 @@ export class Soundscape {
     param.cancelScheduledValues(t);
     param.setTargetAtTime(value,t,smoothing);
   }
+  syncDefeat(mode,live,t){
+    if(live&&mode==='dead'&&this.mode==='battle'){
+      // Swing/windup emitters and queued signals can no longer fire. Contact
+      // layers have no emitter: let the lethal hit and its fire tail ring out.
+      for(const [source,owner] of this.transients){
+        if(owner===undefined)continue;
+        source.stop();
+        this.transients.delete(source);
+      }
+      this.defeatAt=t+.18;
+    }
+    if(!live||mode!=='dead')this.defeatAt=null;
+    if(this.defeatAt!=null&&this.bank.has('defeat')){
+      // A late decode may join this defeat, never a retry or a later unmute.
+      const delay=Math.max(0,this.defeatAt-t);
+      this.outro=this.clip('defeat',{level:.21,delay},null,this.music);
+      this.defeatAt=null;
+    }
+    if(!live)this.outro=null;
+    else if(mode!=='dead'&&this.outro){
+      const {source,amp,end}=this.outro;
+      this.target(amp.gain,0,.065);
+      source.stop(Math.min(end,t+.325));
+      this.outro=null;
+    }
+  }
   scene(mode,station,enabled){
     const hold=mode==='paused'||!enabled;
     const next=hold?{}:layers(mode,station);
     const live=Object.keys(next).length>0;
     this.target(this.master.gain,live?1:0,live?.035:.008);
     const t=this.ctx.currentTime;
+    this.syncDefeat(mode,live,t);
+    this.mode=mode;
     if(!live){
       this.stopTransients();
       // A quick pause/resume must not bring back the previous track.
@@ -121,11 +150,13 @@ export class Soundscape {
     }else amp.connect(bus);
     this.transients.set(source,emitter);
     source.onended=()=>{
+      if(this.outro?.source===source)this.outro=null;
       this.transients.delete(source);
       source.disconnect();amp.disconnect();sweep?.disconnect();
     };
     source.start(t,clip.offset);
     source.stop(end);
+    return {source,amp,end};
   }
   cue(type,urgent){
     const play=(id,level,rate,delay=0)=>this.clip(id,{level,rate,delay},null,this.alert);
