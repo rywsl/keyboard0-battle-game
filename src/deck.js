@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {shadeMetal} from './grounding.js';
-import {PORT} from './exploration.js';
+import {PORT,cargo,devices} from './exploration.js';
 
 // The four plates share a trim atlas. Cutouts, bolts and gratings are in the
 // filtered surface, not hundreds of coplanar strips that disappear at a glancing angle.
@@ -93,12 +93,60 @@ function deckFinish(){
   const map=new T.CanvasTexture(paint.canvas),normalMap=new T.CanvasTexture(depth.canvas);
   map.colorSpace=T.SRGBColorSpace;
   normalMap.anisotropy=map.anisotropy=8;
-  const m=new T.MeshStandardMaterial({map,normalMap,normalScale:new T.Vector2(.62,.62),
-    vertexColors:true,roughness:.52,metalness:.62});
+  return {map,normalMap};
+}
+
+// Local ambient occlusion and sun penumbrae for static objects. Kept in
+// deck coordinates so they also cross the rail origin change without a pop.
+function ambient(forge){
+  const canvas=document.createElement('canvas');
+  canvas.width=640;canvas.height=1280;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,640,1280);
+  ctx.setTransform(16,0,0,16,320,256);
+  ctx.fillStyle='#151920';
+  function shade(x,z,w,d,blur,weight,radius=.15){
+    ctx.globalAlpha=weight;
+    ctx.filter='blur('+blur+'px)';
+    ctx.beginPath();ctx.roundRect(x-w/2,z-d/2,w,d,radius);ctx.fill();
+  }
+  for(const s of [-1,1]){
+    shade(17*s,35,4,46,33,.62);
+    shade(11*s,0,4,27,26,.66);
+    shade(s*1.06,24,.48,80,4,.51);
+    shade(s*9.8,-8,4.3,6,19,.82);
+    shade(s*6.4,-8,3,6,10,.61);
+  }
+  for(const [z,width] of [[18,4],[43,2],[53,7],[-8,2]]){
+    shade(0,z+3,41,width,24,.53);
+  }
+  for(const b of [...cargo(+forge),...devices]){
+    const w=b.w??2.44,d=b.d??2.44,r=b.w?.18:1.2,h=b.h??2.85;
+    shade(b.x,b.z,w+1,d+1,19,.57,r);
+    shade(b.x,b.z,w+.26,d+.26,3,.78,r);
+    for(let j=1;j<=4;j++)shade(b.x+h*.172*j,b.z+h*.108*j,w,d,2+j*1.65,.24,r);
+  }
+  const map=new T.CanvasTexture(canvas);
+  map.flipY=false;
+  return map;
+}
+
+function surfaceMaterial(forge){
+  const m=new T.MeshStandardMaterial({...steel??=deckFinish(),normalScale:new T.Vector2(.62,.62),
+    vertexColors:true,roughness:.58,metalness:.57});
+  const light=ambient(forge);
   m.onBeforeCompile=shader=>{
     shadeMetal(shader,false);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\nroughnessFactor+=.17*(.5-sampledDiffuseColor.g);');
+    shader.uniforms.cover={value:light};
+    shader.vertexShader='varying vec2 deckUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ndeckUV=(position.xz+vec2(20.,16.))/vec2(40.,80.);');
+    shader.fragmentShader='uniform sampler2D cover; varying vec2 deckUV;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor+=.17*(.5-sampledDiffuseColor.g);')
+      .replace('#include <opaque_fragment>',`
+        float shadeAmount=texture2D(cover,deckUV).r;
+        outgoingLight*=mix(vec3(.055,.086,.137),vec3(.92,.965,1.),shadeAmount*shadeAmount);
+        #include <opaque_fragment>`);
   };
   return m;
 }
@@ -132,7 +180,7 @@ export function deck(base,forge){
   const g=new T.BufferGeometry();
   for(const [name,array,n] of [['position',positions,3],['normal',normals,3],['uv',uv,2],['color',colors,3]])
     g.setAttribute(name,new T.Float32BufferAttribute(array,n));
-  const surface=new T.Mesh(g,steel??=deckFinish());
+  const surface=new T.Mesh(g,surfaceMaterial(forge));
   surface.receiveShadow=true;surface.name='Freight deck';
   base.add(surface);
 }

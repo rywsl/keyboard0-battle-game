@@ -1,30 +1,13 @@
+import {freight,container} from './freight.js';
 import {terminals} from './terminals.js';
 import {viaduct} from './skyline.js';
 import * as T from 'three';
-import {pivot,box,armor,tube,glow,crystal,shard} from './geometry.js';
-import {cargo,dropSite,LINE} from './exploration.js';
+import {pivot,box,armor,tube,glow,crystal,shard,shadow} from './geometry.js';
+import {dropSite,LINE} from './exploration.js';
 import {ease} from './motion.js';
 
 const iron=0x405261,dark=0x162531,rail=0x8294a0,ochre=0xb56d29,cyan=0x66edff,amber=0xffba5e;
 const half=Math.PI/2;
-
-function container(g,{x,z,w,d,h},paint){
-  armor(g,paint,x,h*.5,z,w,h,d);
-  for(const s of [-1,1]){
-    for(const k of [-1,1]){
-      box(g,dark,x+s*(w*.5-.17),h*.5,z+k*(d*.5-.17),.37,h,.37);
-      box(g,rail,x+s*w*.28,h*.5,z+k*d*.5,.09,h*.86,.08);
-      for(const y of [.15,h-.15])box(g,iron,x+s*(w*.5-.17),y,z+k*(d*.5-.17),.46,.3,.46);
-    }
-    for(const y of [.23,h-.23]){
-      box(g,iron,x,y,z+s*d*.5,w,.12,.15);
-      box(g,dark,x+s*w*.5,y,z,.17,.18,d);
-    }
-    for(let i=-2;i<=2;i++)box(g,dark,x+s*w*.5,h*.5,z+i*d*.14,.09,h*.7,.1);
-    box(g,dark,x,h*.5,z+s*d*.5,w*.33,h*.35,.07);
-    box(g,-amber,x,h*.52,z+s*(d*.5+.041),w*.2,.07,.03);
-  }
-}
 
 function gantry(base,z,paint){
   for(const s of [-1,1]){
@@ -46,7 +29,10 @@ function gantry(base,z,paint){
 // freight at the arrival gate stays in motion while the pilot works.
 function transferHoist(base){
   const {x,z,w,h,d}=dropSite;
-  const rig=pivot(base,0,0,z),ropes=pivot(rig,0,13.66,0),load=pivot(rig),grip=pivot(rig);
+  const rig=pivot(base,0,0,z),sling=pivot(rig,0,13.66,0),ropes=pivot(sling),load=pivot(sling),grip=pivot(sling);
+  const contact=shadow(base,w*1.75,d*1.87);
+  contact.material=contact.material.clone();
+  load.userData.propShadow=true;load.userData.satin=true;
   armor(rig,dark,0,14,0,3.3,.68,2.36);
   container(load,{x:0,z:0,w,h,d},ochre);
   box(grip,dark,0,0,0,w*.88,.28,.6);
@@ -54,18 +40,27 @@ function transferHoist(base){
   for(const s of [-1,1]){
     box(base,ochre,x+s*(w*.5+.12),.03,z,.12,.045,d+.22);
     box(base,ochre,x,.03,z+s*(d*.5+.08),w,.045,.1);
-    tube(ropes,rail,s*.98,-.5,0,.033,.033,1,6);
-    box(grip,-amber,s*.98,0,.33,.43,.12,.03);
-    lamps.push(glow(grip,amber,s*.98,0,.37,2.4));
+    box(grip,iron,s*.98,0,0,.47,.29,d*.88);
+    for(const k of [-1,1]){
+      tube(ropes,rail,s*.98,-.5,k*.66,.032,.032,1,6);
+      box(grip,-amber,s*.98,0,k*d*.45,.39,.105,.052);
+      tube(rig,ochre,s*.98,13.78,k*.66,.223,.223,.53,12,0,0,half);
+    }
+    lamps.push(glow(grip,amber,s*.98,0,d*.48,2.4));
   }
   return (r,t,reduced)=>{
     const u=reduced?+(r?.hoist===1):r?.hoist??0;
     const moving=r?.operation?.node.id==='lift';
     rig.position.x=11.4+(x-11.4)*ease(u,.22,.72);
-    load.position.y=(4.65+.84*ease(u,0,.22))*(1-ease(u,.72,1));
+    const height=(4.65+.84*ease(u,0,.22))*(1-ease(u,.72,1));
+    sling.rotation.z=reduced?0:.046*Math.sin(2*Math.PI*ease(u,.18,.88));
+    load.position.y=height-sling.position.y;
+    contact.position.set(rig.position.x+height*.4,.021,z+.22*height);
+    contact.scale.set(w*1.75+height*.4,d*1.87+height*.4,1);
+    contact.material.opacity=.87/(1+height*.68);
     const release=u<1?0:reduced||r.notice?.node.id!=='lift'?1:ease(r.work-r.notice.t,120,1150);
     grip.position.y=load.position.y+h+.14+9.6*release;
-    ropes.scale.y=ropes.position.y-grip.position.y-.14;
+    ropes.scale.y=-grip.position.y-.14;
     for(const lamp of lamps){
       lamp.visible=moving;
       lamp.material.opacity=reduced?.5:.7+.29*Math.sin(t*9);
@@ -169,18 +164,20 @@ export function buildPort(base,forge){
     box(yard,-0xff6533,s*5,.05,LINE+.4,9.99,.03,.057);
   }
   box(yard,forge?-0xff4a13:0x102533,0,-9,33,79,.2,60);
-  for(const [i,block] of cargo(+forge).entries())container(yard,block,i%2?ochre:paint);
+  freight(yard,forge);
   for(const z of [18,43])gantry(yard,z,paint);
   const transfer=transferHoist(yard);
   const lift=pivot(yard,12,13,43);
   armor(lift,ochre,0,.58,0,3.55,1.2,2.46);
-  for(const s of [-1,1])tube(lift,rail,s*.85,-1.83,0,.045,.045,4,6);
+  const cable=pivot(lift),lines=pivot(cable);
+  for(const s of [-1,1])for(const k of [-1,1])tube(lines,rail,s*.85,-.5,k*.67,.033,.033,1,6);
   box(lift,dark,0,.09,0,3.7,.3,2.57);
   for(const s of [-1,1]){
     tube(lift,iron,s*.85,-.17,0,.27,.27,1.72,12,half);
     box(lift,-amber,s*1.05,.54,1.24,.66,.08,.04);
   }
-  const load=pivot(lift,0,-5.4,0);
+  const load=pivot(cable,0,-5.4,0);
+  load.userData.satin=true;
   container(load,{x:0,z:0,w:3,h:1.7,d:2.1},ochre);
   const express=viaduct(yard,true);
   if(!forge)for(const z of [-3.07,2.38]){
@@ -193,8 +190,14 @@ export function buildPort(base,forge){
     express(reduced?0:t+(forge?16:2));
     transfer(r,t,reduced);
     const activeHub=stations(r,t,reduced);
-    lift.position.x=12+(reduced?0:2*Math.sin(t*.63));
-    lift.position.y=13+(reduced?0:.35*Math.sin(t*.9));
+    const time=reduced?0:t,cycle=time%19;
+    const traverse=ease(cycle,2,8)-ease(cycle,11,17);
+    lift.position.x=12-19*traverse;
+    lift.position.y=13.26;
+    const payOut=ease(cycle,7,9)-ease(cycle,9.8,11.8);
+    cable.rotation.z=.068*(Math.sin(2*Math.PI*ease(cycle,2,8.6))-Math.sin(2*Math.PI*ease(cycle,11,17.6)));
+    load.position.y=-5.4-3.35*payOut;
+    lines.scale.y=-load.position.y-1.7;
     return activeHub;
   }};
 }
