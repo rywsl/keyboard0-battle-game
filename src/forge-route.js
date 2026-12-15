@@ -4,6 +4,27 @@ import {angleDelta,ease} from './motion.js';
 export const platform={x:7.2,y:6.4,z:12.7,w:6.2,d:8.2};
 export const lower={x:8.55,y:0,z:31},upper={x:7.65,y:platform.y,z:15.6};
 export const STUN_MS=4000;
+// The blade, damage event, camera cut and sound cues share the alert clock.
+export const DIVE={jump:240,apex:660,hit:1150,pull:1540,kick:1770,land:2190,end:2400};
+
+export function divePath(g,ms,spawn,landing){
+  const r=g.roam,b=g.bots[0],p=b.position,h=g.hero,from=r.entry;
+  const {jump,apex,hit,kick,land}=DIVE;
+  const fly=ease(ms,jump,hit),drop=ease(ms,apex,hit),away=ease(ms,kick,land);
+  const recover=ease(ms,kick+90,land+160);
+  p.x=b.job.x+(spawn.x-b.job.x)*recover;
+  p.z=b.job.z+(spawn.z-b.job.z)*recover;
+  landing.facing=Math.atan2(spawn.x-landing.x,landing.z-spawn.z);
+  const heading=Math.atan2(b.job.x-from.x,from.z-b.job.z);
+  const face=from.facing+angleDelta(heading,from.facing)*ease(ms,0,420);
+  h.facing=face+angleDelta(.42,face)*ease(ms,740,hit)+
+    angleDelta(landing.facing,.42)*away;
+  h.x=from.x+(b.job.x-.95-from.x)*fly+(landing.x-b.job.x+.95)*away;
+  h.z=from.z+(b.job.z+.88-from.z)*fly+(landing.z-b.job.z-.88)*away;
+  r.height=ms>=land?0:(platform.y+1.85*ease(ms,jump,apex)-4.52*drop*drop-1.52*ease(ms,hit,hit+220))*
+    (1-away)+1.08*Math.sin(Math.PI*away);
+  if(ms>=hit)openerImpact(g);
+}
 export const furnace=[
   {id:'turret',x:-6.6,z:18,w:3.42,d:3.5,h:3.8,name:'震荡炮台',code:'01',
     result:'命中眩晕 4 秒',duration:1650,steps:['接入炉网','汇聚脉冲','释放震荡弹'],
@@ -68,7 +89,8 @@ export function confinePlatform(h){
 // Only arrival in the arena can affect boss state; neither trip spends a word.
 export function openerImpact(g){
   const r=g.roam,bot=g.bots[0];
-  if(!r.opener)return;
+  if(!r.opener||r.impacted)return;
+  r.impacted=true;
   const damage=r.opener==='dive'?bot.maxHP/6:0;
   if(damage)bot.hp-=damage;
   else{

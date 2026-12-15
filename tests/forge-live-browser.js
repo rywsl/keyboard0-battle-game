@@ -79,7 +79,12 @@ async page=>{
   await travel('w',()=>near('dive'));
   await page.keyboard.press('e');await mode('alert');
   await page.waitForTimeout(402);await shot('plunge');
+  await page.waitForFunction(()=>document.querySelector('.damage').textContent==='−230'&&
+    document.querySelector('.field').dataset.mode==='alert',null,{timeout:1500});
+  await page.keyboard.type('vic');
+  await shot('core');
   await mode('battle');
+  check(await field.getAttribute('data-typed')==='0','early typing consumed');
   check(await hp()===1150,'wrong dive HP '+await hp());
   check(!((await page.locator('.crown small').textContent()).includes('眩晕')),'stun leaked across attempts');
   check(await field.getAttribute('data-completed')==='0','opener completed a word');

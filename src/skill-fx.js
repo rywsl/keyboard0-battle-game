@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {deviceProgress,dropSite} from './exploration.js';
-import {summit} from './forge-route.js';
+import {DIVE,summit} from './forge-route.js';
 import {ease} from './motion.js';
 
 const sat=x=>Math.max(0,Math.min(1,x));
@@ -179,7 +179,7 @@ export class SkillFX {
   }
   approach(game,foe,hero,camera,hub){
     const {opener,approach:u}=game.roam;
-    const target=foe.body.localToWorld(foe.socket.clone());
+    const target=foe.body.localToWorld((opener==='dive'?foe.core:foe.socket).clone());
     if(opener==='turret'&&hub){
       this.tint=0x56deff;
       const path=t=>hub.clone().lerp(target,t).addScaledVector(up,2.65*Math.sin(Math.PI*t));
@@ -193,11 +193,13 @@ export class SkillFX {
       this.tint=0xffbc65;
       const hand=hero.limbs[0].wrist.localToWorld(new T.Vector3(0,-.07,0));
       const anchor=summit[1],at=new T.Vector3(anchor.x,anchor.y+.13,anchor.z);
-      const tension=ease(u,.04,.24)*(1-ease(u,.79,1));
+      const ms=u*DIVE.end;
+      const tension=ease(ms,110,395)*(1-ease(ms,DIVE.hit-60,DIVE.hit+95));
+      if(!tension)return;
       this.streak(this.show(1,.83*tension,u),at,hand,.39,camera);
-      this.streak(this.show(1,.81*tension,1),hand,hand.clone().lerp(target,ease(u,.09,.45)),.29,camera);
-      const loop=this.show(2,.87*ease(u,.4,.68),u,4*u);
-      loop.position.copy(target);loop.scale.setScalar(2.48-1.52*u);
+      this.streak(this.show(1,.81*tension,1),hand,hand.clone().lerp(target,ease(ms,205,660)),.29,camera);
+      const loop=this.show(2,.71*tension*ease(ms,550,680),u,4*u);
+      loop.position.copy(target);loop.scale.setScalar(2.48-1.52*ease(ms,570,DIVE.hit));
     }
   }
   update(game,foes,hero,camera,reduced,hub){

@@ -1,6 +1,7 @@
 import {loadScore} from './sound-bank.js';
 import {Soundscape} from './soundscape.js';
 import {combatSfx} from './combat-sfx.js';
+import {DIVE} from './forge-route.js';
 
 // Local clips only. Each reading finishes before the next starts.
 export class Sound {
@@ -116,13 +117,17 @@ export class Sound {
     if(e.type==='openerStart'){
       if(e.opener==='turret')this.mix?.clip('cannon',{level:.55,pan:.4});
       else{
-        this.mix?.clip('dash',{level:.34,delay:.18});
-        this.mix?.clip('slash',{level:.49,delay:.86,pan:-.43});
+        this.mix?.clip('dash',{level:.34,delay:DIVE.jump/1000});
+        this.mix?.clip('slash',{level:.49,delay:(DIVE.hit-180)/1000,pan:-.43});
       }
     }
     if(e.type==='openerImpact'){
       this.mix?.clip(e.damage?'cut':'impact',{level:.58});
       this.mix?.clip(e.damage?'armor':'arc',{level:.32,delay:.04});
+      if(e.damage){
+        this.mix?.clip('slash',{level:.29,rate:1.19,delay:(DIVE.pull-DIVE.hit)/1000});
+        this.mix?.clip('stomp',{level:.32,delay:(DIVE.land-DIVE.hit)/1000});
+      }
     }
     if(e.type==='absorb')this.mix?.clip('guard',{level:.28});
     if(e.type==='alert')this.mix?.clip('alarm',{level:.23});

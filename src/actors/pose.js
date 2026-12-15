@@ -9,7 +9,7 @@ const unit=(v)=>v.clone().normalize();
 const turn=(from,to)=>new Quaternion().setFromUnitVectors(unit(from),unit(to));
 
 // Two-link IK in the parent space of the first joint, with a bend pole.
-function solve(delta,first,second,pole){
+export function solve(delta,first,second,pole){
   const a=first.length(),b=second.length();
   const distance=Math.max(Math.abs(a-b)+1e-6,Math.min(a+b-1e-6,delta.length()));
   if(delta.lengthSq()<1e-12)delta.copy(first).add(second);

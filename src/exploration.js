@@ -1,5 +1,5 @@
 import {angleDelta,ease,pilotPace} from './motion.js';
-import {furnace,upper,boardLine,rideLine,confinePlatform,openerImpact} from './forge-route.js';
+import {furnace,DIVE,divePath,boardLine,rideLine,confinePlatform,openerImpact} from './forge-route.js';
 
 export const PORT=48, LINE=8.4, ALERT_MS=1150;
 const reach=3.85;
@@ -186,29 +186,29 @@ function engage(g,opener=null){
 }
 
 export function rally(g,spawn,landing){
-  const r=g.roam,u=(g.time-g.since)/ALERT_MS;
+  const r=g.roam,ms=g.time-g.since;
   const dive=r.opener==='dive',shot=r.opener==='turret';
+  const duration=dive?DIVE.end:ALERT_MS,u=ms/duration;
   r.approach=Math.min(1,u);
-  const k=ease(u,dive?.22:.1,1),h=g.hero;
-  if(dive)Object.assign(landing,{x:.28,z:-.4,facing:.79});
-  const arc=Math.sin(k*Math.PI);
-  h.x=r.entry.x+(landing.x-r.entry.x)*k+(shot?4.24*arc:0);
-  h.z=r.entry.z+(landing.z-r.entry.z)*k;
-  h.facing=r.entry.facing+angleDelta(0,r.entry.facing)*k;
-  if(dive){
-    r.height=upper.y*(1-k)+1.92*Math.sin(Math.PI*ease(u,0,1));
-    h.facing=r.entry.facing+angleDelta(landing.facing,r.entry.facing)*ease(u,.03,.85);
-  }else if(shot)r.height=3.76*ease(u,0,.29)*(1-ease(u,.49,1));
-  for(const b of g.bots){
-    const p=spawn(b.id);
-    b.position.x=b.job.x+(p.x-b.job.x)*k;
-    b.position.z=b.job.z+(p.z-b.job.z)*k;
+  const h=g.hero;
+  if(dive)divePath(g,ms,spawn(3),landing);
+  else{
+    const k=ease(u,.1,1);
+    h.x=r.entry.x+(landing.x-r.entry.x)*k+(shot?4.24*Math.sin(k*Math.PI):0);
+    h.z=r.entry.z+(landing.z-r.entry.z)*k;
+    h.facing=r.entry.facing+angleDelta(0,r.entry.facing)*k;
+    if(shot)r.height=3.76*ease(u,0,.29)*(1-ease(u,.49,1));
+    for(const b of g.bots){
+      const p=spawn(b.id);
+      b.position.x=b.job.x+(p.x-b.job.x)*k;
+      b.position.z=b.job.z+(p.z-b.job.z)*k;
+    }
   }
   if(u<1)return;
   for(const b of g.bots){Object.assign(b.position,spawn(b.id));delete b.job;}
   Object.assign(h,landing);
   r.height=0;r.high=false;
-  g.time=g.time-g.since-ALERT_MS;
-  openerImpact(g);
+  g.time=ms-duration;
+  if(shot)openerImpact(g);
   g.enter('battle');g.plan();
 }

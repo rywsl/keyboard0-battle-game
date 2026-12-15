@@ -1,5 +1,6 @@
 import {Vector3,MathUtils} from 'three';
-import {ease,RAIL,sat} from './motion.js';
+import {angleDelta,ease,RAIL,sat} from './motion.js';
+import {DIVE} from './forge-route.js';
 
 const v=(...p)=>new Vector3(...p);
 const mix=MathUtils.lerp;
@@ -62,6 +63,42 @@ export function roamCamera(cam,p,r,weight,ms,snap=false){
     mix(cam.position.y,Math.min(r.eye+upper,12.7-lift),weight)+lift,p.z+dz*radius+shoulder*dx*weight);
   cam.fov=mix(cam.fov,Math.max(52,2*Math.atan(.49/cam.aspect)/radians),weight);
   cam.lookAt(aim);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+}
+
+// Follow the leap over the shoulder. Cut once, on steel meeting the
+// vent, then dolly out through the extraction into the live arena lens.
+export function diveCamera(cam,r,hero,foe,t,reduced){
+  const {hit,pull,kick,end}=DIVE;
+  const p=hero.root.position,head=hero.head.getWorldPosition(v());
+  const core=foe.body.localToWorld(foe.core.clone());
+  const eye=cam.position.clone(),aim=cam.getWorldDirection(v()).multiplyScalar(14).add(eye);
+  const fov=cam.fov;
+  if(t<hit||reduced){
+    const follow=ease(t,0,reduced?880:570);
+    const yaw=-r.yaw+angleDelta(.19,-r.yaw)*follow;
+    const chase=1-ease(t,hit-230,hit);
+    const back=mix(7.7,reduced?10:5.6+chase,follow),side=mix(-3.48,-2.28,follow);
+    cam.position.set(p.x+back*Math.sin(yaw)+side*Math.cos(yaw),
+      p.y+mix((r.eye??4.55)+1,5.95+chase*1.13,follow),p.z+back*Math.cos(yaw)-side*Math.sin(yaw));
+    const look=v(p.x-3*Math.sin(yaw),p.y+1.23-r.pitch,p.z-3*Math.cos(yaw));
+    look.lerp(head.clone().lerp(core,.47),follow);
+    cam.fov=52;
+    if(reduced){
+      const release=ease(t,hit,end);
+      cam.position.lerp(eye,release);look.lerp(aim,release);cam.fov=mix(52,fov,release);
+    }
+    cam.lookAt(look);
+  }else{
+    const draw=ease(t,pull,kick+90),out=ease(t,kick-55,end);
+    const close=core.clone().lerp(head,.46);
+    const radius=4.75-.34*ease(t,hit,pull)+1.79*draw;
+    const angle=1.32-.24*draw;
+    cam.position.copy(close).add(v(radius*Math.sin(angle),.61+.67*draw,radius*Math.cos(angle)));
+    cam.position.lerp(eye,out);
+    cam.fov=mix(46,fov,out);
+    cam.lookAt(close.lerp(aim,out));
+  }
+  cam.updateProjectionMatrix();cam.updateMatrixWorld();
 }
 
 export function attackShot(beat){

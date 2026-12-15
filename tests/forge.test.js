@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Combat} from '../src/combat.js';
 import {LINE,ALERT_MS,devices} from '../src/exploration.js';
-import {furnace,platform,STUN_MS} from '../src/forge-route.js';
+import {DIVE,furnace,platform,STUN_MS} from '../src/forge-route.js';
 
 function arrive(){
   const g=new Combat(()=>.22,()=>.99);
@@ -77,8 +77,15 @@ test('E at the balcony commits exactly one sixth on contact, without a word, hea
   assert.equal(g.roam.near.id,'dive');assert.ok(g.interact());
   assert.equal(g.mode,'alert');
   assert.equal(g.interact(),false);assert.equal(g.input('v'),false);
-  g.step(ALERT_MS-1);assert.equal(boss.hp,1380);
+  g.step(DIVE.hit-1);assert.equal(boss.hp,1380);
   g.step(1);assert.equal(boss.hp,1150);
+  assert.ok(!g.open&&!g.input('v')&&g.roam.height>3);
+  g.step(DIVE.land-DIVE.hit);
+  assert.equal(g.roam.height,0);assert.equal(g.mode,'alert');
+  g.step(DIVE.end-DIVE.land-1);
+  assert.ok(!g.input('v')&&!boss.attack);
+  g.step(1);
+  assert.equal(g.time,0);assert.equal(boss.hp,1150);
   assert.ok(!boss.stunnedUntil&&g.open&&!g.roam.high&&!g.roam.height);
   assert.equal(g.life,82);assert.equal(g.completed,0);
   assert.ok(!g.events.some(e=>e.type==='word'||e.type==='hit'));

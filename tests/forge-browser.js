@@ -37,7 +37,12 @@ async page=>{
       const hand=w.hero.limbs[0].wrist.getWorldPosition(p.clone());
       const handle=cart.localToWorld(p.clone().set(r.ride?.down?.36:-.36,-.76,0));
       const round=x=>+x.toFixed(3);
+      const core=w.contact(b,true),edge=w.hero.edge.getWorldPosition(p.clone()),tip=w.hero.tip.getWorldPosition(p.clone());
+      const axis=tip.clone().sub(edge).normalize();
+      const gap=core.distanceTo(edge.clone().addScaledVector(axis,Math.max(0,Math.min(tip.distanceTo(edge),core.clone().sub(edge).dot(axis)))));
+      const knee=w.foes[3].limbs[1].knee.getWorldPosition(p.clone()).y;
       return {mode:g.mode,near:r.near?.id,hp:b.hp,p:p.toArray().map(round),time:g.time,fx:w.skills.used,
+        gap:round(gap),knee:round(knee),depth:round(tip.distanceTo(core)),
         attack:b.attack?.move,high:r.high,eye:w.camera.position.toArray().map(round),
         x:Math.round(x),y:Math.round(y),blocked:blockedBy(),hand:r.hang===1?round(handle.distanceTo(hand)):null};
     };
@@ -57,10 +62,17 @@ async page=>{
   check(high.high&&high.near==='down'&&high.hp===1380,'top');
   const edge=await shot('edge',1160,'W');
   check(edge.near==='dive'&&edge.mode==='explore','edge');
-  const dive=await shot('dive',790,'E');
+  await shot('launch',220,'E');
+  const dive=await shot('dive',570);
   check(dive.mode==='alert'&&dive.fx===3&&dive.hp===1380,'dive early');
-  const hit=await shot('hit',392);
-  check(hit.mode==='battle'&&hit.hp===1150,'dive damage');
+  const hit=await shot('hit',360);
+  const pin=await shot('pin',258);
+  const pull=await shot('pull',300);
+  await shot('kick',225);
+  await shot('land',283);
+  const ready=await shot('ready',200);
+  check(hit.mode==='alert'&&hit.hp===1150&&ready.mode==='battle'&&ready.hp===1150,'dive damage');
+  check(hit.gap<.02&&pin.gap<.02&&pin.depth>.35&&pin.knee<.65&&pull.gap>.12,'plunge alignment');
   await page.evaluate(()=>{startAt(8.35,33.55);advance(710);advance(3200,'E')});
   const back=await shot('back',1640,'E');
   check(back.mode==='explore'&&back.hand!==null&&back.hand<.015,'descent');

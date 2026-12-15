@@ -201,10 +201,10 @@ test('furnace mobility, launch and impact use separate recorded cues, cancellati
   }
   s.event({type:'cableStart'});s.event({type:'cableEnd'});
   assert.deepEqual(cues(),['cart','stomp']);
-  for(const [opener,damage,expected] of [['turret',0,['cannon','impact','arc']],['dive',230,['dash','slash','cut','armor']]]){
+  for(const [opener,damage,expected] of [['turret',0,['cannon','impact','arc']],['dive',230,['dash','slash','cut','armor','slash','stomp']]]){
     m.stopTransients();
     s.event({type:'openerStart',opener});
-    assert.deepEqual(cues(),expected.slice(0,-2));
+    assert.deepEqual(cues(),expected.slice(0,damage?2:1));
     s.event({type:'openerImpact',damage,opener});
     assert.deepEqual(cues(),expected);
   }

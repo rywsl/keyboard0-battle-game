@@ -9,8 +9,9 @@ import {isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
 import {actionBeat,angleDelta,ease,INTRO_MS,railBeat,signalCue,RAIL} from './motion.js';
 import {PORT,duty,deviceProgress,dropSite,ALERT_MS} from './exploration.js';
-import {platform,trolley} from './forge-route.js';
-import {Director,roamCamera} from './camera.js';
+import {DIVE,platform,trolley} from './forge-route.js';
+import {pinRegent,plungePose,plungeBeat} from './actors/plunge.js';
+import {Director,diveCamera,roamCamera} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding,trackSun} from './grounding.js';
 import {resetWreck,startWreck,wreckPose} from './wreck.js';
@@ -146,9 +147,9 @@ export class World {
     const scale=this.height/(2*Math.tan(this.camera.fov*Math.PI/360)*p.distanceTo(this.camera.position));
     return {x,bottom:y+.28*scale,w:.72*scale,h:.72*scale};
   }
-  contact(bot){
+  contact(bot,rear=false){
     const f=this.foes[bot.id];
-    return f.body.localToWorld(f.socket.clone());
+    return f.body.localToWorld((rear?f.core:f.socket).clone());
   }
   keyPosition(game){
     if(game.slot?.escape)return this.screen(local(this.hero.wings[game.slot.escape.side>0?1:0],0,-.16,.12));
@@ -168,9 +169,16 @@ export class World {
     }
     if(e.type==='openerImpact'){
       this.trail.clear();
-      this.kick={t:e.t,strength:.1};
-      this.foes[3].hit={t:e.t,side:1,strength:this.reduced?.3:.94};
+      if(e.damage)this.pipeline.reset();
+      else{
+        this.kick={t:e.t,strength:.1};
+        this.foes[3].hit={t:e.t,side:1,strength:this.reduced?.3:.94};
+      }
       this.contacts.push(e);
+    }
+    if(e.type==='battle'&&game.roam.opener==='dive'){
+      this.particles.clear();this.trail.clear();
+      this.contacts=this.contacts.filter(c=>c.type!=='openerImpact');
     }
     if(e.type==='action'||e.type==='redirect'||e.type==='counter'){
       if(!this.phrase||e.type==='action'&&e.index===0){
@@ -244,7 +252,7 @@ export class World {
     const age=g.fxTime-rig.touchdown;
     return ease(age,0,61)*(1-ease(age,61,215));
   }
-  placeFoes(g,clock,ms,working){
+  placeFoes(g,clock,ms,working,plunge){
     this.red.intensity=0;
     for(const b of g.bots){
       const f=this.foes[b.id],{root,body}=f;
@@ -301,6 +309,7 @@ export class World {
       poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,job:b.job,working,...reaction,stun});
       this.land(f,g,!!b.hp&&g.mode==='battle');
       if(b.job&&working)this.workPose(f,b.job,working,wobble);
+      if(plunge)pinRegent(f,t-g.since,b.job,toward);
       if(w)wreckPose(f,g.fxTime,this.pyro,this.reduced,this.red);
       if(isThreat(b,t)){
         this.red.position.copy(local(body,0,.26,1));this.red.intensity=3+(1+Math.sin(clock*14))*2;
@@ -419,7 +428,7 @@ export class World {
     const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
     root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight-.44*beat.dive*pulse-.17*beat.chase*beat.cut;
     root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21+.31*beat.chase*beat.swing-.54*side*slip;
-    const resetStride=this.snap||flight>.08||descent>0||!!roam.ride||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3;
+    const resetStride=this.snap||beat.plunge||flight>.08||descent>0||!!roam.ride||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3;
     stride(r,ms,resetStride,g.mode==='explore');
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
@@ -436,15 +445,15 @@ export class World {
     this.tune=lerp(this.tune,this.reduced?0:cycle*tune,dt);
     const reaching=ease(progress,.05,.23)*(1-ease(progress,.91,1));
     this.link=lerp(this.link,reaching,dt);
-    const plant=this.land(r,g,g.mode==='battle'||g.mode==='intro');
+    const plant=this.land(r,g,g.mode==='battle'||g.mode==='intro'||beat.plunge);
     // Unsheathe within the existing rally. Finish before the cable strike
     // takes over the wrist; exploration and both rides leave the hands free.
     const mode=g.mode==='paused'?g.resumeMode:g.mode;
     const deploy=mode==='alert'?sat((g.time-g.since)/710):
       mode==='explore'||g.expedition&&(mode==='intro'||mode==='idle')?0:1;
     posePilot(r,{...beat,idle,glance:(glance+this.inspect)*(1-this.link),recoil,flight:Math.max(flight,descent),
-      link:this.link,tune:this.tune,fold:.42*this.link,lean:.4*this.link,
-      landing:g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):.53*plant,
+      link:this.link,tune:this.tune,fold:beat.fold??.42*this.link,lean:.4*this.link,
+      landing:beat.landing??(g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):.53*plant),
       guard:block&&age<a.duration?ease(beat.u,0,.2):beat.counter?1-ease(age,14,145):0,
       onCart:false,leap:0,deploy});
     if(roam.hang){
@@ -464,13 +473,12 @@ export class World {
     const clock=this.elapsed*.001,dt=this.snap?1:1-Math.exp(-ms*.012);
     const a=this.action,roam=g.roam;
     const entry=mode==='alert'&&roam.opener;
-    const plunge=roam.opener==='dive'&&(entry||mode==='battle'&&!a&&t<315);
-    // One authored follow-through across the alert-to-battle clock rebase.
-    // The opener never enters the word queue or consumes a syllable.
-    const impactAge=entry?t-g.since-ALERT_MS:t;
-    const beat=plunge?actionBeat({action:'俯冲终斩',index:1,finish:true,duration:700,t:-392},null,impactAge):
-      actionBeat(a,this.phrase,t,g.cinematic);
-    if(entry||plunge||roam.hang){
+    const plunge=entry==='dive',elapsed=t-g.since;
+    const beat=actionBeat(a,this.phrase,t,g.cinematic);
+    if(plunge){
+      beat.plunge=true;
+      plungeBeat(beat,elapsed);
+    }else if(entry||roam.hang){
       beat.altitude=0;
       beat.flight=entry?ease(roam.approach,0,.22)*(1-ease(roam.approach,.72,1)):.51*roam.hang;
       beat.drive=entry?.92*beat.flight:.14*roam.hang;
@@ -486,12 +494,9 @@ export class World {
     const {root,body,wings,tip,limbs}=this.hero;
     this.stageFrame(rail,clock,t-this.phaseAt);
     if(!rail){this.cart.visible=false;this.fight(g,beat,dt,ms,clock,idle);}
-    this.placeFoes(g,clock,ms,working);
-    if(plunge&&impactAge> -260){
-      const target=g.bots[0];
-      const phase=this.contacts.some(e=>e.type==='openerImpact')?0:impactAge/700;
-      this.grip=guideStrike(this.hero,this.contact(target),this.foes[3].body.getWorldDirection(vec()).negate(),
-        beat,phase,ms,this.grip);
+    this.placeFoes(g,clock,ms,working,plunge);
+    if(plunge){
+      plungePose(this.hero,this.foes[3],elapsed);
     }else if(mode==='battle'&&a?.bot&&!block&&!beat.evade&&age<a.duration+100){
       const contact=g.cinematic?.bot===a.bot ? .56 : (a.hitAt-a.t)/a.duration;
       const landed=this.contacts.some(e=>e.type==='hit'&&e.bot===a.bot);
@@ -501,7 +506,7 @@ export class World {
     const edge=local(this.hero.edge),point=local(tip);
     for(const e of this.contacts){
       if(e.type==='openerImpact'){
-        this.particles.burst(this.contact(e.bot),e.t,e.damage?0xffcf82:0x75ebff,this.reduced?7:51,1.62,.86);
+        this.particles.burst(this.contact(e.bot,!!e.damage),e.t,e.damage?0xffcf82:0x75ebff,this.reduced?7:51,1.62,.86);
         continue;
       }
       if(e.type==='parry'){
@@ -534,7 +539,8 @@ export class World {
       snap:this.snap||launching||onFoot,ms,t,beat,rail,kick:this.kick,arena:g.mode==='battle',
       lastKill:!!g.cinematic&&!g.bots.some(b=>b.hp),
       approachX:this.approachX,returnAngle:this.boarding?.angle,clock});
-    if(walk)roamCamera(this.camera,root.position,g.roam,walk,ms,this.snap);
+    if(plunge)diveCamera(this.camera,roam,this.hero,this.foes[3],elapsed,this.reduced);
+    else if(walk)roamCamera(this.camera,root.position,g.roam,walk,ms,this.snap);
     if(g.expedition&&rail?.arrival){
       roamCamera(this.camera,vec(),{yaw:0,pitch:0,obstacles:[]},ease(rail.ride,.72,.99),ms,true);
     }
@@ -566,7 +572,8 @@ export class World {
     this.pyro.update(g.fxTime,this.reduced,this.snap);
     this.skills.update(g,this.foes,this.hero,this.camera,this.reduced,terminal);
     const power=this.reduced?.18:plunge||beat.finish&&a?.perfect?.93:.42;
-    this.trail.update(t,edge,point,(mode==='battle'||plunge)&&!block&&!beat.evade&&u>.26&&u<.79,a,power);
+    const tracing=plunge?elapsed>DIVE.pull&&elapsed<DIVE.kick+105:mode==='battle'&&!block&&!beat.evade&&u>.26&&u<.79;
+    this.trail.update(t,edge,point,tracing,a,power);
     const drive=g.mode==='intro'&&g.expedition&&!this.reduced?.6*(1-ease(t,1000,1270)):!rail&&(g.mode==='battle'||entry||roam.ride)?beat.drive:0;
     this.jets.update(ms,clock,drive*(this.reduced?.32:1));
     if(mode==='battle'&&drive>.27&&t-this.lastExhaust>32&&!this.reduced){

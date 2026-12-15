@@ -78,8 +78,11 @@ function dispatch(){
       result(e.word,e.perfect);
     }
     if((e.type==='word'||e.type==='openerImpact')&&e.bot.boss&&e.damage){
-      const [x,y]=world.screen(world.contact(e.bot)), amount=q('.damage');
-      place(amount,x+world.width*.083,y);
+      const amount=q('.damage');
+      if(e.opener!=='dive'){
+        const [x,y]=world.screen(world.contact(e.bot));
+        place(amount,x+world.width*.083,y);
+      }
       text(amount,'−'+e.damage);
       flash(amount,[{opacity:1,marginTop:'0px'},{opacity:1,marginTop:'-22px',offset:.63},{opacity:0,marginTop:'-45px'}],565);
     }
@@ -254,6 +257,10 @@ function navigate(){
 }
 function project(){
   if(game.mode==='idle'||game.mode==='intro')return;
+  if(game.mode==='alert'&&game.roam.opener==='dive'&&game.roam.impacted){
+    const [x,y]=world.screen(world.contact(game.bots[0],true));
+    place(q('.damage'),x+world.width*.083,y);
+  }
   if(!nav.hidden){navigate();return;}
   if(q('.enemies').hidden)return;
   const {width:w,height:h}=world;
