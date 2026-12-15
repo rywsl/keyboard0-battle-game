@@ -4,7 +4,7 @@ import {Box3,Group,Vector3,Quaternion,Matrix4} from 'three';
 import {player} from '../src/actors/player.js';
 import {foe,poseEnemy,response} from '../src/enemies.js';
 import {guideStrike,plant,posePilot,reachGuard,stride} from '../src/actors/pose.js';
-import {crewPaces,pilotPace} from '../src/motion.js';
+import {crewPaces,pilotPace,ease} from '../src/motion.js';
 import {duty} from '../src/exploration.js';
 
 const V=(...p)=>new Vector3(...p);
@@ -193,8 +193,8 @@ test('movement alternates toe lift, then returns to rest and resets on cart trav
   assert.equal(r.gait.amount,0);assert.equal(r.gait.phase,0);
 });
 
-function groundPose(r){
-  if(r.id==null)posePilot(r,base);
+function groundPose(r,exploring=false){
+  if(r.id==null)posePilot(r,exploring?{...base,deploy:0}:base);
   else poseEnemy(r,{clock:0,prep:0,attack:0,wobble:0,recoil:0});
 }
 
@@ -210,7 +210,7 @@ function travel(r,speed,bearing=0,fps=60,exploring=r.id==null){
   let lift=0,air=0,reach=0,opposed=0;
   for(let frame=0;frame<fps*3;frame++){
     r.root.position.addScaledVector(dir,speed/fps);
-    stride(r,ms,false,exploring);groundPose(r);
+    stride(r,ms,false,exploring);groundPose(r,exploring);
     if(frame<fps)continue;
     r.root.updateMatrixWorld(true);
     if(!r.gait.feet.some(f=>f.planted))air++;
@@ -223,9 +223,18 @@ function travel(r,speed,bearing=0,fps=60,exploring=r.id==null){
       reach=Math.max(reach,relative.dot(dir));
       if(r.gait.feet[i].planted){
         assert.ok(height<.001,'support leg cannot reach ground');
-        if(previous[i])assert.ok(previous[i].distanceTo(p)<.001,'stance foot slid');
+        // The ankle moves as the foot rolls over the contact patch. Measure
+        // the actual heel and toe vertices, not the moving ankle centre.
+        let point=p;
+        if(r.gait.rollover){
+          const heel=l.ankle.localToWorld(V((i?1:-1)*.036,-.414,.21));
+          const toe=l.toe.localToWorld(V((i?1:-1)*.054,-.132,-.33));
+          const front=toe.y<heel.y;
+          point=(front?toe:heel).sub(V((i?1:-1)*(front?.108:.036),0,front?-.474:.21).applyAxisAngle(axis,yaw));
+        }
+        if(previous[i])assert.ok(previous[i].distanceTo(point)<.001,'stance foot slid');
         else contacts[i]++;
-        previous[i]=p;
+        previous[i]=point;
       }else previous[i]=null;
     }
     if(!bearing){
@@ -236,7 +245,8 @@ function travel(r,speed,bearing=0,fps=60,exploring=r.id==null){
         opposed++;
       }
     }
-    if(r.tip)assert.ok(position(r.tip).y>.2,'dragging blade');
+    if(r.blade?.visible)assert.ok(position(r.tip).y>.2,'dragging blade');
+    if(exploring)assert.ok(r.stored.visible&&!r.blade.visible,'sword should stay sheathed');
   }
   assert.ok(contacts.every(n=>n>=1),'both feet must bear weight');
   return {air,lift,reach,opposed,phase:r.gait.phase};
@@ -269,6 +279,58 @@ test('stride frequency follows travelled distance, frame rate and chassis size',
   };
   const copper=advance(0),heavy=advance(2),boss=advance(3);
   assert.ok(copper>heavy&&heavy>boss);
+});
+
+test('exploration rolls heel to toe, recovers the heel and never snaps the knee straight while accelerating',()=>{
+  const r=factory(-1);
+  for(const fps of [30,60,120]){
+    const ms=1000/fps,phases=new Set(),arms=[[],[]];
+    stride(r,ms,true,true);
+    for(let j=0;j<4*fps;j++){
+      const t=(j+.5)*ms;
+      const speed=5+1.5*ease(t,1500,2500)+1.9*ease(t,2650,3090);
+      r.root.position.z-=speed/fps;
+      stride(r,ms,false,true);groundPose(r,true);
+      for(const [i,l] of r.limbs.entries()){
+        const hip=position(l.leg),knee=position(l.knee),ankle=position(l.ankle);
+        const angle=knee.clone().sub(hip).angleTo(ankle.clone().sub(knee));
+        assert.ok(angle>.14&&angle<2.35,'knee outside flexion range');
+        assert.ok(Math.abs(ankle.x)>.145&&Math.abs(ankle.x)<.46);
+        if(t<350)continue;
+        const heel=l.ankle.localToWorld(V(0,-.414,.21));
+        const tip=l.toe.localToWorld(V(0,-.132,-.33));
+        if(r.gait.feet[i].planted){
+          assert.ok(Math.abs(Math.min(heel.y,tip.y))<.001,'lost contact while accelerating');
+          if(t<1500&&i===0)phases.add(tip.y>.025?'heel':heel.y>.025?'toe':'flat');
+        }
+        if(t>=2500){
+          if(heel.y>.69&&ankle.z>hip.z+.32)phases.add('recovery');
+          arms[i].push(position(l.wrist).z-hip.z);
+        }
+      }
+    }
+    assert.deepEqual(phases,new Set(['heel','flat','toe','recovery']));
+    for(const hand of arms)assert.ok(Math.min(...hand)<-.42&&Math.max(...hand)>.22,'both wrists swing');
+  }
+});
+
+test('the right palm reaches the stowed grip before extending the edge, including aerial entries',()=>{
+  const r=factory(-1);
+  r.root.position.set(4,6,9);r.root.rotation.y=-.81;
+  for(const flight of [0,1]){
+    let length=0;
+    for(let i=0;i<=100;i++){
+      const deploy=i/100;
+      posePilot(r,{...base,deploy,flight});finite(r);
+      assert.equal(r.blade.visible,deploy>=.36);
+      assert.notEqual(r.blade.visible,r.stored.visible);
+      if(i===36)assert.ok(position(r.blade).distanceTo(r.stored.localToWorld(V(.046,.19,-.055)))<.001);
+      assert.ok(r.foil.scale.y>=length);
+      length=r.foil.scale.y;
+    }
+    assert.equal(length,1);
+    assert.equal(r.foil.position.y,0);
+  }
 });
 
 test('stopping a run finishes the free step before gathering the support leg',()=>{

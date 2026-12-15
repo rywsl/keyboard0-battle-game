@@ -295,16 +295,18 @@ function sword(rig,hand,hip){
   blade.rod(black,[96,299,-25],[96,210,-25],6);
   for(let i=0;i<8;i++)blade.rod(iron,[96,292-i*10,-25],[96,294-i*10,-25],6.6);
   blade.rod(blue,[96,299,-25],[96,311,-25],9,2,8);
-  blade.hull(blue,[[212,96,-25,12,7],[168,96,-25,20,9],[-49,96,-25,10,6],[-89,96,-25,.5,1]],1,6);
+  // Keep the grip rigid while the luminous edge extends from the guard.
+  const edge=blade.part('BladeRoot',96,168,-25);
+  edge.hull(blue,[[212,96,-25,12,7],[168,96,-25,20,9],[-49,96,-25,10,6],[-89,96,-25,.5,1]],1,6);
   for(const s of sides){
-    const shape=(m,pts,d)=>blade.plate(m,pts.map(([x,y])=>[96+s*x,y,-25+d]),-2*d,1);
-    shape(blue,[[5,212],[25,229],[34,219],[29,189],[22,202],[9,196]],7);
+    const shape=(m,pts,d,part=edge)=>part.plate(m,pts.map(([x,y])=>[96+s*x,y,-25+d]),-2*d,1);
+    shape(blue,[[5,212],[25,229],[34,219],[29,189],[22,202],[9,196]],7,blade);
     shape(white,[[7,185],[19,168],[10,-46],[0,-89],[5,-30]],8);
     shape(cyan,[[13,163],[17,159],[10,-52],[0,-89],[7,-38]],9);
-    shape(cyan,[[0,209],[5,199],[0,181]],10);
+    shape(cyan,[[0,209],[5,199],[0,181]],10,blade);
   }
-  blade.rod(ice,[96,166,-25],[96,-70,-25],3,1);
-  Object.assign(rig,{blade:blade.node,edge:blade.part('BladeRoot',96,168,-25).node,
+  edge.rod(ice,[96,166,-25],[96,-70,-25],3,1);
+  Object.assign(rig,{blade:blade.node,edge:edge.node,
     tip:blade.part('BladeTip',96,-89,-25).node,scabbard:sc.node,stored:stored.node});
 }
 
@@ -316,5 +318,7 @@ export function player(parent){
   for(const l of rig.limbs)delete l.hand;
   for(const key of ['arm','leg','elbow','wing','knee'])rig[key+'s']=rig.limbs.map(l=>l[key]);
   rig.stored.visible=false;
-  return rig.finish();
+  rig.finish();
+  rig.foil=rig.edge.children.find(child=>child.isMesh);
+  return rig;
 }

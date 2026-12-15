@@ -392,6 +392,7 @@ export class World {
     stride(r,ms,this.snap||hop>0);
     posePilot(r,{idle,pulse:0,cut:0,anticipation:0,side:1,
       onCart:stow>.52,leap:hop-exit,seat:seated,stow,fold,flourish,landing,
+      deploy:expedition&&ride>.85?0:1,
       glance:-.41*flourish+seated*(-.21+.28*Math.sin(clock*1.56))+.14*idle,
       lean:speed*.45+landing,recoil:0});
     if(q.arrival)this.receivingCrew(q,clock);
@@ -437,11 +438,16 @@ export class World {
     const reaching=ease(progress,.05,.23)*(1-ease(progress,.91,1));
     this.link=lerp(this.link,reaching,dt);
     const plant=this.land(r,g,g.mode==='battle'||g.mode==='intro');
+    // Unsheathe within the existing rally. Finish before the cable strike
+    // takes over the wrist; exploration and both rides leave the hands free.
+    const mode=g.mode==='paused'?g.resumeMode:g.mode;
+    const deploy=mode==='alert'?sat((g.time-g.since)/710):
+      mode==='explore'||g.expedition&&(mode==='intro'||mode==='idle')?0:1;
     posePilot(r,{...beat,idle,glance:(glance+this.inspect)*(1-this.link),recoil,flight:Math.max(flight,descent),
       link:this.link,tune:this.tune,fold:.42*this.link,lean:.4*this.link,
       landing:g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):.53*plant,
       guard:block&&age<a.duration?ease(beat.u,0,.2):beat.counter?1-ease(age,14,145):0,
-      onCart:false,leap:0});
+      onCart:false,leap:0,deploy});
     if(roam.hang){
       const p=trolley(roam.cable);
       holdCable(r,vec(p.x+(roam.ride.down?.36:-.36),p.y+3.28,p.z),roam.hang);

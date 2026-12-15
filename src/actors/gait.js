@@ -26,7 +26,7 @@ export function stride(r,ms,reset=false,exploring=false){
   const distance=Math.hypot(dx,dz);
   g.previous.copy(p);
   if(fresh||reset||distance>1.6){
-    g.phase=g.amount=g.speed=g.run=g.lateral=g.stopping=0;
+    g.phase=g.amount=g.speed=g.run=g.lateral=g.stopping=g.rollover=0;
     g.yaw=yaw;
     g.forward=1;
     for(const foot of g.feet)foot.planted=false;
@@ -63,15 +63,16 @@ export function stride(r,ms,reset=false,exploring=false){
   // Lengthen the flight phase at speed instead of cycling the legs faster
   // than the chassis can carry them. A sidestep has a shorter contact patch.
   const lateral=Math.abs(g.lateral);
-  // At 5 m/s the old running stride would leave both boots airborne.
-  // Keep the walk inside the leg's reach, opening up again for Shift.
-  const cruise=g.profile===roaming;
-  const extension=cruise?mix(.16,.24,ease(speed,run,roaming.sprint)):.24;
-  const step=(.56*size+extension*speed)*(1-.2*lateral);
+  // When turning, fade through the shorter lateral step. Once the hips
+  // face the direction of travel the pilot can roll right over the toes.
+  g.rollover=g.profile===roaming?ease(g.forward,.64,.98):0;
+  const cruise=g.rollover,fast=ease(speed,walk,run);
+  const length=mix(.56+.192*speed,1.96+.235*(speed-run),fast);
+  const step=mix(.56*size+.24*speed,length,cruise)*(1-.2*lateral);
   // Short double support at a walk, a true flight interval at a run.
   // Limit the side reach so neither ankle crosses the centreline.
-  g.width=width+.145*size*lateral;
-  const reach=cruise?1.39:(1.155+.115*g.run)*size;
+  g.width=mix(width+.145*size*lateral,.208-.036*g.run+.65*lateral,cruise);
+  const reach=mix((1.155+.115*g.run)*size,1.615-.12*g.run,cruise);
   const support=Math.min((1.08-.22*g.run)*step,reach,
     Math.min(2*(g.width-.15*size),.79*size)/Math.max(.01,lateral));
   g.phase=(g.phase+Math.min(distance,.009*ms)/(2*step))%1;
@@ -88,9 +89,48 @@ export function weightShift(r,weight=1){
   const sway=-Math.cos(cycle)*move;
   // In walking the pelvis rises over the planted leg. Running reverses
   // this: the knee compresses under load, then extends into flight.
-  const drop=(.105*move+.083*run+(.094*run-.037*move)*Math.cos(2*cycle))*g.profile.size;
-  const lean=(.075*move+.25*run)*g.forward;
-  return {move,run,step,sway,drop,lean,bank:move*g.lateral};
+  const bob=Math.cos(2*cycle);
+  const chassis=(.105*move+.083*run+(.094*run-.037*move)*bob)*g.profile.size;
+  // Long, upright passing leg at a walk; compress over the planted boot
+  // and spring out of contact at a run. Arms lag the hips slightly.
+  const upright=.009-.077*bob;
+  // Start descending before the leading heel arrives, not after it.
+  const spring=.096+.079*Math.cos(2*cycle+1.06);
+  const drop=mix(chassis,upright*move+(spring-upright)*run,g.rollover);
+  const lean=(.075*move+.25*run-.093*run*g.rollover)*g.forward;
+  const pendulum=move*Math.sin(cycle-.18)*g.forward;
+  return {move,run,step,sway,drop,lean,bank:move*g.lateral,pendulum};
+}
+
+// Heel, ankle-to-ball and ball-to-tip dimensions in the pilot bind pose.
+// Pivot about the contact patch instead of rotating the boot in mid-air.
+// The forefoot has its own hinge: it stays flat as the heel peels up.
+function rocker(roll,toe){
+  const c=Math.cos(roll),s=Math.sin(roll);
+  if(roll>=0)return {y:.414*(c-1)+.21*s,z:.414*s+.21*(1-c)};
+  const a=roll+toe,h=Math.cos(a),k=Math.sin(a);
+  return {y:.282*(c-1)-.144*s+.132*(h-1)-.33*k,
+    z:.282*s-.144*(1-c)+.132*k-.33*(1-h)};
+}
+
+function pilotStep(phase,half,contact,u,run,reach){
+  const heel=.235-.155*run,off=.49+.03*run;
+  const load=ease(phase,-half,-.58*half),push=ease(phase,.33*half,half);
+  const carry=ease(u,.12,.82),fold=ease(u,0,.28)*(1-ease(u,.28,.72));
+  const roll=contact?heel*(1-load)-off*push:
+    mix(-off,heel,carry)-(.19+.43*run)*fold;
+  const toe=contact?(.46-.06*run)*push:
+    (.46-.06*run)*(1-ease(u,0,.39));
+  if(contact)return {roll,toe,lift:0,drive:-reach*phase/half};
+  // A trailing heel first travels backwards, folds under the hamstring,
+  // then passes the other shin. Decelerate the leg before heel strike.
+  const arc=Math.sin(Math.PI*u);
+  const lift=arc*arc*(.09+.235*run)*(1+.76*run*Math.cos(Math.PI*u))
+    +.14*run*ease(u,.55,.77)*(1-ease(u,.77,.97));
+  const travel=reach*(1-2*half)/half;
+  const drive=reach*(2*ease(u)-1)-travel*u*(1-u)*(1-2*u)
+    -(.18+.53*run)*fold+.25*run*ease(u,.51,.75)*(1-ease(u,.75,.94));
+  return {roll,toe,lift,drive};
 }
 
 // Each leg has its own stance anchor in deck coordinates. Solve it back
@@ -110,13 +150,22 @@ export function swingFoot(r,i,target,amount){
   }
   const u=contact?0:((phase<0?phase+1:phase)-half)/(1-2*half);
   const arc=Math.sin(Math.PI*u);
-  const drive=contact?-reach*phase/half:
+  let drive=contact?-reach*phase/half:
     reach*(2*ease(u,.06,.94)-1)-(.085+.17*run)*forward*forward*Math.sin(tau*u);
   // Lift the heel before the knee passes the planted leg. The toe unrolls
   // independently, and the heel leads again on the way back down.
   const push=Math.sin(Math.PI*Math.min(1,u*2))**2;
-  const rise=profile.size*((.19+.32*run)*arc*arc*(1+.47*run*Math.cos(Math.PI*u))*(1-.32*Math.abs(lateral))
+  let rise=profile.size*((.19+.32*run)*arc*arc*(1+.47*run*Math.cos(Math.PI*u))*(1-.32*Math.abs(lateral))
     +(.11+.055*run)*push*Math.max(0,forward));
+  let roll=forward*(.16*arc*arc*ease(u,.46,.68)-(.36+.7*run)*ease(u,.01,.33)*(1-ease(u,.39,.7)));
+  let toe=.32*push;
+  if(g.rollover){
+    const pilot=pilotStep(phase,half,contact,u,run,reach);
+    drive=mix(drive,pilot.drive,g.rollover);
+    rise=mix(rise,pilot.lift,g.rollover);
+    roll=mix(roll,pilot.roll,g.rollover);
+    toe=mix(toe,pilot.toe,g.rollover);
+  }
   const x=sign*Math.max(.13*profile.size,g.width+sign*drive*lateral);
   target.x=mix(target.x,x,amount);
   target.z=mix(target.z,-drive*forward,amount);
@@ -138,7 +187,22 @@ export function swingFoot(r,i,target,amount){
     foot.yaw=g.yaw;
   }
   foot.planted=plant;
-  const roll=amount*forward*(.16*arc*arc*ease(u,.46,.68)-(.36+.7*run)*ease(u,.01,.33)*(1-ease(u,.39,.7)));
-  const toe=amount*.32*push;
-  return {roll,toe,yaw:plant?angleDelta(foot.yaw,g.yaw):0};
+  roll*=amount;toe*=amount;
+  const yaw=plant?angleDelta(foot.yaw,g.yaw):0;
+  if(g.rollover){
+    const offset=rocker(roll,toe);
+    target.y+=offset.y*g.rollover;
+    target.x+=offset.z*Math.sin(yaw)*g.rollover;
+    target.z+=offset.z*Math.cos(yaw)*g.rollover;
+    // Keep a little bend in the swinging knee. Near full reach the IK
+    // otherwise hits a straight-leg singularity and pops on the next step.
+    const limb=r.limbs[i],hip=limb.leg.position.clone().applyQuaternion(r.pelvis.quaternion).add(r.pelvis.position);
+    const reach=target.distanceTo(hip);
+    const soft=(limb.knee.position.length()+limb.ankle.position.length())*.96;
+    if(reach>soft&&!contact){
+      const limit=soft+.043*(1-Math.exp((soft-reach)/.043));
+      target.lerp(hip,g.rollover*(1-limit/reach));
+    }
+  }
+  return {roll,toe,yaw};
 }

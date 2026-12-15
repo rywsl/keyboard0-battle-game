@@ -5,6 +5,7 @@ import {MotionBlurPass,RenderPipeline} from '../src/rendering.js';
 import {player,foe} from '../src/models.js';
 import {Combat} from '../src/combat.js';
 import {World} from '../src/world.js';
+import {stride,posePilot} from '../src/actors/pose.js';
 
 const canvas=document.querySelector('canvas');
 async function velocityCheck(){
@@ -111,7 +112,7 @@ function studio(){
   const {camera,...study}=query.has('lineup')?lineup(s,key):portrait(s,Number(query.get('id')??-1));
   const pipeline=new RenderPipeline(r,s,camera,{reduced:true});pipeline.resize(innerWidth,innerHeight);
   requestAnimationFrame(()=>{pipeline.render(16.667);window.renderReady=true;});
-  window.renderStudy={r,s,c:camera,...study,pipeline};
+  window.renderStudy={r,s,c:camera,...study,pipeline,stride,posePilot};
 }
 function arena(){
   const opening=query.has('opening');
