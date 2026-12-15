@@ -1,4 +1,5 @@
 import {Combat,isThreat,STATIONS} from './combat.js';
+import {FlightConsole} from './flight-console.js';
 import {World} from './world.js';
 import {Sound} from './sound.js';
 import {groupsFor} from './syllables.js';
@@ -261,12 +262,13 @@ async function boot(){
   field.dataset.mode='idle';
   await nextFrame();
   world=new World(q('canvas'));
-  const skyLoaded=await world.opening.ready;
+  world.pipeline.grade.panel=new FlightConsole(start);
+  await world.opening.ready;
   dispatch();
   world.update(game,0);
   await nextFrame();
-  // A missing sky leaves the still in place until launch, then uses mine haze.
-  if(skyLoaded)revealScene();
+  field.classList.add('live');
+  revealScene();
   ready=true;
   last=performance.now();
   updateStatus();

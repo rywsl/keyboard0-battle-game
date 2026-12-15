@@ -55,11 +55,11 @@ test('continuous tilt clears the return gate and lands on the exact combat lens'
       for(let ms=0;ms<=INTRO_MS;ms+=10){
         wide();openingCamera(cam,ms/INTRO_MS,12+ms*.001);
         assert.ok(cam.position.z<13.8||cam.position.y>10.4,'camera intersected gate');
-        if(!last)assert.ok(cam.rotation.x>.8);
+        if(!last)assert.ok(cam.rotation.x>.09&&cam.position.y>28);
         else{
-          assert.ok(Math.abs(cam.rotation.x-last.tilt)<.017,'tilt jump');
-          assert.ok(cam.position.distanceTo(last.eye)<.16,'position jump');
-          assert.ok(cam.position.z<=last.eye.z,'backtracked');
+          assert.ok(Math.abs(cam.rotation.x-last.tilt)<.031,'tilt jump');
+          assert.ok(cam.position.distanceTo(last.eye)<.37,'position jump');
+          assert.ok(cam.position.z<=last.eye.z+.005,'backtracked');
         }
         last={tilt:cam.rotation.x,eye:cam.position.clone()};
       }

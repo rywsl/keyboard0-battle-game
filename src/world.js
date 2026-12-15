@@ -7,7 +7,7 @@ import {mine} from './mine.js';
 import {player,foe,cart} from './models.js';
 import {isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
-import {actionBeat,angleDelta,ease,railBeat,signalCue,RAIL} from './motion.js';
+import {actionBeat,angleDelta,ease,INTRO_MS,railBeat,signalCue,RAIL} from './motion.js';
 import {Director} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding} from './grounding.js';
@@ -17,6 +17,7 @@ import {SkillFX} from './skill-fx.js';
 import {Propulsion} from './propulsion.js';
 
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const skyFog=new T.Color(0x21455e),sunset=new T.Color(0xffb15e),daylight=new T.Color(0xffe4c7);
 const sat=x=>Math.max(0,Math.min(1,x));
 const smooth=u=>u*u*(3-2*u);
 const lerp=T.MathUtils.lerp;
@@ -88,6 +89,7 @@ export class World {
 
   reset(station){
     this.station=station;
+    this.sun.color.copy(daylight);
     this.stages.forEach((s,i)=>{s.base.visible=i===station;s.base.position.z=0;});
     const stage=this.stages[station];
     this.scene.background=new T.Color(stage.haze);
@@ -121,6 +123,7 @@ export class World {
     this.renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,1.25),1.75,Math.sqrt(3200000/(w*h))));
     this.renderer.setSize(w,h,false);
     this.pipeline.resize(w,h);
+    this.pipeline.grade.panel?.resize();
     this.snap=true;
   }
 
@@ -383,7 +386,18 @@ export class World {
       approachX:this.approachX,returnAngle:this.boarding?.angle,clock});
     if(this.opening){
       this.opening.root.visible=launching;
-      if(launching)this.opening.update(this.camera,ms,t,this.scene.background,this.reduced);
+      if(launching){
+        this.opening.update(this.camera,ms,t,this.scene.background,this.reduced);
+        const altitude=1-ease(t/INTRO_MS,.12,.8);
+        this.scene.fog.color.copy(this.scene.background).lerp(skyFog,altitude);
+        this.scene.fog.density=.015+.003*altitude;
+        this.sun.color.copy(daylight).lerp(sunset,altitude);
+      }
+      const panel=this.pipeline.grade.panel;
+      if(panel){
+        panel.visible=g.mode==='idle';
+        if(panel.visible)panel.update(ms,this.reduced);
+      }
     }
     this.grounding.update(this.hero,this.foes,this.cart,rail?.seated>.1);
     this.shield.visible=!!((block&&u<1)||(this.clash&&t-this.clash.t<150));

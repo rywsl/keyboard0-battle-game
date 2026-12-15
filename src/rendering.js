@@ -141,6 +141,13 @@ class ContactAO extends GTAOPass {
   }
 }
 
+class GradePass extends ShaderPass {
+  render(renderer,write,read){
+    super.render(renderer,write,read);
+    if(this.panel?.visible)this.panel.render(renderer,read);
+  }
+}
+
 export class RenderPipeline {
   constructor(renderer,scene,camera,{reduced=false}={}){
     this.renderer=renderer;
@@ -157,7 +164,7 @@ export class RenderPipeline {
     this.composer.addPass(this.motion);
     this.bloom=new UnrealBloomPass(new T.Vector2(1,1),.24,.65,1.35);
     this.composer.addPass(this.bloom);
-    this.grade=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:screenVertex,fragmentShader:/* glsl */`
+    this.grade=new GradePass({uniforms:{tDiffuse:{value:null}},vertexShader:screenVertex,fragmentShader:/* glsl */`
       uniform sampler2D tDiffuse;varying vec2 vUv;
       void main(){
         vec4 c=texture2D(tDiffuse,vUv);

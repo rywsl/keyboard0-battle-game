@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {bake,box,glow,pivot,tube} from './geometry.js';
+import {skyline} from './skyline.js';
 import {openingCamera} from './camera.js';
 import {INTRO_MS,ease} from './motion.js';
 
@@ -127,18 +128,21 @@ export class Opening {
     headframe(this.root,-19.7,39,-19);
     headframe(this.root,20.1,43,-25);
     headframe(this.root,-23,47,-37);
+    this.fly=skyline(this.root);
     bake(this.root);
     this.root.traverse(o=>{o.castShadow=o.receiveShadow=false;});
     this.clock=0;
   }
-  update(cam,ms,elapsed,haze,reduced){
+  update(cam,ms,elapsed,haze,reduced,portZ=0){
     if(!reduced)this.clock+=ms*.001;
-    const {skyPitch,skyFov}=openingCamera(cam,elapsed/INTRO_MS,this.clock);
+    this.root.position.z=portZ;
+    this.fly(this.clock);
+    const {skyPitch,skyFov}=openingCamera(cam,elapsed/INTRO_MS,this.clock,portZ);
     const u=this.sky;
     u.basis.value.set(Math.sin(skyPitch),-Math.cos(skyPitch),Math.tan(skyFov*Math.PI/360));
     const scale=Math.min(1,cam.aspect/1.5);
-    u.framing.value.set(.5+.15*(1-scale),.48,.486*scale/cam.aspect,.729*scale/cam.aspect);
-    this.root.scale.x=.36+.64*ease(cam.aspect,.14,1.15);
+    u.framing.value.set(.5+.15*(1-scale),.365,.46*scale/cam.aspect,.71*scale/cam.aspect);
+    this.root.scale.x=.85+.15*ease(cam.aspect,.14,1.15);
     u.clock.value=this.clock;
     // Wide portrait lenses still see a sliver above the tunnel at landing.
     u.amount.value=u.sky.value?1-ease(elapsed/INTRO_MS,.6,.98):0;

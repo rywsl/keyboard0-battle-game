@@ -9,20 +9,18 @@ const mix=MathUtils.lerp;
 // from the dolly, pedestal and lateral track. Units are metres and degrees.
 const radians=Math.PI/180;
 
-// Every frame starts from the director's actual shoulder shot, including
-// the boss and portrait framing. Reach that exact lens with zero end speed.
-export function openingCamera(cam,u,clock){
-  const tilt=ease(u,0,.72),drop=ease(u,.14,1),settle=ease(u,.34,1);
-  const pastGate=.78*ease(u,0,.63)+.22*ease(u,.2,1);
-  const skyPitch=.82,skyFov=mix(64,52,ease(cam.aspect,.62,1.55));
-  const sway=(1-tilt)*Math.sin(clock*.29);
+// Cruise around the port in world space. All offsets vanish along with
+// their derivatives before the control hand-off, whatever the launch time.
+export function openingCamera(cam,u,clock,portZ=0){
+  const settle=ease(u,0,1),drop=ease(u,.06,.97),tilt=ease(u,0,.68);
+  const skyPitch=.24,skyFov=mix(64,52,ease(cam.aspect,.62,1.55));
   const p=cam.position;
-  // Clear the upper lip of the return tunnel before descending to the rail.
-  p.z=mix(17.6,p.z,pastGate);
-  p.y=mix(14.8,p.y,drop);
-  p.x+=sway*.22-(.26+.65*ease(cam.aspect,.85,1.6))*ease(u,.18,.65)*(1-ease(u,.65,1));
-  const pitch=mix(skyPitch,cam.rotation.x,tilt)-.095*ease(u,.31,.62)*(1-ease(u,.62,1));
-  cam.rotation.set(pitch+.004*sway,0,0);
+  p.x=mix(-4+7*Math.sin(clock*.19),p.x,settle);
+  p.y=mix(31+2.6*Math.sin(clock*.12),p.y,drop);
+  p.z=mix(portZ+15+2*Math.cos(clock*.18),p.z,ease(u,0,.78));
+  const pitch=mix(.145+.05*Math.sin(clock*.16),cam.rotation.x,tilt)
+    -.9*ease(u,.03,.5)*(1-ease(u,.5,.99));
+  cam.rotation.set(pitch,-.094*Math.cos(clock*.19)*(1-tilt),0,'YXZ');
   cam.fov=mix(skyFov,cam.fov,settle);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   return {skyPitch,skyFov};
