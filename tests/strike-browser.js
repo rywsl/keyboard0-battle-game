@@ -66,9 +66,9 @@ async page=>{
     await page.waitForFunction(()=>strikeLog.scheduled.includes('arc'),null,{timeout:6000});
     await page.keyboard.press('Escape');
     const log=await page.evaluate(()=>strikeLog);
-    const expected=['alarm','swing','cut','swing','slash','swing','cut','slash','cut','armor'];
+    const expected=['alarm','swing','cut','swing','cut','swing','cut','slash','cut','armor'];
     if(log.decoded.sort().join()!=='actions,scenes'||log.loops.join()!=='mill,outpost'||
-        !expected.every((id,i)=>log.scheduled[i]===id)||!['charge','laser','arc','armor'].every(id=>log.scheduled.includes(id))){
+        !expected.every((id,i)=>log.scheduled[i]===id)||!['charge','pulse','impact','arc','armor'].every(id=>log.scheduled.includes(id))){
       throw Error(reducedMotion+' '+JSON.stringify(log));
     }
     result.push({reducedMotion,...log});

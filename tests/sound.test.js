@@ -87,10 +87,10 @@ test('one mixer per session, two launch horns, one arrival, stronger final phase
     return notes;
   };
   assert.deepEqual([...m.loops.keys()],['mill','outpost']);
-  assert.deepEqual(cue('depart'),[[0,2.6,'chime'],[CUE_GAP.depart/1000,2.85,'chime']]);
+  assert.deepEqual(cue('depart'),[[0,1,'chime'],[CUE_GAP.depart/1000,1,'chime']]);
   assert.deepEqual([...m.loops.keys()],['cart','tunnel']);
   const cart=m.loops.get('cart');
-  assert.deepEqual(cue('arrival'),[[0,1.12,'chime']]);
+  assert.deepEqual(cue('arrival'),[[0,.96,'chime']]);
   assert.equal(cart,m.loops.get('cart'));
   assert.deepEqual([...m.loops.keys()],['cart','furnace']);
   s.event({type:'battle'});
@@ -136,7 +136,7 @@ test('port devices cancel their own scheduled effects, not the mine ambience or 
     assert.equal(m.loops.get('mill'),mill);
     s.event({type:'deviceStart',node});s.event({type:'device',node});
     assert.ok(![...m.transients.values()].includes(node));
-    assert.equal([...m.transients.keys()].at(-1).buffer.id,'chime');
+    assert.equal([...m.transients.keys()].at(-1).buffer.id,'confirm');
   }
 });
 
@@ -223,9 +223,9 @@ test('sword wind precedes contact, alternate strokes pan oppositely and a word a
   assert.equal(lift.to.pan.start,-first.to.pan.start);
   step(1200);
   assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),[
-    'swing','cut','swing','slash','swing','cut','slash','cut','armor']);
+    'swing','cut','swing','cut','swing','cut','slash','cut','armor']);
   assert.equal(log[5].voices[0].playbackRate.value,.92);
-  assert.equal(log[7].voices[0].to.gain.value,.72);
+  assert.equal(log[7].voices[0].to.gain.value,.65);
   assert.deepEqual(log.map(x=>x.type),Array(4).fill(['action','hit']).flat());
   assert.ok(s.current.url.endsWith('abilityCrit.wav'));
   for(const n of m.transients.keys())n.onended();
@@ -248,8 +248,8 @@ test('parry rings only once at contact, followed by a separate counter slash and
   assert.deepEqual(log.map(x=>x.type),['enemySwing']);
   step(1);
   assert.deepEqual(log.map(x=>[x.type,x.t]),[['enemySwing',1730],['enemyContact',2000],['counter',2000]]);
-  assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),['swing','guard','swing']);
-  assert.equal(log[2].voices[0].playbackRate.value,1.45);
+  assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),['swing','guard','impact','swing']);
+  assert.equal(log[2].voices[0].playbackRate.value,1.12);
   step(110);
   assert.equal(log.at(-1).voices[0].buffer.id,'cut');
   assert.equal(log.at(-1).type,'hit');
@@ -269,13 +269,13 @@ test('beam tracks actual charge, visible release and discharge across a pause; d
   const beam=log.at(-1);
   assert.equal(beam.type,'enemySwing');
   assert.equal(beam.t,g.bots[1].attack.swing);
-  assert.equal(beam.voices[0].buffer.id,'laser');
+  assert.equal(beam.voices[0].buffer.id,'pulse');
   step(270);
   assert.equal(log.at(-1).type,'enemyContact');
   assert.equal(log.at(-1).t,beamAt);
-  assert.deepEqual(log.at(-1).voices.map(v=>v.buffer.id),['arc']);
+  assert.deepEqual(log.at(-1).voices.map(v=>v.buffer.id),['impact','arc']);
   step(g.bots[1].pattern.interval);
-  assert.deepEqual(log.filter(x=>x.bot===g.bots[1]).slice(-3).map(x=>x.type),['windup','enemySwing','enemyContact']);
+  assert.deepEqual(log.filter(x=>x.bot===g.bots[1]).map(x=>x.type),['windup','enemySwing','enemyContact','enemySwing','enemyContact']);
 });
 
 test('shield catches a beam once while a sword striking the ranged guard still cuts metal',t=>{
@@ -284,7 +284,7 @@ test('shield catches a beam once while a sword striking the ranged guard still c
   step(beamAt-250);
   step(250,'energy');
   const flash=log.find(x=>x.type==='enemyContact'&&x.t===beamAt);
-  assert.deepEqual(flash.voices.map(v=>v.buffer.id),['arc','guard']);
+  assert.deepEqual(flash.voices.map(v=>v.buffer.id),['guard','arc']);
   step(110);
   const hit=log.at(-1);
   assert.equal(hit.type,'hit');
@@ -317,6 +317,43 @@ test('a pulse that misses still fires, with jet motion but without a discharge o
   assert.deepEqual(log.filter(e=>e.t>=beamAt-270).map(e=>e.type),['enemySwing','action']);
   assert.equal(log.at(-1).voices.length,1);
   assert.equal(g.life,70);
+});
+
+test('the three-pulse salvo winds up once and fires a distinct burst per projectile',t=>{
+  const {g,log,step}=encounter(t);
+  const b=g.bots[1],first=b.due;
+  step(first+2*b.pattern.interval);
+  const shots=log.filter(e=>e.bot===b);
+  assert.equal(shots[0].voices[0].stopAt,(first-270)/1000);
+  assert.deepEqual(shots.map(e=>e.voices.map(v=>v.buffer.id)),[
+    ['charge'],['pulse'],['impact','arc'],['pulse'],['impact','arc'],['pulse'],['impact','arc']]);
+  const bursts=shots.filter(e=>e.type==='enemySwing').map(e=>e.voices[0]);
+  assert.equal(new Set(bursts.map(n=>n.playbackRate.value)).size,3);
+  for(const n of bursts)assert.ok(n.stopAt-n.begin>.45&&n.stopAt-n.begin<b.pattern.interval/1000);
+});
+
+test('Regent ray has its own cannon and plasma release, and burns only on a direct hit',t=>{
+  const {s,g,log,step}=encounter(t);
+  g.reset(1);g.start(1);
+  const b=g.bots[0];
+  step(b.due);
+  const start=Math.max(b.due-b.pattern.warning,b.recoveredAt);
+  step(start-g.time-1);
+  Object.assign(g.hero,{x:-3,z:0});
+  Object.assign(b.position,{x:3,z:0});
+  log.length=0;
+  step(1);step(b.due-g.time);
+  assert.equal(b.attack.move,'ray');
+  assert.deepEqual(log.map(e=>e.voices.map(v=>v.buffer.id)),[
+    ['charge'],['cannon','plasma'],['impact','arc','fire']]);
+  assert.equal(log[1].t,b.attack.swing);
+  assert.equal(log[2].t,b.attack.contact);
+  s.mix.stopTransients();
+  const contact={type:'enemyContact',bot:b,attack:b.attack};
+  s.event({...contact,evaded:true});
+  assert.equal(s.mix.transients.size,0);
+  s.event({...contact,blocked:true});
+  assert.deepEqual([...s.mix.transients.keys()].map(n=>n.buffer.id),['guard','arc']);
 });
 
 test('a corrected word never switches to the critical kit',t=>{

@@ -15,7 +15,8 @@
     "url": "https://pixabay.com/sound-effects/film-special-effects-sword-slice-393847/",
     "sha256": "f8f92bb55fd1e0b9c45b131f323fdfd705e01ba3bb87ca42a1d52d9e73fd3d8b",
     "start": 0,
-    "length": 0.46
+    "length": 0.46,
+    "lowpass": 4600
   },
   {
     "key": "cut",
@@ -23,7 +24,7 @@
     "author": "DavidDumaisAudio",
     "url": "https://pixabay.com/sound-effects/film-special-effects-sword-slash-with-metallic-impact-185435/",
     "sha256": "ea2ed6bc3c19e37b6fdd2c2850fc630bcb173f3db94d878a87f481db13e47876",
-    "start": 0,
+    "start": 0.225,
     "length": 0.51
   },
   {
@@ -33,7 +34,8 @@
     "url": "https://pixabay.com/sound-effects/film-special-effects-sword-clashhit-393837/",
     "sha256": "c5853618e427d8b7eb2de66dcc4f930fdb1f6ed6f3b313f713cc5e214a15ebbb",
     "start": 0,
-    "length": 0.64
+    "length": 0.64,
+    "lowpass": 4600
   },
   {
     "key": "armor",
@@ -42,7 +44,8 @@
     "url": "https://pixabay.com/sound-effects/film-special-effects-armor-impact-from-sword-393843/",
     "sha256": "f63a4614bd81ea5bd22ba5974f6022e19818e823cd29d40843f84a82068d6d60",
     "start": 0,
-    "length": 0.52
+    "length": 0.52,
+    "lowpass": 4600
   },
   {
     "key": "dash",
@@ -54,31 +57,14 @@
     "length": 0.46
   },
   {
-    "key": "charge",
-    "bank": "actions",
-    "author": "freesound_community",
-    "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-charge-up-37395/",
-    "sha256": "faa51a739d37464c3941f8fe3468979f25451e4233dfeaded0205bcc70d7481f",
-    "start": 0,
-    "length": 0.58
-  },
-  {
-    "key": "laser",
-    "bank": "actions",
-    "author": "DRAGON-STUDIO",
-    "url": "https://pixabay.com/sound-effects/technology-laser-sfx-570449/",
-    "sha256": "8d713ea7a39f1f591ed7abaa26b98f27eeb8f197357d5e0b1c46ff1940c242aa",
-    "start": 0,
-    "length": 0.24
-  },
-  {
     "key": "arc",
     "bank": "actions",
     "author": "DRAGON-STUDIO",
     "url": "https://pixabay.com/sound-effects/film-special-effects-electric-discharge-386160/",
     "sha256": "068c10ac9adb8704966c38943368516f79b79a4ff27f7c341f9c500a6a834b8b",
-    "start": 0,
-    "length": 0.56
+    "start": 0.16,
+    "length": 0.56,
+    "lowpass": 4600
   },
   {
     "key": "stomp",
@@ -113,8 +99,8 @@
     "author": "BiWw",
     "url": "https://pixabay.com/sound-effects/film-special-effects-fire-burst-flame-sound-effect-561958/",
     "sha256": "5fd7aed2849d46d42b3b919b20a80b538855ca064bd0c3880c301f69017f6d51",
-    "start": 0,
-    "length": 1.12
+    "start": 0.515,
+    "length": 0.85
   },
   {
     "key": "alarm",
@@ -122,26 +108,93 @@
     "author": "freesound_community",
     "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-alarm-95054/",
     "sha256": "185f53dc189a37b700cdf902bb633bdfa996bd9e9396c27bfdea45810319bf6f",
-    "start": 0,
+    "start": 0.44,
     "length": 0.32
+  },
+  {
+    "key": "charge",
+    "bank": "actions",
+    "author": "RescopicSound",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-weapon-recharge-reload-pulse-01-233847/",
+    "sha256": "22b0ae6e0ef304c3c6b776d18ac241175c906b054821051cf277331263eeca24",
+    "start": 0.39,
+    "length": 0.62,
+    "lowpass": 3600
+  },
+  {
+    "key": "pulse",
+    "bank": "actions",
+    "author": "DavidDumaisAudio",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-weapon-single-shot-bass-heavy-02-316418/",
+    "sha256": "66d93f1c970fcf61603d3489d508947f3d83268ab539f1eadf61e58fad6712db",
+    "start": 0,
+    "length": 0.55
+  },
+  {
+    "key": "cannon",
+    "bank": "actions",
+    "author": "Snoops_Audio",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-08-weaponry-ultra-heavy-cannon-b-343781/",
+    "sha256": "a798e5ae1c6d7dcbc2ac0a0f71c05ce84f8442f4d6963eda793442a0315c2da2",
+    "start": 0.98,
+    "length": 0.8
+  },
+  {
+    "key": "plasma",
+    "bank": "actions",
+    "author": "RescopicSound",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-weapon-shoot-firing-plasma-pp-05-233829/",
+    "sha256": "1bdb4e78d63e19254ae1aab2132d79ec761b8a43454be943d527142caf73abce",
+    "start": 0,
+    "length": 0.48
+  },
+  {
+    "key": "impact",
+    "bank": "actions",
+    "author": "RescopicSound",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-elements-impact-hit-large-tight-01-230521/",
+    "sha256": "61f5280440ef79d96b58fca6dd009d6771c222f85b04237dfcef837107042b1a",
+    "start": 0.06,
+    "length": 0.5
   },
   {
     "key": "chime",
     "bank": "actions",
     "author": "freesound_community",
-    "url": "https://pixabay.com/sound-effects/film-special-effects-gliding-beep-long-104897/",
-    "sha256": "0b568a48bed0375df09595c032c6cc0213ac58966b2c2b5c10800705e64b5ee7",
+    "url": "https://pixabay.com/sound-effects/city-train-door-closing-signal-82984/",
+    "sha256": "848dc3baf136d723b5ed621bd1a0e528d054938a37623b77d310bddfb064c827",
+    "start": 5.24,
+    "length": 0.22,
+    "lowpass": 2100
+  },
+  {
+    "key": "scan",
+    "bank": "actions",
+    "author": "RescopicSound",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-ui-processing-data-sequence-modern-interface-progress-02-230495/",
+    "sha256": "144a2ca8186b0b3bbd99f0ce49ff70ed0a5246c3ea4dd0af9000327f5ca2b3de",
+    "start": 0.5,
+    "length": 1.53,
+    "lowpass": 2900
+  },
+  {
+    "key": "confirm",
+    "bank": "actions",
+    "author": "RescopicSound",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-ui-click-menu-modern-interface-select-large-230474/",
+    "sha256": "b82f6e91feac4caa17011600d021426e754ecb5256621e6b9523d7b450df9f76",
     "start": 0,
-    "length": 0.69
+    "length": 0.29
   },
   {
     "key": "miss",
     "bank": "actions",
-    "author": "Universfield",
-    "url": "https://pixabay.com/sound-effects/film-special-effects-error-notification-352286/",
-    "sha256": "08a1519175c18d8b9248ba40856011e481198a81fb087ab2d4fc85766ae0e50d",
+    "author": "RescopicSound",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-ui-alert-menu-modern-interface-deny-small-230476/",
+    "sha256": "a3e2a98f22fc5dcc82b8cf476fcc095bc4be32e1070e2b0fe749905459514bc7",
     "start": 0,
-    "length": 0.36
+    "length": 0.39,
+    "lowpass": 3200
   },
   {
     "key": "mill",

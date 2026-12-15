@@ -90,14 +90,18 @@ export class Soundscape {
       this.transients.delete(source);
     }
   }
-  clip(id,{level,rate=1,delay=0,pan=0},emitter,bus=this.effects){
+  clip(id,{level,rate=1,delay=0,pan=0,duration=Infinity},emitter,bus=this.effects){
     const clip=this.bank.get(id);
-    if(!clip)return;
-    const ctx=this.ctx,t=ctx.currentTime+delay,end=t+clip.duration/rate;
+    if(!clip||duration<=0)return;
+    const ctx=this.ctx,t=ctx.currentTime+delay,end=t+Math.min(duration,clip.duration/rate);
     const source=ctx.createBufferSource(),amp=ctx.createGain();
     source.buffer=clip.buffer;
     source.playbackRate.value=rate;
     amp.gain.value=level;
+    if(duration<clip.duration/rate){
+      amp.gain.setValueAtTime(level,Math.max(t,end-.035));
+      amp.gain.linearRampToValueAtTime(0,end);
+    }
     source.connect(amp);
     const sweep=pan?ctx.createStereoPanner():null;
     if(sweep){
@@ -116,12 +120,12 @@ export class Soundscape {
   cue(type,urgent){
     const play=(id,level,rate,delay=0)=>this.clip(id,{level,rate,delay},null,this.alert);
     if(type==='depart'){
-      play('chime',.34,2.6);play('chime',.38,2.85,CUE_GAP.depart/1000);
+      play('chime',.21,1);play('chime',.23,1,CUE_GAP.depart/1000);
     }else if(type==='arrival'){
-      play('chime',.36,1.12);
+      play('chime',.23,.96);
     }else if(type==='phase'){
-      play('alarm',.46,urgent?1.21:1);
-      play('alarm',.49,urgent?1.32:1.1,CUE_GAP.phase/1000);
-    }else if(type==='miss')play('miss',.25,1);
+      play('alarm',.31,urgent?1.04:.96);
+      play('alarm',.34,urgent?1.09:1,CUE_GAP.phase/1000);
+    }else if(type==='miss')play('miss',.16,.94);
   }
 }

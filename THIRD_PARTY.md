@@ -45,16 +45,17 @@ python tools/voices.py path/to/local-model
 
 ## Pixabay 配乐、场景音与音效
 
-除上节的整词播报外，游戏使用下列 22 条来自 Pixabay 的免费作品。作品适用 [Pixabay Content License](https://pixabay.com/service/license-summary/) 和 [服务条款](https://pixabay.com/service/terms/)，不属于本项目的 GPL-2.0-only 授权范围。仅随游戏和实机演示使用，不得将这些素材单独转售或分发为素材库。
+除上节的整词播报外，游戏使用下列 27 条来自 Pixabay 的免费作品。作品适用 [Pixabay Content License](https://pixabay.com/service/license-summary/) 和 [服务条款](https://pixabay.com/service/terms/)，不属于本项目的 GPL-2.0-only 授权范围。仅随游戏和实机演示使用，不得将这些素材单独转售或分发为素材库。
 
 - 晶矿前哨：[Just a Click Away](https://pixabay.com/music/build-up-scenes-just-a-click-away-sci-fi-background-music-109864/) · OB-LIX，配合 SoundReality 的工业低鸣。
 - 赤焰熔炉：[Dark Sci-Fi Cyberpunk Trailer](https://pixabay.com/music/suspense-dark-sci-fi-cyberpunk-trailer-201657/) · SigmaMusicArt，配合 AudioPapkin 的炉火声。
-- 车轮和风声：freesound_community、SoundReality。发车、到站、变招与错字：freesound_community、Universfield。
-- 挥剑、斩击、格挡、装甲、喷翼、脉冲、电弧、重踏、爆炸与火焰：DavidDumaisAudio、DRAGON-STUDIO、freesound_community、AudioPapkin、Audley_Fergine、BiWw。
+- 车轮和风声：freesound_community、SoundReality。轨道信号取自 Garuda1982（freesound_community）的列车实录；变招警报来自 freesound_community，扫描、设备确认与错字来自 RescopicSound 的 Modern Interface 系列。
+- 挥剑、斩击、格挡、装甲、喷翼、电弧、重踏、爆炸与火焰：DavidDumaisAudio、DRAGON-STUDIO、AudioPapkin、Audley_Fergine、BiWw。
+- 充能、等离子与命中：RescopicSound；晶翼脉冲：[Single Shot Bass Heavy 02](https://pixabay.com/sound-effects/film-special-effects-sci-fi-weapon-single-shot-bass-heavy-02-316418/) · DavidDumaisAudio；熔芯射线：[Ultra-Heavy Cannon B](https://pixabay.com/sound-effects/film-special-effects-08-weaponry-ultra-heavy-cannon-b-343781/) · Snoops_Audio。
 
 源码中的 `tools/pixabay.json`（构建后为 `score/pixabay.json`）列出每个声音的作者、作品页、下载原件 SHA-256 和选段。游戏只分发按事件编排的两份索引音轨，不包含独立下载原件；运行时按游戏事件切换、叠放、调整声像与音量。没有振荡器、噪声生成或合成补音。
 
-正常构建不需要 FFmpeg 或访问 Pixabay。如需重建音轨，请从清单中对应的作品页下载 MP3，保留文件名末尾的作品编号。安装含 libmp3lame 的 FFmpeg（或设置 `FFMPEG` 指向可执行文件），运行 `node tools/pack-score.mjs <下载目录>`，再执行 `npm run build`。脚本校验原件，截取游戏所用部分、对齐起音、调整响度与淡入淡出并编码。不同编码器版本的输出字节可能不同。
+正常构建不需要 FFmpeg 或访问 Pixabay。如需重建音轨，请从清单中对应的作品页下载 MP3，保留文件名末尾的作品编号。安装含 libmp3lame 的 FFmpeg（或设置 `FFMPEG` 指向可执行文件），运行 `node tools/pack-score.mjs <下载目录>`，再执行 `npm run build`。脚本校验原件，截取游戏所用部分、对齐起音、滤除次低频和部分刺耳高频、调整响度与淡入淡出并编码。不同编码器版本的输出字节可能不同。
 
 ## 项目造型
 

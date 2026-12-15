@@ -13,7 +13,7 @@ const rate=32000, stride=2, pad=Buffer.alloc(rate*.08*stride*4);
 const ff=(args,input)=>execFileSync(process.env.FFMPEG||'ffmpeg',
   ['-v','error','-nostdin',...args],{input,maxBuffer:32*1024*1024});
 
-function excerpt({key,url,start,length,sha256,bank}){
+function excerpt({key,url,start,length,sha256,bank,lowpass}){
   const id=url.match(/-(\d+)\/$/)[1];
   const name=files.find(f=>f.endsWith('-'+id+'.mp3'));
   if(!name)throw Error('Missing download for '+url);
@@ -21,14 +21,17 @@ function excerpt({key,url,start,length,sha256,bank}){
   if(createHash('sha256').update(readFileSync(file)).digest('hex')!==sha256)
     throw Error('Unexpected source file for '+url);
   const short=bank==='actions';
+  // Clear subsonic rumble before normalizing so the attack stays audible
+  // on smaller speakers. Tame bright metal and interface noise at source.
+  const eq=short?['-af','highpass=f=48'+(lowpass?',lowpass=f='+lowpass:'')]:[];
   const raw=ff(['-ss',String(start),'-i',file,'-t',String(length+(short?1:0)),
-    '-vn','-ar',String(rate),'-ac','2','-f','f32le','pipe:1']);
+    '-vn',...eq,'-ar',String(rate),'-ac','2','-f','f32le','pipe:1']);
   const pcm=new Float32Array(raw.buffer,raw.byteOffset,raw.length/4);
   let peak=0;
   for(const v of pcm)peak=Math.max(peak,Math.abs(v));
   if(!(peak>0))throw Error('Empty cue: '+key);
   // Align the contact to the impact, not to any preceding sword movement.
-  const contact=['cut','armor','guard','stomp'].includes(key);
+  const contact=['cut','armor','guard','stomp','impact'].includes(key);
   const at=short?pcm.findIndex(v=>Math.abs(v)>peak*(contact?.32:.035)):0;
   const offset=Math.max(0,Math.floor(at/stride)-(contact?96:192))*stride;
   const clip=pcm.subarray(offset,offset+Math.round(length*rate)*stride);
