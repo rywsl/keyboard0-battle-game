@@ -71,6 +71,21 @@ async page=>{
       });
       check(covered,'exposed a blank canvas or started without a sky');
       await page.screenshot({path:'output/playwright/cover-'+name+'-still.png'});
+      const button=page.locator('[data-start]');
+      const plate=()=>button.evaluate(b=>({
+        face:getComputedStyle(b,'::before').clipPath,rim:getComputedStyle(b,'::after').clipPath,
+        fold:Number(getComputedStyle(b).getPropertyValue('--fold')),
+        width:b.getBoundingClientRect().width
+      }));
+      if(!early){
+        const a=await plate();
+        check(a.face.startsWith('polygon')&&a.rim.startsWith('polygon')&&a.fold===0,'missing console '+JSON.stringify(a));
+        await button.hover();
+        await page.waitForTimeout(360);
+        const b=await plate();
+        check(b.fold===1&&a.width===b.width&&a.face!==b.face,'tips did not retract '+JSON.stringify(b));
+        await page.screenshot({path:'output/playwright/cover-'+name+'-hover.png'});
+      }
       release();
       const log=await result(name);
       if(early){
@@ -79,6 +94,9 @@ async page=>{
           'early typing or enemy timers leaked into combat');
       }else{
         check(JSON.stringify(before)===JSON.stringify(await boxes()),'title or button shifted');
+        check((await plate()).fold===1,'hover lost on handoff');
+        await page.screenshot({path:'output/playwright/cover-'+name+'-hover-live.png'});
+        await page.mouse.move(0,0);await page.waitForTimeout(360);
         await page.screenshot({path:'output/playwright/cover-'+name+'-live.png'});
       }
       return log;

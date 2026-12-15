@@ -371,12 +371,14 @@ async function boot(){
   const reel=new TitleReel(q('.poster'));
   await nextFrame();
   const playing=reel.start();
+  const consolePanel=new FlightConsole(start);
   field.dataset.mode='idle';
   await playing;
   await nextFrame();
   await nextFrame();
   world=new World(q('canvas'));
-  world.pipeline.grade.panel=new FlightConsole(start);
+  world.pipeline.grade.panel=consolePanel;
+  consolePanel.resize();
   await Promise.all([world.opening.ready,world.pipeline.compileOpening()]);
   dispatch();
   world.update(game,0);

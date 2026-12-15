@@ -129,11 +129,25 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 .mast div:before,.mast div:after{content:"";height:1px;background:linear-gradient(90deg,transparent,#f9dca4);flex:1}
 .mast div:after{transform:scaleX(-1)}
 :is([data-mode=idle],[data-mode=intro]) .prompt{left:8%;top:65%;bottom:auto;translate:0;display:flex}
-:is([data-mode=idle],[data-mode=intro]) [data-start]{
- width:min(27.4vw,45vh);aspect-ratio:5;letter-spacing:.34em;color:#fff4d9;
- font:400 clamp(13px,2.5vh,32px) "Microsoft YaHei",sans-serif;
- background:#10223155;border-color:#d5b57c;border-radius:0}
-.live:is([data-mode=idle],[data-mode=intro]) [data-start]{opacity:0;transition:opacity .12s ease-out}
+@property --fold{syntax:"<number>";initial-value:0;inherits:true}
+.field:is([data-mode=idle],[data-mode=intro]) [data-start]{
+ position:relative;width:min(27.4vw,45vh);aspect-ratio:5;min-height:0;padding:0;color:transparent;
+ background:none;border:0;backdrop-filter:none;box-shadow:none;filter:none;transform:none;
+ transition:--fold .3s cubic-bezier(.18,.75,.26,1),opacity .12s ease-out}
+[data-mode=idle] [data-start]:is(:hover,:focus-visible){--fold:1}
+[data-mode=idle] [data-start]:before,[data-mode=idle] [data-start]:after{content:"";position:absolute;inset:0;pointer-events:none}
+[data-mode=idle] [data-start]:before{
+ clip-path:var(--screen);backdrop-filter:blur(.5px);
+ background:var(--ink) center/98.4% 100% no-repeat,linear-gradient(90deg,#13314148,#081721aa,#0a263848),
+ linear-gradient(#669db127,transparent 58%,#01162512)}
+[data-mode=idle] [data-start]:after{
+ clip-path:var(--rim);background:linear-gradient(125deg,#d6b16b,#8c6334 46%,#e8bd77)}
+[data-mode=idle] [data-start] i{position:absolute;top:50%;width:1.12%;aspect-ratio:1;
+ background:#ffdc9d;translate:-50% -50%;rotate:45deg;pointer-events:none}
+[data-mode=idle] [data-start] i:first-child{left:calc(-4.6% + 6.8% * var(--fold))}
+[data-mode=idle] [data-start] i:last-child{left:calc(104.6% - 6.8% * var(--fold))}
+[data-mode=idle] [data-start]:active::before{filter:brightness(1.4)}
+.live:is([data-mode=idle],[data-mode=intro]) [data-start]{opacity:0}
 [data-mode=idle] .port{position:absolute;bottom:6%;left:5%;right:13%;display:flex;align-items:center;gap:1em;color:#e6cb94;font:500 12px "Segoe UI";letter-spacing:.25em}
 .port:before{content:"✧";font-size:22px}
 .port:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#c5986075,transparent)}
@@ -161,7 +175,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 @media(max-aspect-ratio:11/10){
  :is([data-mode=idle],[data-mode=intro]) .mast{font-size:min(14vw,10vh);left:50%;top:19%;translate:-50% 0}
  :is([data-mode=idle],[data-mode=intro]) .prompt{top:67%;left:50%;translate:-50% 0}
- :is([data-mode=idle],[data-mode=intro]) [data-start]{width:min(73vw,51vh)}
+ .field:is([data-mode=idle],[data-mode=intro]) [data-start]{width:min(73vw,51vh)}
  [data-mode=idle] .port{font-size:10px;letter-spacing:.08em;right:21%}
 }
 [data-mode=explore]{cursor:grab;touch-action:none}

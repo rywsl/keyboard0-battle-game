@@ -61,6 +61,23 @@ export class FlightConsole {
     // its height, inscription and horizontal rails never stretch.
     const half=2.12;
     const outline=[[-2.46,0],[-half,-.42],[0,-.42],[half,-.42],[2.46,0],[half,.42],[0,.42],[-half,.42]];
+    // Before WebGL is ready the button is composited over the film. Project
+    // the very same mesh and ink onto the 5:1 hit area, including the bevel.
+    const clip=(sx,sy)=>{
+      const pts=outline.map(([x,y])=>{
+        const shift=y===0?(Math.sign(x)*half-x)*sx*20:0;
+        return 'calc('+(50+x*sx*20)+'% + '+shift+'% * var(--fold)) '+(50-y*sy*100)+'%';
+      });
+      return [...pts,pts[0]].join(',');
+    };
+    const facePath=clip(1,1);
+    button.style.setProperty('--rim','polygon(evenodd,'+clip(1.02,1.07)+','+facePath+')');
+    button.style.setProperty('--screen','polygon('+facePath+')');
+    // Compensate for the brighter, slightly heavier HDR glyph in the
+    // game. Do not modify the source canvas of the WebGL texture.
+    const mark=canvas.cloneNode(),pen=mark.getContext('2d');
+    for(const dx of [-1.2,0,1.2])pen.drawImage(canvas,dx,0);
+    button.style.setProperty('--ink','url('+mark.toDataURL()+')');
     const add=(geo,mat,z)=>{
       const mesh=new T.Mesh(geo,mat);mesh.position.z=z;
       this.deck.add(mesh);return mesh;
@@ -118,7 +135,6 @@ export class FlightConsole {
       this.u.hotspot.value.set((e.clientX-b.left)/b.width,1-(e.clientY-b.top)/b.height);
     });
     button.addEventListener('pointerleave',()=>this.u.hotspot.value.set(.5,.5));
-    this.resize();
   }
   resize(){
     const b=this.button.getBoundingClientRect();
@@ -134,7 +150,10 @@ export class FlightConsole {
     if(!reduced)u.clock.value+=ms*.001;
     const k=reduced?1:1-Math.exp(-.014*ms);
     const hot=this.button.matches(':hover,:focus-visible')?1:0;
-    u.hover.value+=(hot-u.hover.value)*k;
+    // Zero-delta frames are the GPU primer and the actual handoff. Pick
+    // up even a half-retracted edge instead of restarting from fully open.
+    if(ms===0)u.hover.value=Number(getComputedStyle(this.button).getPropertyValue('--fold'))||0;
+    else u.hover.value+=(hot-u.hover.value)*k;
     if(Math.abs(hot-u.hover.value)<.001)u.hover.value=hot;
     u.press.value+=((this.button.matches(':active')?1:0)-u.press.value)*k;
     const d=this.deck,tilt=u.hover.value;
