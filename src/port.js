@@ -140,7 +140,6 @@ export function buildPort(base,forge){
     box(yard,iron,15*s,-1,35,6.36,1.94,46);
     for(let i=0;i<15;i++){
       const z=13.5+i*3;
-      box(yard,i%4===0?paint:iron,14.9*s,-.06,z,6.24,.12,2.96);
       box(yard,dark,17.91*s,.26,z,.25,.55,3);
       tube(yard,iron,17.92*s,.8,z,.084,.084,1.6);
       for(const h of [.83,1.52])tube(yard,rail,17.92*s,h,z,.05,.05,3,8,half);
@@ -199,7 +198,11 @@ export function buildPort(base,forge){
   const lift=pivot(yard,12,13,43);
   armor(lift,ochre,0,.58,0,3.55,1.2,2.46);
   for(const s of [-1,1])tube(lift,rail,s*.85,-1.83,0,.045,.045,4,6);
-  container(lift,{x:0,z:0,w:3,h:1.7,d:2.1},paint);
+  box(lift,dark,0,.09,0,3.7,.3,2.57);
+  for(const s of [-1,1]){
+    tube(lift,iron,s*.85,-.17,0,.27,.27,1.72,12,half);
+    box(lift,-amber,s*1.05,.54,1.24,.66,.08,.04);
+  }
   const load=pivot(lift,0,-5.4,0);
   container(load,{x:0,z:0,w:3,h:1.7,d:2.1},ochre);
   const express=viaduct(yard,true);

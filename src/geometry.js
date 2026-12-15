@@ -32,11 +32,10 @@ function finish(){
   return texture;
 }
 const grain=finish();
-const coat=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.57,
-  roughness:.36,roughnessMap:grain,bumpMap:grain,bumpScale:.0013});
-const alloy=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.92,roughness:.27,bumpMap:grain,bumpScale:.0006});
-const darkMetal=new T.MeshStandardMaterial({vertexColors:true,metalness:.78,roughness:.39});
-const whiteCoat=new T.MeshPhysicalMaterial({vertexColors:true,map:grain,metalness:.32,roughness:.29,clearcoat:.48,clearcoatRoughness:.22});
+const coat=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.51,roughness:.47,roughnessMap:grain});
+const alloy=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.82,roughness:.39});
+const darkMetal=new T.MeshStandardMaterial({vertexColors:true,map:grain,metalness:.72,roughness:.48});
+const whiteCoat=new T.MeshPhysicalMaterial({vertexColors:true,map:grain,metalness:.27,roughness:.37,clearcoat:.32,clearcoatRoughness:.34});
 const led=new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(2.35,2.35,2.35)});
 const materials=[coat,led,alloy,darkMetal,whiteCoat];
 // Stable part-space variation breaks up broad plastic-looking highlights.
@@ -61,12 +60,12 @@ for(const material of [coat,alloy,darkMetal,whiteCoat]){
       // Use the two existing noise taps instead of another texture pass.
       float patina=surfaceNoise(vPartPosition*vec3(1.31,.54,1.31));
       float micro=surfaceNoise(vPartPosition*vec3(34.,4.,34.));
-      float microWeight=1.0-smoothstep(.018,.09,length(fwidth(vPartPosition)));
+      float microWeight=1.0-smoothstep(.007,.032,length(fwidth(vPartPosition)));
       float oxide=smoothstep(.52,.9,patina+.27*(micro-.5)*microWeight);
-      diffuseColor.rgb*=mix(vec3(.8,.9,1.),vec3(1.23,.76,.49),oxide)
-        *(.61+.51*patina+.22*(micro-.5)*microWeight);
+      diffuseColor.rgb*=mix(vec3(.91,.95,1.),vec3(1.06,.82,.65),oxide)
+        *(.75+.32*patina+.12*(micro-.5)*microWeight);
     `).replace('#include <roughnessmap_fragment>',/* glsl */`#include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.31*(patina-.45)+.16*(micro-.5)*microWeight+.12*oxide,.19,.76);
+      roughnessFactor=clamp(roughnessFactor+.15*(patina-.45)+.08*(micro-.5)*microWeight+.12*oxide,.31,.76);
     `);
   };
   material.customProgramCacheKey=()=> 'crystal-armor-finish-v1';
@@ -100,12 +99,20 @@ function paint(parent,shape,color,x,y,z,w,h,d,rx,ry,rz){
   geo.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx||0,ry||0,rz||0,'YXZ')));
   geo.translate(x,y,z);
   if(color>=0){
-    const p=geo.attributes.position,normal=geo.attributes.normal;
+    const p=geo.attributes.position;
     const uv=new Float32Array(n*2);
-    for(let i=0;i<n;i++){
-      const ax=Math.abs(normal.getX(i)),ay=Math.abs(normal.getY(i)),az=Math.abs(normal.getZ(i));
-      uv[2*i]=(ax>ay&&ax>az?p.getZ(i):p.getX(i))*.81;
-      uv[2*i+1]=(ay>ax&&ay>az?p.getZ(i):p.getY(i))*.81;
+    // A triangle must use one projection, including on rounded bevels.
+    const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+    for(let i=0;i<n;i+=3){
+      a.fromBufferAttribute(p,i);
+      b.fromBufferAttribute(p,i+1).sub(a);
+      c.fromBufferAttribute(p,i+2).sub(a);
+      b.cross(c);
+      const ax=Math.abs(b.x),ay=Math.abs(b.y),az=Math.abs(b.z);
+      for(let j=i;j<i+3;j++){
+        uv[2*j]=(ax>ay&&ax>az?p.getZ(j):p.getX(j))*.81;
+        uv[2*j+1]=(ay>=ax&&ay>az?p.getZ(j):p.getY(j))*.81;
+      }
     }
     geo.setAttribute('uv',new T.BufferAttribute(uv,2));
   }else geo.deleteAttribute('uv');

@@ -1,4 +1,5 @@
 import {buildPort} from './port.js';
+import {deck} from './deck.js';
 import {PORT} from './exploration.js';
 import * as T from 'three';
 import {pivot,box,tube,shard,crystal,ring,bake,glow,radial} from './geometry.js';
@@ -89,20 +90,10 @@ export function mine(scene,forge){
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // The combat deck crosses a deep, multi-level open excavation.
   box(base,dark,0,-1.55,10,24,2.6,158);
+  deck(base,forge);
   for(let z=-60;z<38+PORT;z+=2.4){
     for(const sign of [-1,1]){
-      for(let i=0;i<5;i++){
-        if(forge&&i===2&&Math.abs(z)<8)continue;
-        const x=sign*(2.1+i*2.1);
-        box(base,i%3===0?0x404b50:0x303b40,x,-.11,z,2.078,.22,2.372);
-        for(const s of [-1,1]){
-          tube(base,dark,x+s*.87,.01,z+.94,.047,.047,.023,8);
-          box(base,dark,x+.85*s,.009,z-.3,.023,.008,.99);
-        }
-        if(i===3){
-          for(let k=0;k<8;k++)box(base,dark,x-.8+k*.22,.011,z,.076,.014,2.1);
-        }
-      }
+      box(base,dark,sign*1.05,-.13,z,.16,.25,2.4);
       box(base,iron,sign*.83,.015,z,.13,.1,2.4);
       box(base,0xaeb7b5,sign*.83,.069,z,.039,.023,2.4);
       if(z<12||z>57)box(base,0x212b31,sign*11.84,.27,z,.17,.58,2.4);

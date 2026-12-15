@@ -1,5 +1,22 @@
 import * as T from 'three';
 
+// Track the pilot in whole orthographic shadow texels. Both light and target
+// move by the same correction, so lighting direction never oscillates.
+const offset=new T.Vector3(-6.6,9,-4.4);
+const across=new T.Vector3(0,1,0).cross(offset).normalize();
+const up=offset.clone().cross(across).normalize();
+export function trackSun(sun,x,z){
+  const {camera:c,mapSize}=sun.shadow;
+  const origin=sun.target.position.set(x,0,z);
+  const snap=(axis,pitch)=>{
+    const p=origin.dot(axis);
+    origin.addScaledVector(axis,Math.round(p/pitch)*pitch-p);
+  };
+  snap(across,(c.right-c.left)/mapSize.x);
+  snap(up,(c.top-c.bottom)/mapSize.y);
+  sun.position.copy(origin).add(offset);
+}
+
 // The steel deck reflects the bright studio environment even in cast shade.
 // Retain the visibility already computed for the key; don't sample PCF twice.
 const lights=T.ShaderChunk.lights_fragment_begin.replace(

@@ -11,7 +11,7 @@ import {actionBeat,angleDelta,ease,INTRO_MS,railBeat,signalCue,RAIL} from './mot
 import {PORT,duty,deviceProgress,dropSite,ALERT_MS} from './exploration.js';
 import {Director,roamCamera} from './camera.js';
 import {Opening} from './opening.js';
-import {Grounding} from './grounding.js';
+import {Grounding,trackSun} from './grounding.js';
 import {resetWreck,startWreck,wreckPose} from './wreck.js';
 import {Pyro} from './pyro.js';
 import {SkillFX} from './skill-fx.js';
@@ -439,9 +439,7 @@ export class World {
     const enemy=active?this.foes[mark.id].root.position:null;
     if(rail)this.board(rail,clock,ms,idle,g.expedition);
     const walk=onFoot?1-rally:0;
-    const sx=root.position.x*walk,sz=root.position.z*walk;
-    this.sun.position.set(sx-6.6,9,sz-4.4);
-    this.sun.target.position.set(sx,0,sz);
+    trackSun(this.sun,root.position.x*walk,root.position.z*walk);
     const launching=this.opening&&(g.mode==='idle'||g.mode==='intro');
     this.director.update({root,enemy,foes:this.foes,active,station:this.station,compact:this.compact,reduced:this.reduced,
       snap:this.snap||launching||onFoot,ms,t,beat,rail,kick:this.kick,arena:g.mode==='battle',

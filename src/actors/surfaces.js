@@ -42,10 +42,12 @@ function coat(material){
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         vec3 k=fract(floor(rest*vec3(430.,1260.,430.))*vec3(.147,.173,.093));
         k+=dot(k,k.yzx+43.7);
-        float grain=(fract((k.x+k.y)*k.z)-.5)*(1.-smoothstep(.002,.012,length(fwidth(rest))));
-        float soil=mottling(rest*19.)*.56+mottling(rest*95.)*.44;
+        float footprint=length(fwidth(rest));
+        float grain=(fract((k.x+k.y)*k.z)-.5)*(1.-smoothstep(.0006,.0025,footprint));
+        float soil=mix(mottling(rest*19.),.5,smoothstep(.02,.06,footprint))*.56
+                  +mix(mottling(rest*95.),.5,smoothstep(.004,.014,footprint))*.44;
         float abrasion=smoothstep(.66,.91,soil+.12*grain)*smoothstep(.28,.45,spec.x);
-        roughnessFactor=clamp(spec.y+.075*grain+.12*(soil-.36)-.07*abrasion,.17,.76);
+        roughnessFactor=clamp(spec.y+.075*grain+.12*(soil-.36)-.07*abrasion,.23,.76);
         diffuseColor.rgb*=.94+.09*soil+.045*grain;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.30),abrasion*.22);`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=spec.x;')

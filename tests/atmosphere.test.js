@@ -1,10 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,ShaderLib} from 'three';
+import {DirectionalLight,Group,ShaderLib,Vector3} from 'three';
 import {Combat} from '../src/combat.js';
 import {atmosphere} from '../src/atmosphere.js';
-import {shadeMetal} from '../src/grounding.js';
+import {shadeMetal,trackSun} from '../src/grounding.js';
 import {CUE_GAP,RAIL,railBeat,signalCue} from '../src/motion.js';
+
+test('following the pilot keeps static points locked to the shadow texel grid',()=>{
+  const sun=new DirectionalLight(),s=sun.shadow;
+  s.mapSize.set(1536,1536);
+  Object.assign(s.camera,{left:-8,right:8,top:8,bottom:-8,near:1,far:27});
+  s.camera.updateProjectionMatrix();
+  let start;
+  for(let i=0;i<=150;i++){
+    trackSun(sun,-12*i/150,48-40*i/150);
+    sun.updateMatrixWorld();sun.target.updateMatrixWorld();s.updateMatrices(sun);
+    const p=new Vector3(-1,2,31).applyMatrix4(s.matrix).multiplyScalar(1536);
+    start??=p.clone();
+    for(const axis of ['x','y']){
+      const delta=p[axis]-start[axis];
+      assert.ok(Math.abs(delta-Math.round(delta))<1e-7);
+    }
+    assert.ok(sun.position.clone().sub(sun.target.position).distanceTo(new Vector3(-6.6,9,-4.4))<1e-9);
+  }
+});
 
 test('metal finishes share the directional visibility instead of fetching a second PCF sample',()=>{
   for(const armor of [false,true]){
