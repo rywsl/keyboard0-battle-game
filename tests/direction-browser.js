@@ -39,7 +39,7 @@ async page=>{
         focus:w.focus?.id,locked:g.lock?.id,shield:w.shield.visible,
         angle:round(w.director.angle),elevation:round(w.hero.root.position.y),
         crew:w.foes.filter(f=>f.root.visible).map(f=>f.id),hips:round(hips.y),tip:round(tip.y),
-        cart:w.cart.visible,contacts:w.grounding.mesh.count,
+        cart:w.cart.visible,blade:w.hero.blade.visible,contacts:w.grounding.mesh.count,
         stages:w.stages.filter(s=>s.base.visible).length};
     };
   });
@@ -90,8 +90,17 @@ async page=>{
     return (g.cinematic.end-g.time)/.3;
   });
   const pose=await shot('pose',toSalute+64);
-  check(pose.mode==='return'&&pose.face>.75&&pose.tip>3.4&&!pose.blocked.length,'raised sword');
-  await shot('boarding',1130);
+  check(pose.mode==='cleared'&&pose.face>.75&&pose.tip>3.4&&!pose.blocked.length,'raised sword');
+  const free=await shot('free',3600);
+  check(free.mode==='cleared'&&free.cart&&!free.blade,'free exploration');
+  await page.evaluate(()=>{
+    const {game:g}=renderArena;
+    g.roam.keys.add('KeyW');
+    for(let i=0;i<160&&!g.interact();i++)go(16);
+    if(g.mode!=='return')throw Error('cannot board');
+  });
+  const board=await shot('boarding',1130);
+  check(board.cart&&!board.blade,'cart or blade flicker');
   const seated=await shot('seated',1125);
   check(seated.mode==='won'&&seated.cart&&Math.abs(seated.hips-1.58)<.02&&seated.face>.75,'seat');
   const before=await shot('tunnel',1950,' ');

@@ -81,6 +81,11 @@ async page=>{
     await page.keyboard.type(await tags.first().textContent());
     await page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,n,{timeout:4000});
   }
+  await page.locator('.field[data-mode="cleared"]').waitFor({timeout:5000});
+  await page.keyboard.down('w');
+  try{await page.locator('.waypoint.cart.near').waitFor({timeout:3500});}
+  finally{await page.keyboard.up('w');}
+  await page.keyboard.press('e');
   await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
   await page.keyboard.press('Space');
   await approach();

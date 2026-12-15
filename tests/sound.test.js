@@ -129,7 +129,8 @@ test('five different recordings follow exploration, rally, fight and boarding on
   assert.ok(outpost.stopAt>fight.begin&&outpost.stopAt<=fight.begin+1);
   assert.equal(outpost.to.gain.value,0);
   assert.equal(fight,at('battle','mill','skirmish'));
-  const win=at('return','mill','victory');
+  const win=at('cleared','mill','victory');
+  assert.equal(win,at('return','mill','victory'));
   assert.equal(win,at('won','mill','victory'));
   s.event({type:'depart'});
   assert.deepEqual([...m.loops.keys()],['cart','tunnel']);
@@ -142,7 +143,8 @@ test('five different recordings follow exploration, rally, fight and boarding on
   assert.equal(boss,at('battle','furnace','regent'));
   s.event({type:'phase',pattern:{count:3}});
   assert.equal(boss,m.loops.get('regent').source);
-  const ending=at('return','furnace','victory');
+  const ending=at('cleared','furnace','victory');
+  assert.equal(ending,at('return','furnace','victory'));
   assert.notEqual(win,ending);
   assert.equal(ending,at('won','furnace','victory'));
   assert.equal(seen.size,5);
@@ -559,7 +561,7 @@ test('dodging a rift still ignites the deck without an armor hit',t=>{
   assert.deepEqual(log.find(e=>e.type==='enemyContact').voices.map(v=>v.buffer.id),['blast','fire']);
 });
 
-test('a guard vents once and the Regent detonates in three stages, even while settling into return',t=>{
+test('a guard vents once and the Regent detonates in three stages, even after clearing the station',t=>{
   const {s,m,g,log,step}=encounter(t);
   for(const station of [0,1]){
     log.length=0;
@@ -579,7 +581,7 @@ test('a guard vents once and the Regent detonates in three stages, even while se
     if(station){
       assert.equal(g.mode,'battle');
       step(800);
-      assert.equal(g.mode,'return');
+      assert.equal(g.mode,'cleared');
       assert.ok(end.voices.every(n=>n.stopAt>0));
       s.setEnabled(false);
     }else{

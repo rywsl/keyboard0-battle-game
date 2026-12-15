@@ -1,6 +1,9 @@
-// Timings use the combat clock. The kill shot advances at 30% speed, so its
-// 240 ms of simulation occupy 800 ms of the three-second boarding sequence.
+// The final 800 ms insert ends on foot. Boarding has a separate clock
+// which starts only after interacting with the parked cart.
 export const RAIL={board:2200,ride:5000,brake:3100,length:48,z:4.25,floor:.43,seatZ:.36};
+// Park one sleeper section beyond the combat bounds. Merge back onto
+// the transfer path before the tunnel without moving the station portals.
+export const cartStop={x:0,z:RAIL.z+2.4,w:2.22,d:2.78,h:2,reach:3.45};
 export const INTRO_MS=1500;
 
 // The simulation and the gait blend share exploration speeds (m/s).
@@ -49,14 +52,14 @@ export function railBeat(mode,elapsed){
   const ascent=Math.sin(Math.PI*hop),descent=Math.sin(Math.PI*exit);
   return {
     board,ride,arrival,distance,offset:distance-(arrival?RAIL.length:0),
+    z:cartStop.z+(RAIL.z-cartStop.z)*ease(ride,0,.27),
     approach:ease(board,.12,.5),hop,exit,seated,
     jump:ascent+descent, height:RAIL.floor*(hop-exit)+1.14*ascent+.93*descent,
     stow:ease(board,.17,.41)*(1-ease(ride,.863,.96)),
     fold:ease(board,.54,.88)*(1-ease(ride,.805,.915)),
     landing:bell(board,.74,.81,.81,.93)+bell(ride,.944,.977,.977,1),
     speed:bell(ride,0,.174,.616,.79),
-    tunnel:bell(distance,14,20,30,38),
-    flourish:1-ease(board,.10,.32)
+    tunnel:bell(distance,14,20,30,38)
   };
 }
 

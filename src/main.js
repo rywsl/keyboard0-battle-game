@@ -1,5 +1,6 @@
 import {Vector3} from 'three';
-import {devices,deviceProgress,LINE} from './exploration.js';
+import {byCart,devices,deviceProgress,LINE} from './exploration.js';
+import {cartStop} from './motion.js';
 import {furnace,summit} from './forge-route.js';
 import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
@@ -99,9 +100,9 @@ function updateStatus(){
   Object.assign(field.dataset,{mode,open,typed:at,perfect,locked:lock?.word??'',
     queued:game.queue.length,executed:game.executed,cinematic:!!game.cinematic,completed:game.completed});
   const paused=mode==='paused';
-  const roaming=mode==='explore'||paused&&game.resumeMode==='explore';
+  const roaming=game.walking||paused&&['explore','cleared'].includes(game.resumeMode);
   pause.hidden=mode!=='battle'&&!roaming&&!paused;
-  q('.navigation').hidden=mode!=='explore'&&mode!=='alert';
+  q('.navigation').hidden=!game.walking&&mode!=='alert';
   q('.enemies').hidden=roaming||mode==='alert'||mode==='dead';
   q('.crown').hidden=!game.station||q('.enemies').hidden;
   text(q('.shield'),[game.barrier?'护盾 '+game.barrier:'',game.scanned?'攻击 +10%':''].filter(Boolean).join('　'));
@@ -163,7 +164,7 @@ function updateStatus(){
   }
   lastSlot=slot;
   q('.prompt').classList.toggle('bad',!perfect);
-  if(mode==='return'){text(title,'战斗胜利');text(detail,game.completed+' 词');}
+  if(mode==='cleared'||mode==='return'){text(title,'战斗胜利');text(detail,game.completed+' 词');}
   else if(lock){
     text(title,'锁定 · '+lock.name);
     text(detail,game.queue.length?'蓄势 · '+game.queue.length+' 拍':
@@ -196,7 +197,7 @@ function showDevice(node){
   text(q('.benefit'),node.result);
   dossier.setAttribute('aria-hidden','false');
 }
-const markers=[{id:'line',x:0,z:LINE,name:'警戒区'},...devices,...furnace,...summit].map(node=>{
+const markers=[{id:'line',x:0,z:LINE,name:'警戒区'},...devices,...furnace,...summit,{id:'cart',...cartStop}].map(node=>{
   const el=document.createElement('div');
   el.className='waypoint '+node.id;
   const label=document.createElement('span');
@@ -204,6 +205,28 @@ const markers=[{id:'line',x:0,z:LINE,name:'警戒区'},...devices,...furnace,...
   return {node,el,label};
 });
 const point=new Vector3();
+function guideCart(el,label){
+  const {camera,width:w,height:h}=world;
+  const pilot=game.hero,near=byCart(game);
+  const dx=cartStop.x-pilot.x,dz=cartStop.z-pilot.z;
+  const distance=Math.ceil(Math.hypot(dx,dz));
+  text(label,near?'E　上车':'矿车 · '+distance+' m');
+  el.classList.toggle('near',near);
+  el.hidden=false;
+  point.set(cartStop.x,cartStop.h+.49,cartStop.z).project(camera);
+  // Behind the lens perspective mirrors the sign. Use the pilot's
+  // compass bearing instead, keeping the arrow on the correct edge.
+  const edge=Math.abs(point.z)>1||Math.abs(point.x)>.83||Math.abs(point.y)>.76;
+  if(edge){
+    const angle=Math.atan2(dx,-dz)-game.roam.yaw;
+    const x=Math.sin(angle),y=Math.cos(angle);
+    const scale=Math.max(Math.abs(x),Math.abs(y));
+    point.set(.81*x/scale,.65*y/scale,0);
+    el.style.setProperty('--bearing',angle+'rad');
+  }
+  el.classList.toggle('offscreen',edge);
+  place(el,clamp((1+point.x)*w/2,80,w-80),clamp((1-point.y)*h/2-25,108,h*.79));
+}
 function navigate(){
   const r=game.roam,h=game.hero;
   const alert=game.mode==='alert';
@@ -219,6 +242,12 @@ function navigate(){
   if(!r.operation&&progress.isConnected)progress.remove();
   const taken=[];
   for(const {node:n,el,label} of markers){
+    if(n.id==='cart'){
+      if(game.mode==='cleared')guideCart(el,label);
+      else el.hidden=true;
+      continue;
+    }
+    if(game.mode==='cleared'){el.hidden=true;continue;}
     const zone=n.id==='line',near=r.near===n;
     if(r.ride||(zone?r.high:!r.nodes.includes(n))){el.hidden=true;continue;}
     point.set(n.x,zone?4.45:n.y?n.y+3.36:4.83,n.z).project(camera);
@@ -343,11 +372,11 @@ document.addEventListener('keydown',e=>{
   }
   if(e.code==='Space'&&game.mode==='won'){e.preventDefault();run();return;}
   if(e.key==='Escape'){e.preventDefault();toggle();return;}
-  if(game.mode==='explore'){
+  if(game.walking){
     if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyE'].includes(e.code)){
       e.preventDefault();sync();
-      if(game.mode!=='explore')return;
-      if(e.code==='KeyE'){game.interact();dispatch();}
+      if(!game.walking)return;
+      if(e.code==='KeyE'){game.interact();dispatch();updateStatus();}
       else game.roam.keys.add(e.code);
     }
     return;
@@ -368,7 +397,7 @@ document.addEventListener('keyup',e=>{
 window.addEventListener('blur',()=>game.roam.keys.clear());
 document.addEventListener('visibilitychange',()=>{
   sound.setHidden(document.hidden);
-  if(document.hidden&&['battle','explore'].includes(game.mode))toggle();
+  if(document.hidden&&(game.mode==='battle'||game.walking))toggle();
   last=performance.now();
 });
 window.addEventListener('resize',()=>world?.resize());

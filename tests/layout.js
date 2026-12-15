@@ -70,6 +70,11 @@ async page=>{
   }
   // Reach the boss once by rail, then check the same lock at every size.
   await playOutpost();
+  await page.locator('.field[data-mode="cleared"]').waitFor({timeout:5000});
+  await page.keyboard.down('w');
+  try{await page.locator('.waypoint.cart.near').waitFor({timeout:3500});}
+  finally{await page.keyboard.up('w');}
+  await page.keyboard.press('e');
   await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
   await page.keyboard.press('Space');
   await approach();

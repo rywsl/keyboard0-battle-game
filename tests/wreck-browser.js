@@ -82,7 +82,7 @@ async page=>{
   await shot('boss-right',415);
   await shot('boss-core',710);
   const salute=await shot('boss-salute',884);
-  if(salute.mode!=='return'||salute.blocked.length)throw Error('salute '+JSON.stringify(salute));
+  if(salute.mode!=='cleared'||salute.blocked.length)throw Error('salute '+JSON.stringify(salute));
   await shot('boss-ash',1110);
   const end=await shot('boss-clear',1500);
   if(end.particles||end.visible)throw Error('wreck tail '+JSON.stringify(end));

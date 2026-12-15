@@ -21,6 +21,32 @@ async page=>{
     key:f.querySelector('.next').hidden?'':f.querySelector('.key').textContent
   }));
   const screen=async name=>{const path='output/playwright/'+name+'.png';await page.screenshot({path});screens.push(path)};
+  const board=async station=>{
+    const mode=name=>page.locator('.field[data-mode="'+name+'"]').waitFor({timeout:5000});
+    const move=async(key,near)=>{
+      await page.keyboard.down(key);
+      try{await page.locator('.waypoint.cart'+(near?'.near':':not(.near)')).waitFor({timeout:3500});}
+      finally{await page.keyboard.up(key);}
+    };
+    await mode('cleared');
+    await page.waitForTimeout(1100);
+    await move('s',false);
+    await page.keyboard.press('e');await page.keyboard.press('Space');
+    await page.waitForTimeout(2100);
+    assert((await state()).mode==='cleared','auto-board or distant E');
+    assert(await page.locator('.cart:not(.near)').textContent().then(t=>t.includes('矿车 · ')),'no directions');
+    assert(await page.locator('.waypoint:visible').count()===1,'stale waypoints');
+    await screen('cart-guide-'+station);
+    await move('w',true);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(1100);
+    assert((await state()).mode==='cleared','standing near cart triggered boarding');
+    await screen('cart-interact-'+station);
+    await move('s',false);await move('w',true);
+    await page.keyboard.press('e');await mode('return');
+    await page.keyboard.press('Space');await mode('won');
+    assert(await page.evaluate(()=>!document.pointerLockElement),'seated pointer');
+  };
   const ready=()=>page.locator('.field[data-mode="battle"][data-open="true"]').waitFor({timeout:5000});
   const completed=async n=>page.waitForFunction(n=>+document.querySelector('.field').dataset.completed>n,n,{timeout:5000});
   const send=async word=>{
@@ -180,7 +206,7 @@ async page=>{
       await completed(before);words.push(word+'Crit.wav');ordinaryWords++;nextQueued=true;s=await state();
     }
   }
-  await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
+  await board('outpost');
   assert(ordinaryWords>=7&&ordinaryWords<=10&&nextQueued,'guard durability or execution queue '+ordinaryWords);
   await screen('combat-upgrade-cart');
   await page.keyboard.press('Space');
@@ -199,7 +225,7 @@ async page=>{
     }
   }
   assert(s.boss===0&&phases.size===3&&timeline.length>=12,'boss phases or durability');
-  await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
+  await board('forge');
   // Wait for every serialized whole-word clip before the next reset stops speech.
   await page.waitForFunction(n=>railTest.media.filter(x=>x[1]==='ended').length===n,words.length,{timeout:25000});
   await page.waitForFunction(()=>!railTest.fx.live,null,{timeout:3000});

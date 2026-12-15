@@ -84,7 +84,7 @@ export class Sound {
     // Landing and retry emit reset and explore together. Crossfade directly
     // from the cart or defeat cue without briefly muting the entire mix.
     if(retry||e.type==='reset'&&e.transfer&&this.mode==='arrival')return;
-    if(['reset','intro','explore','alert','battle','paused','dead','return','won','depart','arrival'].includes(e.type)){
+    if(['reset','intro','explore','alert','battle','paused','dead','cleared','return','won','depart','arrival'].includes(e.type)){
       this.mode=e.type==='reset'?'idle':e.type;
       this.syncMix();
       this.syncClip();

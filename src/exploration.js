@@ -1,4 +1,4 @@
-import {angleDelta,ease,pilotPace} from './motion.js';
+import {angleDelta,ease,pilotPace,cartStop} from './motion.js';
 import {furnace,DIVE,divePath,boardLine,rideLine,confinePlatform,openerImpact} from './forge-route.js';
 
 export const PORT=48, LINE=8.4, ALERT_MS=1150;
@@ -133,7 +133,7 @@ function advancePilot(h,r,ms,yaw){
   move(h,obstacles,'x',Math.sin(yaw)*pace*ms*.001);
   move(h,obstacles,'z',-Math.cos(yaw)*pace*ms*.001);
   if(r.high)confinePlatform(h);
-  h.x=clamp(h.x,-16.7,16.7);h.z=Math.min(55,h.z);
+  h.x=clamp(h.x,-16.7,16.7);h.z=clamp(h.z,-6.3,55);
   const moving=Math.hypot(h.x-x,h.z-z)>ms*.00001;
   if(moving){
     r.moved=true;
@@ -144,8 +144,42 @@ function advancePilot(h,r,ms,yaw){
   h.facing+=angleDelta(facing,h.facing)*(1-Math.exp(-ms*.016));
 }
 
+function steer(h,r,ms){
+  const k=r.keys;
+  const f=+k.has('KeyW')-k.has('KeyS'),s=+k.has('KeyD')-k.has('KeyA');
+  if(f||s)advancePilot(h,r,ms,r.yaw+Math.atan2(s,f));
+  else r.travel=r.sprint=0;
+  return f||s;
+}
+
+export function clearStation(g){
+  const r=g.roam,h=g.hero;
+  // Offer a sightline, never a path: the pilot stays at the final hit.
+  r.keys.clear();
+  Object.assign(r,{clearedAt:g.time,
+    yaw:Math.atan2(cartStop.x-h.x,h.z-cartStop.z),pitch:0,eye:null,
+    travel:0,sprint:0,near:null,notice:null,operation:null,opener:null,
+    moved:true,nodes:[],high:false,height:0});
+  h.kickX=h.kickZ=0;
+  // Stop at the edge of the molten channels and deck. Use the same
+  // sliding collision as freight so a diagonal return never snaps sideways.
+  const edge=g.station?4.05:6.4;
+  r.obstacles.push(cartStop,...[-1,1].map(side=>({
+    x:side*(edge+.88+7),z:LINE-.88-8,w:14,d:16,h:0
+  })));
+  g.enter('cleared');
+}
+
+export function freeWalk(g,ms){
+  steer(g.hero,g.roam,ms);
+}
+
+export function byCart(g){
+  return g.mode==='cleared'&&dist(g.hero,cartStop)<=cartStop.reach;
+}
+
 export function explore(g,ms){
-  const h=g.hero,r=g.roam,k=r.keys;
+  const h=g.hero,r=g.roam;
   r.work+=ms;
   for(const b of g.bots){
     b.job=duty(b.id,r.work*.001);
@@ -155,11 +189,9 @@ export function explore(g,ms){
     rideLine(g);
     if(r.ride)return;
   }
-  const f=+k.has('KeyW')-k.has('KeyS'),s=+k.has('KeyD')-k.has('KeyA');
-  if(f||s)advancePilot(h,r,ms,r.yaw+Math.atan2(s,f));
-  else r.travel=r.sprint=0;
+  const moving=steer(h,r,ms);
   r.near=r.nodes.find(n=>!r.used.has(n.id)&&dist(h,n)<=(n.reach??reach));
-  if(r.operation)operate(g,f||s);
+  if(r.operation)operate(g,moving);
   if(r.notice&&r.work-r.notice.t>(r.notice.interrupted?850:2200))r.notice=null;
   if(r.ride||g.mode!=='explore'||r.high)return;
   // Start opening a little before E is in range. Reversals, cancellations

@@ -1,5 +1,5 @@
 import {Vector3,MathUtils} from 'three';
-import {angleDelta,ease,RAIL,sat} from './motion.js';
+import {angleDelta,cartStop,ease,sat} from './motion.js';
 import {DIVE} from './forge-route.js';
 
 const v=(...p)=>new Vector3(...p);
@@ -36,8 +36,11 @@ export function roamCamera(cam,p,r,weight,ms,snap=false){
   if(weight<=0)return;
   const yaw=Math.atan2(Math.sin(r.yaw),Math.cos(r.yaw))*weight;
   const dx=-Math.sin(yaw),dz=Math.cos(yaw);
-  const distance=cam.aspect<1?9.2:7.7;
-  let height=4.55+r.pitch*5;
+  // Give the low cart its own side of the frame instead of burying it
+  // behind the wing pack. Return to normal follow out in the freight yard.
+  const dock=r.clearedAt==null?0:1-ease(Math.hypot(p.x-cartStop.x,p.z-cartStop.z),4,13);
+  const distance=cam.aspect<1?9.2:7.7-1.52*dock;
+  let height=4.55+r.pitch*5+1.05*dock;
   const lower=height;
   const lift=r.height??0;
   for(const b of r.obstacles){
@@ -54,8 +57,8 @@ export function roamCamera(cam,p,r,weight,ms,snap=false){
   r.eye=snap||r.eye==null?height:mix(r.eye,height,1-Math.exp(-ms*.015));
   const aim=cam.getWorldDirection(v()).multiplyScalar(13).add(cam.position);
   const upper=ease(lift,1,6.4);
-  const shoulder=Math.max(upper*3.48,(r.hang??0)*3.1);
-  aim.lerp(v(p.x-dx*3,2.28-r.pitch-1.05*upper,p.z-dz*3),weight);
+  const shoulder=Math.max(upper*3.48,(r.hang??0)*3.1,3.78*dock);
+  aim.lerp(v(p.x-dx*3,2.28-r.pitch-1.05*upper-.4*dock,p.z-dz*3),weight);
   aim.y+=lift;
   // Interpolate the radius, not a chord through the mech, on alert.
   const radius=mix(Math.max(4,cam.position.z-p.z),distance,weight);
@@ -63,6 +66,25 @@ export function roamCamera(cam,p,r,weight,ms,snap=false){
     mix(cam.position.y,Math.min(r.eye+upper,12.7-lift),weight)+lift,p.z+dz*radius+shoulder*dx*weight);
   cam.fov=mix(cam.fov,Math.max(52,2*Math.atan(.49/cam.aspect)/radians),weight);
   cam.lookAt(aim);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+}
+
+// Ease from the exact outgoing lens, including the player's free-look.
+// Interpolate around the pilot instead of cutting through the armour.
+export function cameraOrigin(cam,p){
+  const offset=cam.position.clone().sub(p);
+  return {offset,angle:Math.atan2(offset.x,offset.z),
+    rotation:cam.quaternion.clone(),fov:cam.fov};
+}
+
+export function handoffCamera(cam,p,from,u){
+  if(u>=1||!from)return;
+  const delta=cam.position.clone().sub(p),a=from.offset;
+  const yaw=from.angle+angleDelta(Math.atan2(delta.x,delta.z),from.angle)*u;
+  const distance=mix(Math.hypot(a.x,a.z),Math.hypot(delta.x,delta.z),u);
+  cam.position.set(Math.sin(yaw)*distance,mix(a.y,delta.y,u),Math.cos(yaw)*distance).add(p);
+  cam.quaternion.slerp(from.rotation,1-u);
+  cam.fov=mix(from.fov,cam.fov,u);
+  cam.updateProjectionMatrix();cam.updateMatrixWorld();
 }
 
 // Follow the leap over the shoulder. Cut once, on steel meeting the
@@ -219,8 +241,8 @@ export class Director {
       const {board,ride,hop,tunnel,landing}=rail;
       const widen=ease(board,.04,.43),sit=ease(board,.55,1);
       const leave=ease(ride,.71,.993);
-      const from=returnAngle??this.angle;
       const front=2.46+Math.sin(clock*1.35)*.048*(1-ease(ride,0,.12));
+      const from=returnAngle==null?this.angle:2.46+angleDelta(returnAngle,2.46);
       const loading=mix(from,front,ease(board,.04,.93));
       // Show the seated face first; turn across the tunnel wall at the seam,
       // then behind the wings so the approaching station fills the frame.
@@ -228,7 +250,7 @@ export class Director {
       az=ride>0?traverse:loading;
       radius=mix(5.3,7.75,widen)-2.05*sit-1.04*tunnel;
       height=1.38+2.5*widen-1.26*sit-.77*tunnel+.43*hop*(1-sit);
-      aim.copy(p).lerp(v(0,0,RAIL.z),.42*widen);
+      aim.copy(p).lerp(v(0,0,rail.z),.42*widen);
       aim.y=2.29-.71*widen+.78*rail.jump+.07*sit;
       radius=mix(radius,station?12.7:13.85,leave);
       height=mix(height,compact?4.9:3.55,leave);
@@ -299,8 +321,7 @@ export class Director {
     // No shortest-path wrap: a new word cannot push a heading across ±π.
     // Isolate the execution offset so it cannot leak into buffered input.
     if(rail)this.heading=this.angle;
-    const bound=rail?Math.PI:29*radians;
-    this.heading=smooth(this.heading,MathUtils.clamp(az,0,bound),rail?.004:.00091);
+    this.heading=smooth(this.heading,rail?az:MathUtils.clamp(az,0,29*radians),rail?.004:.00091);
     this.angle=mix(this.heading,lastKill?1.76:this.insertYaw??.99,portrait);
     this.radius=smooth(this.radius,radius,rail?.019:.009);
     this.look.lerp(aim,follow);

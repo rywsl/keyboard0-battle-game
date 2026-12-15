@@ -10,11 +10,15 @@ export function viewInput(field,game,toggle){
     pending=true;
     try{
       // Some browsers return void and signal failure only via the event.
-      field.requestPointerLock()?.catch(failed);
+      // A grant can be lost again before pointerlockchange runs. Record
+      // ownership at promise settlement as well as on the legacy event.
+      field.requestPointerLock()?.then(()=>{if(ownsMouse()&&wanted)held=true;},failed);
     }catch{failed();}
   }
   function release(){
-    wanted=false;
+    // A quick resume can precede the queued change for this release.
+    // Retire the old ownership now, not in that later notification.
+    wanted=held=false;
     if(ownsMouse())document.exitPointerLock();
   }
   document.addEventListener('pointerlockerror',failed);
@@ -31,11 +35,11 @@ export function viewInput(field,game,toggle){
     held=false;
     if(lost){
       wanted=false;
-      if(game.mode==='explore'||game.mode==='battle')toggle();
+      if(game.walking||game.mode==='battle')toggle();
     }
   });
   function turn(e){
-    if(game.mode!=='explore'||game.roam.ride)return;
+    if(!game.walking||game.roam.ride)return;
     const r=game.roam;
     r.yaw+=e.movementX*.005;
     r.pitch=Math.max(-.6,Math.min(.76,r.pitch+e.movementY*.003));
@@ -46,12 +50,12 @@ export function viewInput(field,game,toggle){
     if(game.mode==='paused')toggle();
     // Escape during an uninterruptible shot releases the pointer too.
     // Wait for a new gesture, and don't reprompt after a denied request.
-    else if(!wanted&&(game.mode==='explore'||game.mode==='battle'))capture();
+    else if(!wanted&&(game.walking||game.mode==='battle'))capture();
   });
   // An unsupported or denied lock leaves the cursor visible and the old
   // left-button drag usable. Never consume both pointermove and mousemove.
   field.addEventListener('pointerdown',e=>{
-    if(!ownsMouse()&&game.mode==='explore'&&e.button===0&&!e.target.closest('button')){
+    if(!ownsMouse()&&game.walking&&e.button===0&&!e.target.closest('button')){
       field.setPointerCapture(e.pointerId);
     }
   });

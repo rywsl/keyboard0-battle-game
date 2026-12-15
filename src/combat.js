@@ -1,4 +1,4 @@
-import {PORT,yard,explore,rally,useDevice} from './exploration.js';
+import {PORT,yard,explore,rally,useDevice,clearStation,freeWalk,byCart} from './exploration.js';
 import verified from './lexicon.json' with {type:'json'};
 import {groupsFor} from './syllables.js';
 import {INTRO_MS,RAIL,guardWreck,bossWreck} from './motion.js';
@@ -118,9 +118,15 @@ export class Combat {
       this.enter('explore');
     }else{this.enter('battle');this.plan();}
   }
-  interact(){return useDevice(this);}
+  get walking(){return this.mode==='explore'||this.mode==='cleared';}
+  interact(){
+    if(!byCart(this))return useDevice(this);
+    this.roam.keys.clear();
+    this.enter('return');
+    return true;
+  }
   pause(){
-    if(this.mode==='battle'||this.mode==='explore'){
+    if(this.mode==='battle'||this.walking){
       this.resumeMode=this.mode;this.roam.keys.clear();this.enter('paused');
     }else if(this.mode==='paused'){this.enter(this.resumeMode);this.plan();}
   }
@@ -384,6 +390,7 @@ export class Combat {
       return;
     }
     if(this.mode==='explore'){explore(this,ms);return;}
+    if(this.mode==='cleared'){freeWalk(this,ms);return;}
     if(this.mode==='alert'){rally(this,spawnPosition,pilot(this.station));return;}
     if(this.mode==='return'){if(this.time-this.since>=RAIL.board)this.enter('won');return;}
     if(this.mode==='depart'){
@@ -393,7 +400,7 @@ export class Combat {
     }
     if(this.cinematic&&this.time>=this.cinematic.end){
       this.cinematic=null;this.emit('cinematicEnd');
-      if(!this.living.length){this.enter('return');return;}
+      if(!this.living.length){clearStation(this);return;}
     }
     advanceTactics(this,this.time-previous);
     // Re-evaluate queued actions against the threat at their execution time.

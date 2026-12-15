@@ -25,6 +25,7 @@ async page=>{
   await page.goto('http://127.0.0.1:5187/');
   await page.locator('[data-start]').click();await mode('explore');
   await travel('Shift',()=>travel('w',()=>mode('battle')));
+  await page.mouse.move(510,310);
   const field=page.locator('.field');
   for(let i=0;i<13;i++){
     await page.waitForFunction(()=>{
@@ -36,7 +37,20 @@ async page=>{
     await page.keyboard.type(word);
     await page.waitForFunction(i=>+document.querySelector('.field').dataset.completed>i,i,{timeout:4600});
   }
-  await mode('won');
+  await mode('cleared');await locked(true);
+  await page.waitForTimeout(1150);
+  await shot('clear');
+  await travel('s',()=>page.waitForFunction(()=>/· (?:[89]|1\d) m/.test(document.querySelector('.cart').textContent),null,{timeout:2300}));
+  await page.mouse.move(930,310);
+  await page.locator('.cart.offscreen').waitFor({timeout:2000});
+  await shot('bearing');
+  await page.mouse.move(510,310);
+  await page.locator('.cart:not(.offscreen)').waitFor({timeout:2000});
+  await page.keyboard.press('Escape');await mode('paused');await locked(false);
+  await page.mouse.click(510,310);await mode('cleared');await locked(true);
+  await travel('w',()=>near('cart'));
+  await shot('board');
+  await page.keyboard.press('e');await mode('return');await mode('won');
   await locked(false);
   await page.keyboard.press('Space');await locked(true);await mode('explore');
   check(await page.locator('.station').textContent()==='赤焰熔炉','station');

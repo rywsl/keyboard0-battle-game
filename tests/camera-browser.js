@@ -37,10 +37,10 @@ async page=>{
         last=yaw;
         travel+=step;
         const info=' at '+t+'ms: '+w.director.shot+' '+yaw+'°';
-        if(g.cinematic||g.mode==='return'){
+        if(g.cinematic||g.mode==='cleared'){
           check(kill&&yaw>=0&&yaw<105&&step<3,'abrupt execution'+info);
           insert=Math.max(insert,yaw);
-          if(g.mode==='return')break;
+          if(g.mode==='cleared')break;
         }else{
           check(yaw>=-.5&&yaw<=30,'crossed rail axis or exceeded 30°'+info);
           check(step<1.5&&w.director.roll===0,'sudden turn or roll'+info);
@@ -57,7 +57,7 @@ async page=>{
       }
       check(g.completed===targets.length,'did not finish sequence');
       if(wait)check(holding>750,'missing mid-word hold');
-      if(kill&&station)check(g.mode==='return'&&insert>90,'missing final portrait');
+      if(kill&&station)check(g.mode==='cleared'&&insert>90,'missing final portrait');
       else{
         check(rest>1150&&last<3,'did not release to wide: '+JSON.stringify({station,targets,wait,kill,last,rest,moves:[...moves]}));
         if(kill){

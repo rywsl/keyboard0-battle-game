@@ -76,7 +76,7 @@ canvas,.poster,.edge,.wound,.overlay{position:absolute;inset:0;width:100%;height
 @keyframes retry-in{from{opacity:0}to{opacity:1}}
 .prompt{position:absolute;bottom:4.5%;left:50%;translate:-50% 0;text-align:center;white-space:nowrap}
 .prompt strong,.prompt small,.pace{display:none}
-:is([data-mode=battle],[data-mode=return]) .prompt :is(strong,small){display:block}
+:is([data-mode=battle],[data-mode=cleared],[data-mode=return]) .prompt :is(strong,small){display:block}
 .prompt strong{font-size:clamp(16px,3.29vmin,34px);letter-spacing:.07em;text-shadow:0 2px 7px #031326}
 .prompt small{color:#c2eaff;margin-top:.27em;font-size:clamp(12px,2.1vmin,22px);letter-spacing:.04em}
 .prompt.bad small{color:#ffbdc2}
@@ -178,8 +178,8 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
  .field:is([data-mode=idle],[data-mode=intro]) [data-start]{width:min(73vw,51vh)}
  [data-mode=idle] .port{font-size:10px;letter-spacing:.08em;right:21%}
 }
-[data-mode=explore]{cursor:grab;touch-action:none}
-[data-mode=explore]:active{cursor:grabbing}
+:is([data-mode=explore],[data-mode=cleared]){cursor:grab;touch-action:none}
+:is([data-mode=explore],[data-mode=cleared]):active{cursor:grabbing}
 .navigation{position:absolute;inset:0;pointer-events:none;--gold:#ffe3a4;color:var(--gold)}
 .keys,.waypoint{position:absolute;top:0;left:0;translate:-50% -50%;text-align:center}
 .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;opacity:.73;transition:opacity .42s}
@@ -197,6 +197,9 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 .waypoint.line,[data-mode=alert] .notice{color:#ffb695}
 .waypoint.near{color:#edfcff;font-size:clamp(14px,2.3vmin,24px)}
 .waypoint.near span{border-block:1px solid #ffdc96b0;background:#062132dc}
+.waypoint.cart:after{color:var(--gold)}
+.waypoint.cart.offscreen:after{rotate:var(--bearing);width:1.12em;height:1.12em;padding:0;border:0;
+ clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%);filter:drop-shadow(0 0 4px #edac50)}
 .waypoint.near [role=progressbar]{display:block;position:relative;min-width:9.4em;padding:.2em .6em .36em;
  color:#f5ffff;font-variant-numeric:tabular-nums;background:linear-gradient(90deg,#092c40ed,#061624d9);border-bottom-color:#88eaff66}
 .waypoint [role=progressbar]:before{content:"";position:absolute;left:0;bottom:0;width:100%;height:3px;transform-origin:left;

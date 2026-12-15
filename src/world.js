@@ -7,11 +7,11 @@ import {mine} from './mine.js';
 import {player,foe,cart} from './models.js';
 import {isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
-import {actionBeat,angleDelta,ease,INTRO_MS,railBeat,signalCue,RAIL} from './motion.js';
+import {actionBeat,angleDelta,ease,INTRO_MS,railBeat,signalCue,RAIL,cartStop} from './motion.js';
 import {PORT,duty,deviceProgress,dropSite,ALERT_MS} from './exploration.js';
 import {DIVE,platform,trolley} from './forge-route.js';
 import {pinRegent,plungePose,plungeBeat} from './actors/plunge.js';
-import {Director,diveCamera,roamCamera} from './camera.js';
+import {Director,diveCamera,roamCamera,cameraOrigin,handoffCamera} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding,trackSun} from './grounding.js';
 import {resetWreck,startWreck,wreckPose} from './wreck.js';
@@ -28,6 +28,7 @@ const local=(g,x=0,y=0,z=0)=>g.localToWorld(vec(x,y,z));
 // Keep the pilot near the enemies' depth plane so perspective does not
 // dwarf the taller guards. Leave room for the wings on the left.
 const startingDepth=station=>station?1.1:1.55;
+const sheathing=age=>1-ease(age,190,810);
 
 export class World {
   constructor(canvas,{opening=true}={}){
@@ -103,7 +104,7 @@ export class World {
     this.contacts=[];
     this.grip=null;
     this.phraseNumber=0;this.phrase=null;this.boarding=null;this.stageIndex=station;
-    this.saluteAt=this.phaseAt=-Infinity;
+    this.saluteAt=this.phaseAt=-Infinity;this.clearView=null;
     this.hurt=null;this.lead=1;this.link=this.inspect=this.tune=0;
     this.focus=null;
     this.cart.visible=false;
@@ -200,8 +201,13 @@ export class World {
     if(e.type==='phase')this.phaseAt=e.t;
     if(e.type==='dead')this.phaseAt=-Infinity;
     if(e.type==='cinematicEnd')this.saluteAt=e.t;
+    if(e.type==='cleared'&&!this.clearView){
+      this.clearView=cameraOrigin(this.camera,this.hero.root.position);
+      this.action=this.phrase=this.focus=this.grip=null;
+    }
     if(e.type==='return'){
-      this.boarding={start:this.hero.root.position.clone(),yaw:this.hero.root.rotation.y,angle:this.director.angle};
+      const start=this.hero.root.position.clone();
+      this.boarding={start,yaw:this.hero.root.rotation.y,view:cameraOrigin(this.camera,start),age:e.t-this.saluteAt};
     }
     if(e.type==='enemyContact'){
       const {impact,move,ground}=e.attack;
@@ -380,27 +386,30 @@ export class World {
 
   board(q,clock,ms,idle,expedition){
     const r=this.hero,{root}=r,cart=this.cart;
-    const {board,ride,approach,hop,exit,height,jump,seated,stow,fold,flourish,landing,speed}=q;
-    const from=this.boarding??{start:root.position.clone(),yaw:root.rotation.y};
-    const walkX=from.start.x<0?-.72:.72;
-    const step=vec(walkX,0,RAIL.z-1.76);
+    const {board,ride,approach,hop,exit,height,jump,seated,stow,fold,landing,speed}=q;
+    const from=this.boarding??{start:root.position.clone(),yaw:root.rotation.y,age:Infinity};
+    const age=from.age+board*RAIL.board,flourish=1-ease(age,0,320);
+    // Step up on the side the player approached, never through the tub.
+    const side=from.start.x,along=from.start.z-cartStop.z;
+    const scale=1/Math.max(1,Math.abs(side)/1.89,Math.abs(along)/2.23);
+    const step=vec(side*scale,0,cartStop.z+along*scale);
     const other=1-this.station;
     const endX=this.compact?-1.24:other?-2.42:-3.38;
     const bob=this.reduced?0:speed*.013*Math.sin(q.distance*5.24);
-    cart.visible=board>.12;
-    cart.position.set(0,bob,RAIL.z+9*(1-ease(board,.12,.5))+8*ease(ride,.9,1));
-    for(const w of cart.userData.wheels)w.rotation.x=(cart.position.z-RAIL.z-q.distance)/.23;
-    root.position.copy(from.start).lerp(step,approach).lerp(vec(0,0,RAIL.z+RAIL.seatZ),hop)
+    cart.visible=true;
+    cart.position.set(0,bob,q.z+8*ease(ride,.9,1));
+    for(const w of cart.userData.wheels)w.rotation.x=(cart.position.z-cartStop.z-q.distance)/.23;
+    root.position.copy(from.start).lerp(step,approach).lerp(vec(0,0,q.z+RAIL.seatZ),hop)
       .lerp(expedition?vec():vec(endX,0,startingDepth(other)),exit);
     root.position.y+=height+bob;
-    const walkYaw=-Math.atan2(step.x-from.start.x,from.start.z-step.z);
+    const walkYaw=Math.atan2(side,along);
     const turn=from.yaw+angleDelta(walkYaw,from.yaw)*ease(board,.09,.31);
     const yaw=turn+angleDelta(0,turn)*ease(board,.42,.79);
     root.rotation.set(-.09*jump-.09*landing,yaw+.42*Math.sin(exit*Math.PI),.06*jump);
     stride(r,ms,this.snap||hop>0);
     posePilot(r,{idle,pulse:0,cut:0,anticipation:0,side:1,
       onCart:stow>.52,leap:hop-exit,seat:seated,stow,fold,flourish,landing,
-      deploy:expedition&&ride>.85?0:1,
+      deploy:sheathing(age),
       glance:-.41*flourish+seated*(-.21+.28*Math.sin(clock*1.56))+.14*idle,
       lean:speed*.45+landing,recoil:0});
     if(q.arrival)this.receivingCrew(q,clock);
@@ -423,13 +432,13 @@ export class World {
     if(Math.abs(facing)>.15)this.lead+= (Math.sign(facing)-this.lead)*dt;
     const lead=this.lead;
     const targetYaw=yaw-lead*(.24*engage+.25*flight)-1.55*scan;
-    const turn=angleDelta(this.director.angle+Math.PI,targetYaw)*flourish;
+    const turn=angleDelta((this.clearView?.angle??this.director.angle)+Math.PI,targetYaw)*flourish;
     root.rotation.y+=angleDelta(targetYaw+turn,root.rotation.y)*(this.snap?1:1-Math.exp(-ms*(g.inFlight?.025:.014)));
     const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
     root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight-.44*beat.dive*pulse-.17*beat.chase*beat.cut;
     root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21+.31*beat.chase*beat.swing-.54*side*slip;
     const resetStride=this.snap||beat.plunge||flight>.08||descent>0||!!roam.ride||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3;
-    stride(r,ms,resetStride,g.mode==='explore');
+    stride(r,ms,resetStride,g.walking);
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
     const progress=deviceProgress(g.roam);
@@ -449,7 +458,7 @@ export class World {
     // Unsheathe within the existing rally. Finish before the cable strike
     // takes over the wrist; exploration and both rides leave the hands free.
     const mode=g.mode==='paused'?g.resumeMode:g.mode;
-    const deploy=mode==='alert'?sat((g.time-g.since)/710):
+    const deploy=mode==='cleared'?sheathing(g.time-roam.clearedAt):mode==='alert'?sat((g.time-g.since)/710):
       mode==='explore'||g.expedition&&(mode==='intro'||mode==='idle')?0:1;
     posePilot(r,{...beat,idle,glance:(glance+this.inspect)*(1-this.link),recoil,flight:Math.max(flight,descent),
       link:this.link,tune:this.tune,fold:beat.fold??.42*this.link,lean:.4*this.link,
@@ -466,9 +475,10 @@ export class World {
     if(g.mode==='paused'&&!this.snap)return;
     const t=g.time;
     const mode=g.mode==='paused'?g.resumeMode:g.mode;
-    const onFoot=mode==='explore'||mode==='alert'||(mode==='idle'||mode==='intro')&&g.expedition;
+    const cleared=mode==='cleared';
+    const onFoot=cleared||mode==='explore'||mode==='alert'||(mode==='idle'||mode==='intro')&&g.expedition;
     const rally=mode==='alert'?ease(t-g.since,0,ALERT_MS):0;
-    const working=onFoot?1-ease(rally,0,.45):0;
+    const working=onFoot&&!cleared?1-ease(rally,0,.45):0;
     this.elapsed+=g.mode==='paused'?0:ms*(g.cinematic?.3:1);
     const clock=this.elapsed*.001,dt=this.snap?1:1-Math.exp(-ms*.012);
     const a=this.action,roam=g.roam;
@@ -493,7 +503,14 @@ export class World {
     const idle=this.reduced?0:Math.sin(clock*2.96);
     const {root,body,wings,tip,limbs}=this.hero;
     this.stageFrame(rail,clock,t-this.phaseAt);
-    if(!rail){this.cart.visible=false;this.fight(g,beat,dt,ms,clock,idle);}
+    if(!rail){
+      this.cart.visible=cleared;
+      if(cleared){
+        this.cart.position.set(cartStop.x,0,cartStop.z);
+        for(const w of this.cart.userData.wheels)w.rotation.x=0;
+      }
+      this.fight(g,beat,dt,ms,clock,idle);
+    }
     this.placeFoes(g,clock,ms,working,plunge);
     if(plunge){
       plungePose(this.hero,this.foes[3],elapsed);
@@ -533,19 +550,22 @@ export class World {
     const enemy=active?this.foes[mark.id].root.position:null;
     if(rail)this.board(rail,clock,ms,idle,g.expedition);
     const walk=onFoot?1-rally:0;
-    trackSun(this.sun,root.position.x*walk,root.position.z*walk,roam.height*walk);
+    const track=rail?1-ease(rail.ride,0,.25):walk;
+    trackSun(this.sun,root.position.x*track,root.position.z*track,roam.height*walk);
     const launching=this.opening&&(g.mode==='idle'||g.mode==='intro');
     this.director.update({root,enemy,foes:this.foes,active,station:this.station,compact:this.compact,reduced:this.reduced,
-      snap:this.snap||launching||onFoot,ms,t,beat,rail,kick:this.kick,arena:g.mode==='battle',
+      snap:this.snap||launching||onFoot||mode==='return',ms,t,beat,rail,kick:this.kick,arena:g.mode==='battle',
       lastKill:!!g.cinematic&&!g.bots.some(b=>b.hp),
-      approachX:this.approachX,returnAngle:this.boarding?.angle,clock});
+      approachX:this.approachX,returnAngle:this.boarding?.view.angle,clock});
     if(plunge)diveCamera(this.camera,roam,this.hero,this.foes[3],elapsed,this.reduced);
     else if(walk)roamCamera(this.camera,root.position,g.roam,walk,ms,this.snap);
+    if(cleared)handoffCamera(this.camera,root.position,this.clearView,ease(t-roam.clearedAt,85,960));
+    if(mode==='return')handoffCamera(this.camera,root.position,this.boarding?.view,ease(elapsed,0,660));
     if(g.expedition&&rail?.arrival){
       roamCamera(this.camera,vec(),{yaw:0,pitch:0,obstacles:[]},ease(rail.ride,.72,.99),ms,true);
     }
     if(this.opening){
-      const openAir=launching||onFoot||rail?.arrival;
+      const openAir=launching||onFoot||rail?.arrival||mode==='return'||mode==='won';
       this.opening.root.visible=!!openAir;
       if(openAir){
         const portZ=rail?.arrival?rail.offset:PORT;

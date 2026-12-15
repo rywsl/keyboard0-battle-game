@@ -19,6 +19,7 @@ function layers(mode,station){
     case 'alert':return {[bed]:.1,[combat]:.25};
     case 'battle':return {[bed]:.08,[combat]:station?.34:.3};
     case 'dead':return {[bed]:.045};
+    case 'cleared':
     case 'return':
     case 'won':return {[bed]:.12,victory:.24};
     case 'depart':return {cart:.45,tunnel:.29};

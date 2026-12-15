@@ -4,10 +4,20 @@ import {readFileSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {Combat,PHASES} from '../src/combat.js';
 import {RAIL} from '../src/motion.js';
+import {byCart} from '../src/exploration.js';
 import {GROUPS,groupsFor} from '../src/syllables.js';
 import words from '../src/lexicon.json' with {type:'json'};
 
 function until(g,p,max=12000){for(let i=0;!p()&&i<max;i+=10)g.step(10);assert.ok(p(),'condition timed out '+g.time);}
+function rideToNext(g){
+  until(g,()=>g.mode==='cleared');
+  g.roam.keys.add('KeyW');
+  until(g,()=>byCart(g),3200);
+  assert.ok(g.interact());
+  assert.equal(g.mode,'return');
+  until(g,()=>g.mode==='won');
+  g.depart();g.step(RAIL.ride);
+}
 function playWord(g,miss=false){
   until(g,()=>g.open);
   const word=g.living[0].word,completed=g.completed;
@@ -249,7 +259,7 @@ test('three tactical roles, unique initials and ordinary enemies take 2-3 perfec
     while(bot.hp&&g.mode==='battle'){playWord(g);n++;assert.equal(new Set(g.living.map(b=>b.word[0])).size,g.living.length);}
     assert.ok(n>=2&&n<=3,n);
   }
-  until(g,()=>g.mode==='won');g.depart();g.step(RAIL.ride);
+  rideToNext(g);
   assert.equal(g.station,1);assert.equal(g.life,100);
 });
 test('flanker circles behind a pilot facing the heavy while suppression stays ranged',()=>{
@@ -275,7 +285,7 @@ test('boss sustains long battle and complete station loop survives',()=>{
   const g=new Combat(()=>.65,()=>.65);g.start(1);const phases=new Set();
   while(g.mode==='battle'&&g.living.length&&g.completed<30){phases.add(g.bots[0].pattern);playWord(g);}
   assert.ok(g.cinematic);assert.equal(phases.size,3);assert.ok(g.completed>=12);
-  until(g,()=>g.mode==='won');g.depart();g.step(RAIL.ride);assert.equal(g.station,0);
+  rideToNext(g);assert.equal(g.station,0);
 });
 test('large time steps have the same contacts and actions as small steps',()=>{
   const a=new Combat(()=>.4),b=new Combat(()=>.4);
