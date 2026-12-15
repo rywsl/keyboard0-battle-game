@@ -43,12 +43,34 @@ test('a 9 second walk, not a clock or a work route, trips each station alarm',()
   }
 });
 
+test('hold to walk, ease into a run, sprint on demand and restart on foot',()=>{
+  const g=arrive(),r=g.roam;
+  r.keys.add('KeyW');
+  const pace=ms=>{
+    const z=g.hero.z;g.step(ms);
+    return +((z-g.hero.z)*1000/ms).toFixed(3);
+  };
+  assert.equal(pace(1500),2.3);
+  const ramp=Array.from({length:10},()=>pace(100));
+  assert.ok(ramp.every((speed,i)=>speed>(ramp[i-1]??2.3)&&speed<5));
+  assert.equal(pace(500),5);
+  r.keys.add('ShiftRight');g.step(440);
+  assert.equal(pace(200),8.4);
+  r.keys.delete('ShiftRight');g.step(440);
+  assert.equal(pace(200),5);
+  r.keys.clear();assert.equal(pace(80),0);
+  r.keys.add('KeyW');assert.equal(pace(300),2.3);
+  g.step(2400);r.keys.clear();r.keys.add('KeyS');
+  assert.equal(pace(100),-2.3);
+});
+
 test('movement follows heading, is paused, collides with cargo and cannot skip the return gate',()=>{
   const g=arrive(),r=g.roam;
-  r.yaw=Math.PI/2;r.keys.add('KeyW');g.step(1360);
+  r.yaw=Math.PI/2;r.keys.add('KeyW');g.step(2300);
   assert.ok(r.moved&&g.hero.x>5.9&&Math.abs(g.hero.z-PORT)<1e-6);
   r.yaw=0;r.keys.add('ShiftLeft');g.step(2000);
   assert.ok(Math.abs(g.hero.z-38.88)<.001);
+  assert.equal(r.travel,0);assert.equal(r.sprint,0);
   g.pause();const before={...g.hero};g.step(5000);g.pause();g.step(600);
   assert.deepEqual(g.hero,before);assert.equal(r.keys.size,0);
   r.keys.add('KeyS');g.step(12000);

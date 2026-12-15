@@ -11,6 +11,28 @@ function encounter(station=0,roll=0){
   return g;
 }
 
+test('pursuit accelerates per role, not during a released attack or knockback',()=>{
+  for(const id of [0,1,2,3]){
+    const g=encounter(id===3?1:0);
+    // A clear lane, with no allied separation impulse or early armoured move.
+    const b=g.bots.find(b=>b.id===id);
+    g.bots=[b];b.due=3000;
+    const speed=t=>{
+      g.step(t-g.time);
+      const before={...b.position};
+      g.step(10);
+      return dist(before,b.position)*100;
+    };
+    const first=speed(380),later=speed(1400),full=speed(1900);
+    assert.ok(first<later&&later<=full+1e-6,b.role);
+    const before=b.pursuit;
+    b.kickX=-6;g.step(60);
+    assert.ok(b.pursuit<before);
+    g.step(2800-g.time);
+    assert.equal(b.pursuit,0);
+  }
+});
+
 test('one draw per swing; facing, flank and space change the actual response',()=>{
   for(const [key,roll,action] of [['',0,'招架'],['p',.3,'闪避'],['p',.96,'招架']]){
     const g=encounter();let draws=0;

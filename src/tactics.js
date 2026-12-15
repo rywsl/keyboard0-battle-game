@@ -143,10 +143,19 @@ function footwork(g,live,dt){
   walk(h,offset(h,yaw,1),dt*(retreat?2.6:1.32));
 }
 
+// Only self-propelled pursuit builds momentum. Lunges, knockback and crowd
+// separation still own their original timing and cannot prime a running start.
+const pursuit={
+  flank:{walk:2.3,hold:.32,full:.8},
+  suppress:{walk:1.65,hold:.48,full:1.14},
+  heavy:{walk:1.78,hold:.56,full:1.36},
+  boss:{walk:1.78,hold:.64,full:1.45}
+};
 function circle(g,b,live,dt){
   const h=g.hero,p=b.position,t=g.time,a=b.attack;
   const d=distance(h,p),bearing=angle(h,p);
   if(a&&t>=a.swing){
+    b.pursuit=0;
     if(a.swung&&!a.contacted&&a.move!=='pulse'&&a.move!=='ray'){
       // A released thrust travels to the old line if the pilot jets out.
       const dest=offset(a.miss??h,a.bearing,b.boss?2.36:1.74);
@@ -155,7 +164,7 @@ function circle(g,b,live,dt){
     }
     return;
   }
-  if(t<360||(!b.armored&&b.exposedUntil>t+1350))return;
+  if(t<360||(!b.armored&&b.exposedUntil>t+1350)){b.pursuit=0;return;}
   const side=b.side;
   let radius,yaw,speed;
   if(b.role==='flank'){
@@ -178,12 +187,17 @@ function circle(g,b,live,dt){
     else{radius=b.armored?3.55:4.3;speed=b.armored?1.55:3.16;}
   }else{
     // Cut off the pilot's projected escape instead of following the flanker.
-    yaw=h.facing+h.side*1.44;radius=a?3.06:4.12;speed=2.48;
+    yaw=h.facing+h.side*1.44;radius=a?3.06:4.12;speed=2.95;
   }
   const turn=clamp(angleDelta(yaw,bearing),-.64,.64);
   const target=constrain(offset(h,bearing+turn,Math.max(radius,d*.82)),g.station);
   const mobility=clamp(1-Math.hypot(b.kickX,b.kickZ)/3,0,1);
-  walk(p,target,dt*speed*mobility);
+  const profile=pursuit[b.role];
+  const start=Math.min(profile.walk,speed);
+  const pace=start+(speed-start)*ease(b.pursuit+dt*.5,profile.hold,profile.full);
+  if(mobility>.5&&distance(p,target)>.001)b.pursuit=Math.min(profile.full,b.pursuit+dt);
+  else b.pursuit=Math.max(0,b.pursuit-dt*4);
+  walk(p,target,dt*pace*mobility);
 }
 
 function separate(b,other,min,share){

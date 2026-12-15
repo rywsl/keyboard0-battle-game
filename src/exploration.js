@@ -33,7 +33,8 @@ const dist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 export function yard(station){
   const obstacles=[...cargo(station),...devices.map(({x,z})=>({x,z,w:1.6,d:1.6,h:2.4})),
     ...[-1,1].map(side=>({x:15.8*side,z:10.5,w:10,d:14,h:16}))];
-  return {obstacles,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0};
+  return {obstacles,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0,
+    travel:0,sprint:0,heading:0};
 }
 // Work time only advances in exploration. The pose, terminal and HUD sample
 // the same interval, including after a pause or a long render frame.
@@ -103,20 +104,35 @@ export function duty(id,seconds){
     y:.46+.23*Math.sin(seconds*1.6),task:'siphon'};
 }
 
+// A normal 39.6 m approach still takes nine seconds: 2.3 m/s on foot,
+// a one-second blend centred at 2 s, then a sustained 5 m/s run.
+function advancePilot(h,r,ms,yaw){
+  if(Math.abs(angleDelta(yaw,r.heading))>2.1)r.travel=r.sprint=0;
+  r.heading=yaw;
+  const sprinting=r.keys.has('ShiftLeft')||r.keys.has('ShiftRight');
+  const boost=clamp(r.sprint+(sprinting?ms:-ms)/440,0,1);
+  const run=2.3+2.7*ease(r.travel+ms*.5,1500,2500);
+  const pace=run+(8.4-run)*ease((r.sprint+boost)*.5);
+  const x=h.x,z=h.z;
+  move(h,r.obstacles,'x',Math.sin(yaw)*pace*ms*.001);
+  move(h,r.obstacles,'z',-Math.cos(yaw)*pace*ms*.001);
+  h.x=clamp(h.x,-16.7,16.7);h.z=Math.min(55,h.z);
+  const moving=Math.hypot(h.x-x,h.z-z)>ms*.00001;
+  if(moving){
+    r.moved=true;
+    r.travel=Math.min(2500,r.travel+ms);
+    r.sprint=boost;
+  }else r.travel=r.sprint=0;
+  const facing=moving?Math.atan2(h.x-x,z-h.z):yaw;
+  h.facing+=angleDelta(facing,h.facing)*(1-Math.exp(-ms*.016));
+}
+
 export function explore(g,ms){
   const h=g.hero,r=g.roam,k=r.keys;
   r.work+=ms;
   const f=+k.has('KeyW')-k.has('KeyS'),s=+k.has('KeyD')-k.has('KeyA');
-  if(f||s){
-    const yaw=r.yaw+Math.atan2(s,f);
-    const pace=k.has('ShiftLeft')||k.has('ShiftRight')?8.4:4.4;
-    const x=h.x,z=h.z;
-    move(h,r.obstacles,'x',Math.sin(yaw)*pace*ms*.001);
-    move(h,r.obstacles,'z',-Math.cos(yaw)*pace*ms*.001);
-    h.x=clamp(h.x,-16.7,16.7);h.z=Math.min(55,h.z);
-    h.facing+=angleDelta(yaw,h.facing)*(1-Math.exp(-ms*.016));
-    if(Math.hypot(x-h.x,z-h.z)>.0001)r.moved=true;
-  }
+  if(f||s)advancePilot(h,r,ms,r.yaw+Math.atan2(s,f));
+  else r.travel=r.sprint=0;
   r.near=devices.find(n=>!r.used.has(n.id)&&dist(h,n)<=reach);
   if(r.operation)operate(g,f||s);
   // Rewind an interrupted load instead of teleporting it back to the hook.
