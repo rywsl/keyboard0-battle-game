@@ -6,7 +6,7 @@ import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
 import {TitleReel,nextFrame} from './title-reel.js';
 import {viewInput} from './view-input.js';
-import {touchInput} from './touch-input.js';
+import {autoTarget,touchInput} from './touch-input.js';
 import {World} from './world.js';
 import {Sound} from './sound.js';
 import {groupsFor} from './syllables.js';
@@ -20,9 +20,10 @@ const sound=new Sound(),game=new Combat();
 game.preparePort();
 let world,ready=false,startRequested=false;
 const view=viewInput(field,game,toggle);
-const touch=touchInput(field,game,{view,sync,interact});
+const touch=touchInput(field,game,{view,sync,interact,battleTap});
 const nodes=new Map();
 const hudBounds=[q('.stage'),q('.armor')];
+const touchBounds=[...hudBounds,q('.tools'),q('.shield')];
 const actionLabel=q('.action');
 const text=(node,value)=>{const s=String(value);if(node.textContent!==s)node.textContent=s;};
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
@@ -309,16 +310,22 @@ function project(){
   if(q('.enemies').hidden)return;
   const {width:w,height:h}=world;
   // On the compact layout the health bar moves above the enemy heads.
-  const occupied=hudBounds.map(el=>{
+  const mobile=touch.active();
+  const occupied=(mobile?touchBounds:hudBounds).map(el=>{
     const {left,bottom,width,height}=el.getBoundingClientRect();
     return {x:left+width/2,bottom,w:width,h:height};
   });
   if(game.mode==='battle')occupied.push(world.visorBounds());
-  const floor=game.station?q('.crown').getBoundingClientRect().bottom+8:5;
+  // The touch HUD has already resolved landscape cutouts via CSS env().
+  const [stage,,tools]=occupied;
+  const edge=mobile?Math.max(stage.x-stage.w/2,w-tools.x-tools.w/2):6;
+  const top=mobile?tools.bottom-tools.h:5;
+  const floor=game.station?q('.crown').getBoundingClientRect().bottom+8:top;
+  const limit=mobile?Math.min(h,q('.prompt').getBoundingClientRect().top):h;
   for(const [b,{el}] of nodes){
     if(!b.hp)continue;
     const [x,y]=world.head(b);
-    const seat=seatWord(x,y,el.offsetWidth,el.offsetHeight,w,h,floor,occupied);
+    const seat=seatWord(x,y,el.offsetWidth,el.offsetHeight,w,limit,floor,occupied,edge);
     occupied.push(seat);
     place(el,seat.x,seat.bottom);
   }
@@ -326,7 +333,7 @@ function project(){
     const [x,y]=world.keyPosition(game);
     const key=cap.offsetHeight,below=key/2+9+actionLabel.offsetHeight;
     const seat=seatWord(x,y+below+6,Math.max(key,actionLabel.offsetWidth),key/2+below,
-      w,h-clamp(.15*h,62,146),floor,occupied);
+      w,mobile?limit:h-clamp(.15*h,62,146),floor,occupied,edge);
     place(next,seat.x,seat.bottom-below);
   }
   const r=game.previous;
@@ -379,6 +386,32 @@ function interact(target){
   if(!game.walking||target&&target!==(byCart(game)?'cart':game.roam.near?.id))return;
   game.interact();dispatch();updateStatus();project();
 }
+function input(letter,valid){
+  sound.unlock();
+  sync();
+  if(!valid||valid())game.input(letter);
+  dispatch();updateStatus();project();
+}
+// Pick at finger-down, confirm at finger-up. The camera may move under
+// the finger, but the tap must never transfer to another letter or word.
+function battleTap(x,y){
+  if(!game.open)return;
+  const contains=(el,pad)=>{
+    const b=el.getBoundingClientRect();
+    return x>=b.left-pad&&x<=b.right+pad&&y>=b.top-pad&&y<=b.bottom+pad;
+  };
+  const {lock,at,completed}=game;
+  let letter=game.expected;
+  if(lock){
+    if(next.hidden||!contains(next,8))return;
+  }else{
+    const living=game.living;
+    const bot=living.find(b=>contains(nodes.get(b).el,5))??world.pickFoe(x,y,living)??autoTarget(game);
+    if(!bot)return;
+    letter=bot.word[0];
+  }
+  return ()=>input(letter,()=>game.lock===lock&&game.at===at&&game.completed===completed);
+}
 volume.onclick=()=>{
   sound.setEnabled(!sound.enabled);
   volume.setAttribute('aria-pressed',sound.enabled);
@@ -403,11 +436,8 @@ document.addEventListener('keydown',e=>{
   }
   if(!/^[a-zA-Z]$/.test(e.key)||!game.open)return;
   e.preventDefault();
-  sound.unlock();
   // The current word accepts pretyping. The simulation alone releases actions.
-  sync();
-  game.input(e.key.toLowerCase());
-  dispatch();updateStatus();project();
+  input(e.key.toLowerCase());
 });
 document.addEventListener('keyup',e=>{
   // Even a tap shorter than one rendering frame must interrupt the operation.

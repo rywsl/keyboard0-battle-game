@@ -1,7 +1,19 @@
 import {byCart} from './exploration.js';
 import {stickVector} from './motion.js';
+import {isThreat} from './combat.js';
 
-export function touchInput(field,game,{view,sync,interact}){
+export function autoTarget(game){
+  let nearest=null,attacker=null,range=Infinity;
+  for(const bot of game.living){
+    const d=Math.hypot(bot.position.x-game.hero.x,bot.position.z-game.hero.z);
+    if(d<range){nearest=bot;range=d;}
+    if(isThreat(bot,game.time)&&!bot.attack.miss&&
+      (!attacker||bot.attack.contact<attacker.attack.contact))attacker=bot;
+  }
+  return attacker??nearest;
+}
+
+export function touchInput(field,game,{view,sync,interact,battleTap}){
   const pad=field.querySelector('.stick'),knob=pad.querySelector('i');
   let stick=null,look=null,tap=null;
   const walking=()=>game.walking&&!game.roam.ride;
@@ -37,17 +49,23 @@ export function touchInput(field,game,{view,sync,interact}){
       field.classList.add('touch');
       view.release();
     }
-    if(e.target.closest('button')||!walking())return;
+    if(e.target.closest('button'))return;
     const id=e.pointerId;
-    if(e.target.closest('.waypoint.near')){
-      if(!tap&&!game.roam.operation){
+    if(game.mode==='battle'||e.target.closest('.waypoint.near')){
+      if(tap)return;
+      let commit;
+      if(game.mode==='battle')commit=battleTap(e.clientX,e.clientY);
+      else if(walking()&&!game.roam.operation){
         const target=byCart(game)?'cart':game.roam.near?.id;
-        if(!target)return;
-        tap={id,x:e.clientX,y:e.clientY,start:e.timeStamp,commit:()=>interact(target)};
+        if(target)commit=()=>interact(target);
+      }
+      if(commit){
+        tap={id,x:e.clientX,y:e.clientY,start:e.timeStamp,mode:game.mode,commit};
         field.setPointerCapture(id);
       }
       return;
     }
+    if(!walking())return;
     // Only the first left-side contact owns movement. A second thumb
     // can look anywhere, even crossing back over this half of the glass.
     if(!stick&&e.clientX<field.clientWidth/2){
@@ -89,7 +107,8 @@ export function touchInput(field,game,{view,sync,interact}){
   field.addEventListener('contextmenu',e=>{if(active())e.preventDefault();});
 
   function update(){
-    if(!walking()&&(stick||look||tap))reset();
+    if(!walking()&&(stick||look))reset();
+    if(tap&&tap.mode!==game.mode)tap=null;
   }
   return {active,update};
 }

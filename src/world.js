@@ -146,6 +146,30 @@ export class World {
     const f=this.foes[bot.id];
     return this.screen(local(f.root,0,f.headHeight,0));
   }
+  pickFoe(x,y,bots){
+    // Cast only on a target-selection gesture, never against the city
+    // or a dissolving wreck. A small screen-space core catches gaps in
+    // an articulated rig when the camera pulls back.
+    const ray=new T.Raycaster(),hits=[];
+    ray.setFromCamera({x:x*2/this.width-1,y:1-y*2/this.height},this.camera);
+    let hit=null,core=null,distance=Infinity,miss=Infinity;
+    for(const bot of bots){
+      const f=this.foes[bot.id];
+      if(!f.root.visible)continue;
+      f.root.traverseVisible(mesh=>{
+        if(mesh.isMesh)mesh.raycast(ray,hits);
+      });
+      for(const h of hits){
+        if(h.distance<distance){hit=bot;distance=h.distance;}
+      }
+      hits.length=0;
+      const [cx,cy]=this.screen(local(f.root,0,f.height*.54,0));
+      const [,top]=this.head(bot);
+      const d=Math.hypot(x-cx,(y-cy)*.6);
+      if(d<miss&&d<Math.max(20,(cy-top)*.5)){core=bot;miss=d;}
+    }
+    return hit??core;
+  }
   visorBounds(){
     const p=local(this.hero.head,0,.08,-.08),[x,y]=this.screen(p);
     const scale=this.height/(2*Math.tan(this.camera.fov*Math.PI/360)*p.distanceTo(this.camera.position));

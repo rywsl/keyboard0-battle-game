@@ -1,8 +1,8 @@
 // Try the projected head first. When there is no room above it, choose the
 // closest free side or lower row instead of clamping two words to the ceiling.
-export function seatWord(x,y,w,h,width,height,top,occupied){
+export function seatWord(x,y,w,h,width,height,top,occupied,edge=6){
   const clamp=(a,lo,hi)=>Math.max(lo,Math.min(hi,a));
-  const inset=w/2+6;
+  const inset=w/2+edge;
   const anchor=clamp(x,inset,width-inset);
   const baseline=clamp(y-6,top+h,height-6);
   const xs=[anchor],ys=[baseline];

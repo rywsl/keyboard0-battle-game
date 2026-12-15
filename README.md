@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/1cdff39a-6856-41b0-9c87-ea252157dec1
 
 ## 本地运行
 
-需要 Node.js 22 或更高版本、支持 WebGL 2 的桌面浏览器和实体键盘。Windows 可双击 `start-game.cmd`，首次构建缺少依赖时会安装依赖。已有 `dist` 时，启动只需要 Node.js。终端与服务保持运行，浏览器打开 `http://127.0.0.1:5187/`。
+本地构建和启动需要 Node.js 22 或更高版本。游戏需要支持 WebGL 2 的浏览器，可用桌面键鼠或手机触屏游玩。Windows 可双击 `start-game.cmd`，首次构建缺少依赖时会安装依赖。已有 `dist` 时，启动只需要 Node.js。终端与服务保持运行，浏览器打开 `http://127.0.0.1:5187/`。
 
 开发时在项目目录执行
 
@@ -32,6 +32,16 @@ npm run dev
 更新时先合并 `static/` 下的文件，保留旧版本供已打开的页面使用，再一起切换入口页及其 `.gz` 副本。开发服务仍禁用缓存。
 
 ## 怎么玩
+
+### 手机触控
+
+横竖屏均可，不需要键盘。手机请访问已部署的网址，本机开发服务默认不对局域网开放。
+
+- **探索**：在左半屏按住拖动，摇杆在落指处出现，轻推走、持续推加速、推到最外圈冲刺，松手停下。右侧滑动环顾；摇杆激活时，另一根手指在其余区域滑动都能转向。
+- **互动**：靠近设备后直接点设备上的发光菱形，操作期间移动会中断。清场后点矿车上的亮点上车，坐稳后点「发车」。
+- **战斗**：点敌人或头顶词牌，锁定并输入首字母。点空白处优先选正在攻击的敌人，否则选最近的敌人。锁定后逐次点击动作位置的单个字母键帽，直到整词完成；滑动不算点击。
+
+### 流程与桌面操作
 
 - 开场静帧、60 fps 无声短片与 WebGL 预热并行。GPU 就绪时，如果短片已经播放，就对齐镜头、云层和列车并淡入实景；如果图片和视频还没到，就直接显示实景，不再等待。高清天空未到时先用内置的小图，加载后平滑换清晰版。初始化期间只记一次开始请求，不提前计时。
 - 外港的指挥楼、储罐检修廊和船坞都在实景中。雷达扫向云海，船坞内外环反向旋转，通勤艇和矿运列车分别经过空中与高架，远端龙门吊在两层栈桥间运送货箱。
@@ -111,7 +121,7 @@ npm run dev
 | `src/mine.js`、`src/grounding.js`、`src/effects.js`、`src/skill-fx.js` | 两站与隧道、脚底与车轮接触阴影、粒子池、剑光和敌人技能特效 |
 | `src/wreck.js`、`src/pyro.js` | 装甲烧蚀、爆炸碎片、地面火线与火环 |
 | `src/atmosphere.js`、`src/signals.js`、`src/propulsion.js`、`src/fx-batch.js` | 熔岩与蒸汽、轨旁信号、翼尖与喷口尾焰、实例批次 |
-| `src/main.js`、`src/style.css` | 键盘门控、世界坐标键帽、HUD 与自适应布局 |
+| `src/main.js`、`src/touch-input.js`、`src/style.css` | 键鼠和多指输入、世界坐标键帽、HUD 与自适应布局 |
 | `src/lexicon.json`、`src/syllables.js` | 已核验单词、大纲印刷页码和拼写分组 |
 | `assets/voice`、`assets/score`、`src/sound.js`、`src/combat-sfx.js`、`src/sound-bank.js`、`src/soundscape.js` | 整词播报、战斗音效、场景切换与配乐混音 |
 | `reference` | 原型冻结快照与已确认形象参考 |
@@ -159,6 +169,8 @@ npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/exploration-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/layout.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/touch-roam-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/touch-battle-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/recovery.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/rendering-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail3d run-code --filename tests/direction-browser.js

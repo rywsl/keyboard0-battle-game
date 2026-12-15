@@ -327,3 +327,27 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
  .touch .dossier .log-title,.touch .dossier small{display:none}
  .touch .dossier{font-size:11px}
 }
+
+/* The only typing surface is the cap projected onto the current action. */
+.touch[data-mode=battle] :is(.next,.bot){pointer-events:auto}
+.touch .key{font-size:clamp(30px,7.6vmin,38px)}
+.touch .tag{min-height:34px;font-size:clamp(15px,3.85vmin,23px);padding-inline:.3em}
+.touch .boss .tag{font-size:clamp(18px,4.6vmin,26px)}
+.touch .crown{top:calc(var(--north) + 72px);left:var(--west);width:calc(100% - var(--west) - var(--east));font-size:13px}
+.touch .crown header{gap:.45em;letter-spacing:.04em}
+.touch .action{font-size:12px}
+.touch[data-mode=battle] .prompt{left:50%;translate:-50% 0;text-align:center;bottom:var(--south)}
+.touch .outcome{left:50%;top:auto;bottom:calc(var(--south) + 48px)}
+.touch .outcome b{font-size:clamp(21px,5.6vmin,32px)}
+.touch .outcome span{font-size:12px}
+@media(orientation:landscape){
+ .touch .crown{left:calc(var(--west) + clamp(125px,23vw,206px) + 14px);
+   right:calc(var(--east) + 110px);width:auto;top:calc(var(--north) + 6px)}
+ .touch .outcome{left:21%;bottom:var(--south);translate:-50% 0}
+ .touch[data-mode=battle] .prompt strong{font-size:14px}
+}
+@media(orientation:landscape) and (max-width:690px){
+ .touch .crown em{display:none}
+ .touch .crown{font-size:12px}
+}
+@media(max-width:340px){.touch .crown em{display:none}}

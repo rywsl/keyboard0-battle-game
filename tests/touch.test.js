@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Combat} from '../src/combat.js';
+import {autoTarget} from '../src/touch-input.js';
 import {stickVector,cartStop} from '../src/motion.js';
 import {devices,LINE} from '../src/exploration.js';
 
@@ -49,4 +50,25 @@ test('pad interrupts equipment, and pause, contact and boarding never retain def
   Object.assign(g.hero,{x:cartStop.x,z:cartStop.z-2.8});
   r.stick=stickVector(.5,0);
   assert.ok(g.interact());assert.equal(r.stick,null);assert.equal(g.mode,'return');
+});
+
+test('blank touch targets an incoming attack before the closest living guard',()=>{
+  const g=new Combat();
+  g.start();
+  const [a,b,c]=g.bots;
+  Object.assign(g.hero,{x:0,z:0});
+  a.position={x:4,z:3};b.position={x:0,z:1};c.position={x:2,z:1};
+  assert.equal(autoTarget(g),b);
+  a.attack={start:0,contact:750};
+  assert.equal(autoTarget(g),a);
+  c.attack={start:0,contact:510};
+  assert.equal(autoTarget(g),c);
+  c.attack.contacted=true;
+  assert.equal(autoTarget(g),a);
+  a.attack.miss={x:0,z:0};
+  assert.equal(autoTarget(g),b);
+  b.hp=0;
+  assert.equal(autoTarget(g),c);
+  a.hp=c.hp=0;
+  assert.equal(autoTarget(g),null);
 });
