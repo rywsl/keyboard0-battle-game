@@ -1,3 +1,5 @@
+import {buildPort} from './port.js';
+import {PORT} from './exploration.js';
 import * as T from 'three';
 import {pivot,box,tube,shard,crystal,ring,bake,glow,radial} from './geometry.js';
 import {RAIL} from './motion.js';
@@ -86,8 +88,8 @@ export function mine(scene,forge){
   let seed=149;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // The combat deck crosses a deep, multi-level open excavation.
-  box(base,dark,0,-1.55,-14,24,2.6,110);
-  for(let z=-60;z<38;z+=2.4){
+  box(base,dark,0,-1.55,10,24,2.6,158);
+  for(let z=-60;z<38+PORT;z+=2.4){
     for(const sign of [-1,1]){
       for(let i=0;i<5;i++){
         if(forge&&i===2&&Math.abs(z)<8)continue;
@@ -103,13 +105,13 @@ export function mine(scene,forge){
       }
       box(base,iron,sign*.83,.015,z,.13,.1,2.4);
       box(base,0xaeb7b5,sign*.83,.069,z,.039,.023,2.4);
-      box(base,0x212b31,sign*11.84,.27,z,.17,.58,2.4);
-      if(Math.round(z*10)%48===0){
+      if(z<12||z>57)box(base,0x212b31,sign*11.84,.27,z,.17,.58,2.4);
+      if((z<12||z>57)&&Math.round(z*10)%48===0){
         tube(base,iron,sign*11.7,.79,z,.047,.047,1.45,8);
         for(const h of [.63,1.38])tube(base,iron,sign*11.7,h,z,.036,.036,2.4,8,pi/2);
       }
       if(Math.round(z*10)%96===0){
-        const inPassage=Math.abs(Math.abs(z-RAIL.z)-RAIL.length/2)<10;
+        const inPassage=Math.abs(Math.abs(z-RAIL.z-(z>PORT?PORT:0))-RAIL.length/2)<10;
         box(base,inPassage?-0xb0e5f7:-lit,sign*1.1,.018,z,.08,.023,.65);
         box(base,0x927948,sign*10.55,.023,z,.66,.03,1.27,0,sign*.45,0);
       }
@@ -223,15 +225,15 @@ export function mine(scene,forge){
   }
   const other=forge?0x7fdfec:0xff7436;
   passage(base,RAIL.z-RAIL.length/2,lit,other);
-  passage(base,RAIL.z+RAIL.length/2,other,lit);
+  passage(base,PORT+RAIL.z+RAIL.length/2,other,lit);
   // Return shots look back at the receiving gate, not into empty sky.
   for(const s of [-1,1]){
-    box(base,steel,s*12,7,19,11,21,1);
-    for(let i=0;i<6;i++)box(base,iron,s*(7+i*1.76),7,18.3,.45,20,.6);
-    for(const h of [2,6,11])box(base,-lit,s*11.9,h,18.4,10,.06,.09);
+    box(base,steel,s*12,7,PORT+19,11,21,1);
+    for(let i=0;i<6;i++)box(base,iron,s*(7+i*1.76),7,PORT+18.3,.45,20,.6);
+    for(const h of [2,6,11])box(base,-lit,s*11.9,h,PORT+18.4,10,.06,.09);
   }
-  box(base,dark,0,14,19,14,8,.85);
-  box(base,dark,0,7,39,36,25,.81);
+  box(base,dark,0,14,PORT+19,14,8,.85);
+  box(base,dark,0,7,PORT+39,36,25,.81);
   // Reactor doors at the end of the branch.
   for(let i=0;i<4;i++){
     const z=-36-i*12;
@@ -264,12 +266,13 @@ export function mine(scene,forge){
   const dust=new T.Points(motes,new T.PointsMaterial({map:radial('light'),size:forge?.10:.073,color:lit,
     opacity:.44,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));
   base.add(dust);
+  const port=buildPort(base,forge);
   const signals=railSignals(base);
   bake(base);
   // The environment has static contact shadowing and receives character shadows.
   base.traverse(n=>{if(n.isMesh)n.castShadow=false;});
   const air=atmosphere(base,forge);
-  return {base,dust,air,signals,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t,cue,reduced){
+  return {base,port,dust,air,signals,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t,cue,reduced){
     fans(t,reduced);
     air.update(t,cue.heat,reduced);
     signals.update(cue,base.position.z,reduced);

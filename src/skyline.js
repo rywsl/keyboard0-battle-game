@@ -83,15 +83,15 @@ function hoist(city,x,z,h){
   armor(city,trim,x,h-11,z,4,3,2.85);
 }
 
-function viaduct(city){
-  const bridge=pivot(city,0,28.8,-19);
-  bridge.rotation.y=.083;
+export function viaduct(city,local=false){
+  const bridge=pivot(city,0,local?9.65:28.8,local?18:-19);
+  bridge.rotation.y=local?0:.083;
   box(bridge,dark,0,-.65,0,116,.62,3.85);
   for(const s of [-1,1]){
-    armor(bridge,iron,52*s,14-28.8,0,15,44,9);
+    if(!local)armor(bridge,iron,52*s,14-28.8,0,15,44,9);
     box(bridge,dark,52*s,1.7,0,15.5,4.2,4);
     box(bridge,trim,52*s,4,0,15.7,.48,5);
-    box(bridge,iron,s*21,-16,0,2.6,31,3.2);
+    if(!local)box(bridge,iron,s*21,-16,0,2.6,31,3.2);
     for(const d of [-1,1])box(bridge,iron,s*21+d*3,-4,0,.68,9,1.72,0,0,-d*.83);
     box(bridge,iron,0,-.16,s*.8,100,.22,.18);
     box(bridge,trim,0,-1.7,s*1.7,95,.19,.21);
@@ -148,7 +148,7 @@ export function skyline(parent){
   exchange(city,35,-38,47);
   reservoir(city,-27,-57,37,5);
   hoist(city,9,-73,48);
-  reservoir(city,-3,-68,33,3.4);
+  reservoir(city,-18,-68,33,3.4);
   const freight=viaduct(city);
   const gate=pivot(city,9,35,-36);gate.rotation.y=-.26;
   for(const [r,t,c] of [[10,.83,dark],[10,.16,trim],[9,.15,iron],[8.8,.046,cyan],[11,.21,iron],[11.3,.045,amber]])ring(gate,c,0,0,t<.2?.76:0,r,t,0,0,80);

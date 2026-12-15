@@ -1,3 +1,5 @@
+import {Vector3} from 'three';
+import {devices,LINE} from './exploration.js';
 import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
 import {World} from './world.js';
@@ -10,6 +12,7 @@ const field=q('.field'), start=q('[data-start]'),
   volume=q('[data-volume]'),pause=q('[data-pause]'), next=q('.next'), cap=q('.key'),
   pace=q('.pace i'), title=q('.prompt strong'),detail=q('.prompt small'), outcome=q('.outcome');
 const sound=new Sound(),game=new Combat();
+game.preparePort();
 sound.prepare();
 let world,ready=false,startRequested=false;
 const nodes=new Map();
@@ -78,14 +81,19 @@ function dispatch(){
 }
 function updateStatus(){
   const {mode,life,at,perfect,lock,slot,open,previous}=game;
-  const signature=[mode,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
+  const signature=[mode,game.barrier,game.scanned,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
     previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.armored,!!b.attack?.miss,b.strike,isThreat(b,game.time)]).join()].join('|');
   if(signature===lastHUD)return;
   lastHUD=signature;
   Object.assign(field.dataset,{mode,open,typed:at,perfect,locked:lock?.word??'',
     queued:game.queue.length,executed:game.executed,cinematic:!!game.cinematic,completed:game.completed});
   const paused=mode==='paused';
-  pause.hidden=mode!=='battle'&&!paused;
+  const roaming=mode==='explore'||paused&&game.resumeMode==='explore';
+  pause.hidden=mode!=='battle'&&!roaming&&!paused;
+  q('.navigation').hidden=mode!=='explore'&&mode!=='alert';
+  q('.enemies').hidden=roaming||mode==='alert';
+  q('.crown').hidden=!game.station||roaming||mode==='alert';
+  text(q('.shield'),game.barrier?'护盾 '+game.barrier:'');
   pause.setAttribute('aria-label',paused?'继续':'暂停');
   pause.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M8 5v14M16 5v14');
   q('.overlay').hidden=!paused&&mode!=='dead';
@@ -154,8 +162,49 @@ function updateStatus(){
     text(detail,slot?slot.danger?(slot.escape?'闪避 · ':'格挡 · ')+slot.danger.name:game.living.map(b=>b.word[0].toUpperCase()).join('  /  '):'蓄势');
   }
 }
+const nav=q('.navigation'),keys=q('.keys'),notice=q('.notice');
+const markers=[{id:'line',x:0,z:LINE,name:'警戒区'},...devices].map(node=>{
+  const el=document.createElement('div');
+  el.className='waypoint '+node.id;
+  const label=document.createElement('span');
+  el.append(label);nav.append(el);
+  return {node,el,label};
+});
+const point=new Vector3();
+function navigate(){
+  const r=game.roam,h=game.hero;
+  const alert=game.mode==='alert';
+  const {camera,width:w,height}=world;
+  keys.classList.toggle('gone',r.moved||alert);
+  if(!r.moved){
+    const [x,y]=world.screen(point.copy(world.hero.root.position).setY(1.69));
+    place(keys,x,y);
+  }
+  text(notice,alert?'警戒 · 接敌':r.notice?.node.result??'');
+  const taken=[];
+  for(const {node:n,el,label} of markers){
+    const zone=n.id==='line',near=r.near===n;
+    point.set(n.x,zone?4.45:4.83,n.z).project(camera);
+    const outside=Math.abs(point.z)>1||Math.abs(point.x)>1||Math.abs(point.y)>.86;
+    el.hidden=alert||r.used.has(n.id)||!near&&outside;
+    if(near&&outside)point.set(0,-.51,0);
+    if(el.hidden)continue;
+    const dist=Math.ceil(Math.hypot(h.x-n.x,h.z-n.z));
+    text(label,(near?'E　':'')+n.name+(near?'':' · '+dist+' m'));
+    el.classList.toggle('near',near);
+    const x=clamp((1+point.x)*w/2,64,w-64);
+    let y=clamp((1-point.y)*height/2-(zone?0:26),Math.min(103,height*.19),height*.74);
+    for(let i=0;i<taken.length;i++){
+      if(taken.some(([a,b])=>Math.abs(a-x)<137&&Math.abs(b-y)<54))y+=54;
+    }
+    if(y>height-48&&!near){el.hidden=true;continue;}
+    taken.push([x,y]);place(el,x,y);
+  }
+}
 function project(){
   if(game.mode==='idle'||game.mode==='intro')return;
+  if(!nav.hidden){navigate();return;}
+  if(q('.enemies').hidden)return;
   const {width:w,height:h}=world;
   // On the compact layout the health bar moves above the enemy heads.
   const occupied=hudBounds.map(el=>{
@@ -208,7 +257,7 @@ function run(){
   else if(game.mode==='idle'){
     revealScene();
     last=performance.now();
-    game.start(0,{intro:!world.reduced});
+    game.start(0,{intro:!world.reduced,exploration:true});
   }
   dispatch();updateStatus();
 }
@@ -230,6 +279,15 @@ document.addEventListener('keydown',e=>{
   }
   if(e.code==='Space'&&game.mode==='won'){e.preventDefault();run();return;}
   if(e.key==='Escape'){e.preventDefault();toggle();return;}
+  if(game.mode==='explore'){
+    if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyE'].includes(e.code)){
+      e.preventDefault();sync();
+      if(game.mode!=='explore')return;
+      if(e.code==='KeyE'){game.interact();dispatch();}
+      else game.roam.keys.add(e.code);
+    }
+    return;
+  }
   if(!/^[a-zA-Z]$/.test(e.key)||!game.open)return;
   e.preventDefault();
   sound.unlock();
@@ -238,9 +296,20 @@ document.addEventListener('keydown',e=>{
   game.input(e.key.toLowerCase());
   dispatch();updateStatus();project();
 });
+document.addEventListener('keyup',e=>game.roam.keys.delete(e.code));
+window.addEventListener('blur',()=>game.roam.keys.clear());
+field.addEventListener('pointerdown',e=>{
+  if(game.mode==='explore'&&e.button===0&&!e.target.closest('button'))field.setPointerCapture(e.pointerId);
+});
+field.addEventListener('pointermove',e=>{
+  if(game.mode!=='explore'||!field.hasPointerCapture(e.pointerId))return;
+  const r=game.roam;
+  r.yaw+=e.movementX*.005;
+  r.pitch=clamp(r.pitch+e.movementY*.003,-.6,.76);
+});
 document.addEventListener('visibilitychange',()=>{
   sound.setHidden(document.hidden);
-  if(document.hidden&&game.mode==='battle')toggle();
+  if(document.hidden&&['battle','explore'].includes(game.mode))toggle();
   last=performance.now();
 });
 window.addEventListener('resize',()=>world?.resize());

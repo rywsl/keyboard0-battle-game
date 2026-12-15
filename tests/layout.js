@@ -1,5 +1,11 @@
 // Use playwright-cli run-code --filename tests/layout.js.
 async page=>{
+  const approach=async()=>{
+    await page.locator('.field[data-mode="explore"]').waitFor({timeout:8000});
+    await page.keyboard.down('Shift');await page.keyboard.down('w');
+    try{await page.locator('.field[data-mode="battle"]').waitFor({timeout:8500});}
+    finally{await page.keyboard.up('w');await page.keyboard.up('Shift');}
+  };
   const errors=[],violations=[];
   page.on('pageerror',e=>errors.push(e.message));
   const screen=async name=>page.screenshot({path:'output/playwright/'+name+'.png'});
@@ -27,7 +33,7 @@ async page=>{
   const playOutpost=async (stopAtExecution=false)=>{
     await page.reload();
     await page.locator('[data-start]').click();
-    await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
+    await approach();
     const tags=page.locator('.bot:not([hidden]) .tag');
     for(let i=0;i<14&&await tags.count();i++){
       await page.locator('.field[data-open="true"]').waitFor({timeout:4000});
@@ -46,7 +52,7 @@ async page=>{
     await collision(w+' idle');
     if(w===1366||w===320)await screen('verify-idle-'+w);
     await page.locator('[data-start]').click();
-    await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
+    await approach();
     await collision(w+' landed');
     await page.keyboard.press('e');
     await page.waitForTimeout(700);
@@ -66,7 +72,7 @@ async page=>{
   await playOutpost();
   await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
   await page.keyboard.press('Space');
-  await page.locator('.field[data-mode="battle"] .crown').waitFor({timeout:7500});
+  await approach();
   await page.keyboard.press('v');
   await page.locator('.boss.picked').waitFor({timeout:1000});
   for(const [w,h] of sizes){

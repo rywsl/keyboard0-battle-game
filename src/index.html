@@ -38,6 +38,10 @@
     <header><em>BOSS</em> 熔冠君王 <small></small><b></b></header>
     <div class="crown-track" role="meter" aria-label="熔冠君王生命值" aria-valuemin="0" aria-valuemax="1380"><u></u><i></i></div>
   </div>
+  <div class="navigation" hidden>
+    <div class="keys" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+    <div class="notice" role="status"></div>
+  </div>
   <div class="enemies"></div>
   <template id="enemy">
     <div class="bot"><span class="label"></span><div class="tag"></div><div class="meter"><i></i></div></div>
@@ -46,7 +50,7 @@
   <div class="wound"></div>
   <div class="damage"></div>
   <div class="outcome" aria-live="polite"><b></b><span></span></div>
-  <div class="armor"><b>100</b>机体<div role="meter" aria-label="机体生命值" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div></div>
+  <div class="armor"><b>100</b>机体<span class="shield"></span><div role="meter" aria-label="机体生命值" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></div></div>
   <div class="prompt">
     <strong></strong>
     <button type="button" data-start>开始游戏</button>

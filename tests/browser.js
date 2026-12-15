@@ -1,5 +1,11 @@
 // Run with playwright-cli run-code --filename tests/browser.js on the local game.
 async page=>{
+  const approach=async()=>{
+    await page.locator('.field[data-mode="explore"]').waitFor({timeout:8000});
+    await page.keyboard.down('Shift');await page.keyboard.down('w');
+    try{await page.locator('.field[data-mode="battle"]').waitFor({timeout:8500});}
+    finally{await page.keyboard.up('w');await page.keyboard.up('Shift');}
+  };
   const errors=[],timeline=[],words=[],screens=[];
   const assert=(ok,why)=>{if(!ok)throw Error(why)};
   page.on('pageerror',e=>errors.push(e.message));
@@ -63,7 +69,7 @@ async page=>{
   }
   assert(await page.evaluate(()=>!railTest.media.length),'unexpected speech before battle');
   await page.locator('[data-start]').click();
-  await ready();
+  await approach();await ready();
   await screen('combat-upgrade-idle');
   await page.keyboard.type('ab');
   let s=await state();
@@ -84,13 +90,15 @@ async page=>{
   await page.waitForFunction(()=>railTest.media.some(x=>x[0]==='ability.wav'&&x[1]==='ended'),null,{timeout:5000});
   // A fresh encounter gives a deterministic telegraph to verify physical parry.
   await page.reload();await page.locator('[data-start]').click();
-  await ready();
+  await approach();await ready();
   // Reinstall playback telemetry after reload, without reading audio content.
   await field.evaluate(()=>{
     window.railTest={media:[],contacts:[],cinematics:0,actions:[],frames:[],last:0};
     const native=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){
-      const id=new URL(this.src).pathname.split('/').pop();railTest.media.push([id,'play']);
+      const id=new URL(this.src).pathname.split('/').pop();
+      if(this.volume!==.32)throw Error('reading volume '+this.volume);
+      railTest.media.push([id,'play']);
       for(const event of ['playing','ended','error'])this.addEventListener(event,()=>railTest.media.push([id,event]),{once:true});
       return native.call(this);
     };
@@ -176,7 +184,7 @@ async page=>{
   await page.waitForTimeout(360);await screen('combat-upgrade-depart');
   await page.waitForTimeout(1470);await screen('combat-upgrade-transit');
   assert((await state()).mode==='depart','rail transfer interrupted');
-  await page.locator('.field[data-mode="battle"]').waitFor({timeout:5500});
+  await approach();
   s=await state();assert(s.station==='赤焰熔炉'&&s.boss===1380&&s.hp===100,'boss arrival');
   await screen('combat-upgrade-forge');
   const phases=new Set();
@@ -201,11 +209,11 @@ async page=>{
   assert(observed.cinematics===4,'three guards and boss executions');
   assert(observed.heldQueue.samples>0&&!observed.heldQueue.releasedEarly,'cinematic queue '+JSON.stringify(observed.heldQueue));
   await page.keyboard.press('Space');
-  await page.locator('.field[data-mode="battle"]').waitFor({timeout:7500});
+  await approach();
   s=await state();assert(s.station==='晶矿前哨'&&s.hp===100,'station loop');
   await page.keyboard.press('Escape');
   const signals=await page.evaluate(()=>railTest.signals);
-  assert(signals.join(',')==='chime,chime,chime,alarm,alarm,alarm,alarm,chime,chime,chime','horn sequence '+signals);
+  assert(signals.join(',')==='chime,chime,chime,alarm,alarm,alarm,alarm,alarm,chime,chime,chime,alarm','horn sequence '+signals);
   assert(observed.ducks===words.length,'ambience ducking count '+observed.ducks);
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;

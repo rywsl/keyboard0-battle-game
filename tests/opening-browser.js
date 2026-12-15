@@ -20,7 +20,7 @@ async page=>{
   };
   const checkOutpost=async()=>{
     check(await page.locator('.station').textContent()==='晶矿前哨'&&
-      await page.locator('.bot:visible').count()===3&&await hidden('.crown'),'skipped first station');
+      await page.locator('.bot:visible').count()===0&&await hidden('.crown'),'skipped first station');
   };
   const start=async input=>{
     await title();
@@ -38,7 +38,7 @@ async page=>{
       function frame(){
         const now=performance.now();
         sample.frames.push(now-last);last=now;
-        if(f.dataset.mode==='battle'){sample.elapsed=now-sample.start;return;}
+        if(f.dataset.mode==='explore'){sample.elapsed=now-sample.start;return;}
         if(f.dataset.open!=='false'||f.dataset.typed!=='0'||f.dataset.locked||
           f.querySelector('.armor b').textContent!=='100'||
           f.querySelector('.tag').getClientRects().length)sample.leaks++;
@@ -51,7 +51,7 @@ async page=>{
     await page.keyboard.type('ability');
     await page.keyboard.press('Escape');
     await mode('intro');
-    await mode('battle');
+    await mode('explore');
     const summary=await page.evaluate(()=>{
       const f=document.querySelector('.field');
       const frames=sample.frames.sort((a,b)=>a-b);
@@ -61,13 +61,13 @@ async page=>{
         hp:f.querySelector('.armor b').textContent,typed:f.dataset.typed,open:f.dataset.open};
     });
     check(summary.elapsed>=1470&&summary.elapsed<1900&&summary.leaks===0,'intro '+JSON.stringify(summary));
-    check(summary.hp==='100'&&summary.typed==='0'&&summary.open==='true','landing');
+    check(summary.hp==='100'&&summary.typed==='0'&&summary.open==='false','landing');
     await checkOutpost();
-    check(await hidden('.mast')&&!await hidden('.armor')&&!await hidden('.tag'),'HUD handoff');
+    check(await hidden('.mast')&&!await hidden('.armor')&&await hidden('.tag')&&!await hidden('.keys'),'HUD handoff');
     if(input==='click')await page.screenshot({path:'output/playwright/opening-outpost.png'});
     await page.keyboard.press('Space');
     await page.keyboard.press('a');
-    check(await page.locator('.field').getAttribute('data-typed')==='1','first input dropped');
+    check(await page.locator('.field').getAttribute('data-typed')==='0','movement became word input');
     return summary;
   };
   const click=await start('click'),space=await start('Space');
@@ -75,7 +75,7 @@ async page=>{
     await page.emulateMedia({reducedMotion:'reduce'});
     await title();
     await page.keyboard.press('Enter');
-    check(await page.locator('.field').getAttribute('data-mode')==='battle','reduced motion');
+    check(await page.locator('.field').getAttribute('data-mode')==='explore','reduced motion');
     await checkOutpost();
   }finally{
     await page.emulateMedia({reducedMotion:'no-preference'});

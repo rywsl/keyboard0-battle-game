@@ -1,3 +1,4 @@
+import {PORT,yard,explore,rally,useDevice} from './exploration.js';
 import verified from './lexicon.json' with {type:'json'};
 import {groupsFor} from './syllables.js';
 import {INTRO_MS,RAIL,guardWreck,bossWreck} from './motion.js';
@@ -47,7 +48,7 @@ export class Combat {
     Object.assign(this,{station,mode:'idle',time:0,fxTime:0,since:0,life:MAX_LIFE,completed:0,
       lock:null,at:0,perfect:true,readyAt:0,previous:null,slot:null,bag:[],
       queue:[],executed:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
-      cinematic:null,sequence:0,lastTurn:null,hero:pilot(station)});
+      cinematic:null,sequence:0,lastTurn:null,hero:pilot(station),barrier:0,scanned:false,roam:yard(station)});
     this.bots=(station?[3]:[0,1,2]).map(id=>({
       id,name:NAMES[id],boss:id===3,role:ROLES[id],word:FIRST[id],
       hp:id===3?1380:230,maxHP:id===3?1380:230,
@@ -69,15 +70,30 @@ export class Combat {
   get groups(){return this.lock?groupsFor(this.lock.word):[];}
   get typedGroups(){let n=0,end=0;for(const s of this.groups){end+=s.length;if(end<=this.at)n++;}return n;}
   enter(mode){this.mode=mode;this.since=this.time;this.slot=null;this.emit(mode);}
-  start(station=this.station,{intro=false}={}){
-    if(!['idle','dead'].includes(this.mode))return;
-    this.reset(station);
-    if(intro){this.enter('intro');return;}
-    this.enter('battle');this.plan();
+  preparePort(){
+    this.expedition=true;
+    Object.assign(this.hero,{x:0,z:PORT});
+    explore(this,0);
   }
+  start(station=this.station,{intro=false,exploration=this.expedition??false}={}){
+    if(!['idle','dead'].includes(this.mode))return;
+    this.expedition=exploration;
+    this.reset(station);
+    if(exploration&&intro)this.preparePort();
+    if(intro){this.enter('intro');return;}
+    this.land();
+  }
+  land(){
+    if(this.expedition){
+      this.preparePort();
+      this.enter('explore');
+    }else{this.enter('battle');this.plan();}
+  }
+  interact(){return useDevice(this);}
   pause(){
-    if(this.mode==='battle')this.enter('paused');
-    else if(this.mode==='paused'){this.enter('battle');this.plan();}
+    if(this.mode==='battle'||this.mode==='explore'){
+      this.resumeMode=this.mode;this.roam.keys.clear();this.enter('paused');
+    }else if(this.mode==='paused'){this.enter(this.resumeMode);this.plan();}
   }
   depart(){if(this.mode==='won')this.enter('depart');}
   draw(){
@@ -186,7 +202,9 @@ export class Combat {
     const budget=this.perfect?82:54;
     const base=token.finish?Math.max(12,budget-this.wordBaseDamage):Math.max(5,Math.floor(36/this.groups.length));
     const bonus=token.counter?18:0;
-    const raw=base+bonus;
+    const scan=token.finish&&this.scanned&&this.perfect;
+    if(scan)this.scanned=false;
+    const raw=base+bonus+(scan?30:0);
     const damage=Math.min(token.finish?bot.hp:Math.max(0,bot.hp-1),raw);
     bot.hp-=damage;this.wordDamage+=damage;this.wordBaseDamage+=base;
     const armored=bot.armored&&!!bot.hp;
@@ -291,7 +309,11 @@ export class Combat {
           this.emit('counter',{...this.inFlight,action:'招架反击',damage:0});
         }
       }else{
-        const damage=a.pattern.damage;
+        const absorbed=Math.min(this.barrier,a.pattern.damage);
+        const damage=a.pattern.damage-absorbed;
+        this.barrier-=absorbed;
+        if(absorbed)this.emit('absorb',{bot:b,absorbed});
+        if(!damage)continue;
         knockback(this.hero,b.position,damage>=30?6:3.2);
         this.life=Math.max(0,this.life-damage);this.emit('damage',{bot:b,pattern:a.pattern,damage});
         if(!this.life){this.queue=[];this.inFlight=null;this.cinematic=null;this.enter('dead');return;}
@@ -309,15 +331,17 @@ export class Combat {
     if(this.mode==='intro'){
       if(this.time>=INTRO_MS){
         this.time-=INTRO_MS;
-        this.enter('battle');this.plan();
+        this.land();
       }
       return;
     }
+    if(this.mode==='explore'){explore(this,ms);return;}
+    if(this.mode==='alert'){rally(this,spawnPosition,pilot(this.station));return;}
     if(this.mode==='return'){if(this.time-this.since>=RAIL.board)this.enter('won');return;}
     if(this.mode==='depart'){
       const brakeAt=this.since+RAIL.brake;
       if(previous<brakeAt&&this.time>=brakeAt)this.emit('arrival',{station:1-this.station});
-      if(this.time-this.since>=RAIL.ride){this.reset(1-this.station);this.enter('battle');this.plan();}return;
+      if(this.time-this.since>=RAIL.ride){this.reset(1-this.station);this.land();}return;
     }
     if(this.cinematic&&this.time>=this.cinematic.end){
       this.cinematic=null;this.emit('cinematicEnd');

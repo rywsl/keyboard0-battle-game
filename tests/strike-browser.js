@@ -1,5 +1,11 @@
 // Verify offsets against the encoded cue index without capturing sound.
 async page=>{
+  const approach=async()=>{
+    await page.locator('.field[data-mode="explore"]').waitFor({timeout:8000});
+    await page.keyboard.down('Shift');await page.keyboard.down('w');
+    try{await page.locator('.field[data-mode="battle"]').waitFor({timeout:8500});}
+    finally{await page.keyboard.up('w');await page.keyboard.up('Shift');}
+  };
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{
@@ -55,12 +61,12 @@ async page=>{
     await page.waitForFunction(()=>strikeLog.decoded.length===2,null,{timeout:5000});
     if(await page.evaluate(()=>strikeLog.loops.length||strikeLog.scheduled.length))throw Error('autoplay');
     await page.locator('[data-start]').click();
-    await page.locator('.field[data-mode="battle"]').waitFor();
+    await approach();
     await page.keyboard.type('ability');
     await page.waitForFunction(()=>strikeLog.scheduled.includes('arc'),null,{timeout:6000});
     await page.keyboard.press('Escape');
     const log=await page.evaluate(()=>strikeLog);
-    const expected=['swing','cut','swing','slash','swing','cut','slash','cut','armor'];
+    const expected=['alarm','swing','cut','swing','slash','swing','cut','slash','cut','armor'];
     if(log.decoded.sort().join()!=='actions,scenes'||log.loops.join()!=='mill,outpost'||
         !expected.every((id,i)=>log.scheduled[i]===id)||!['charge','laser','arc','armor'].every(id=>log.scheduled.includes(id))){
       throw Error(reducedMotion+' '+JSON.stringify(log));

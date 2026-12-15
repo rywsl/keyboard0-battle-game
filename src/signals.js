@@ -1,3 +1,4 @@
+import {PORT} from './exploration.js';
 import * as T from 'three';
 import {box,tube} from './geometry.js';
 import {batch} from './fx-batch.js';
@@ -10,7 +11,7 @@ export function railSignals(base){
   const iron=0x465052,dark=0x151d21;
   for(const side of [-1,1]){
     for(let i=-15;i<=15;i++){
-      const z=RAIL.z+i*2.4,x=1.22*side;
+      const z=RAIL.z+i*2.4+(i>6?PORT:0),x=1.22*side;
       box(base,dark,x,.017,z,.23,.027,1.09);
       lamps.push(x,.035,z,0);
     }
@@ -25,7 +26,7 @@ export function railSignals(base){
       lamps.push(x,1.62,z,1,x,.032,z,2);
     }
     for(const portal of [-1,1]){
-      const center=RAIL.z+portal*RAIL.length/2,x=side*5.36;
+      const center=RAIL.z+(portal>0?PORT:0)+portal*RAIL.length/2,x=side*5.36;
       box(base,dark,x+side*.29,2.39,center,.25,.39,19.2);
       for(let i=-4;i<4;i++){
         const z=center+(i+.5)*2.4;

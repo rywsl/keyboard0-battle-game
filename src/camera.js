@@ -25,6 +25,35 @@ export function openingCamera(cam,u,clock,portZ=0){
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   return {skyPitch,skyFov};
 }
+// Keep the eye on the same side of the pilot as the orbit turns back to
+// the battle axis. Lift above freight rather than clipping through a crate.
+export function roamCamera(cam,p,r,weight,ms,snap=false){
+  if(weight<=0)return;
+  const yaw=Math.atan2(Math.sin(r.yaw),Math.cos(r.yaw))*weight;
+  const dx=-Math.sin(yaw),dz=Math.cos(yaw);
+  const distance=cam.aspect<1?9.2:7.7;
+  let height=4.55+r.pitch*5;
+  const lower=height;
+  for(const b of r.obstacles){
+    const x=b.x-p.x,z=b.z-p.z;
+    const along=x*dx+z*dz,across=x*dz-z*dx;
+    const edge=(Math.abs(dx)*b.w+Math.abs(dz)*b.d)/2;
+    const width=(Math.abs(dz)*b.w+Math.abs(dx)*b.d)/2;
+    if(along+edge<0||along-edge>distance+1)continue;
+    const influence=1-ease(Math.abs(across),width,width+1);
+    const clearance=2.3+(Math.min(b.h,4)-1.95)*distance/Math.max(.9,along-edge);
+    height=Math.max(height,mix(lower,Math.min(7.6,clearance),influence));
+  }
+  r.eye=snap||r.eye==null?height:mix(r.eye,height,1-Math.exp(-ms*.015));
+  const aim=cam.getWorldDirection(v()).multiplyScalar(13).add(cam.position);
+  aim.lerp(v(p.x-dx*3,2.28-r.pitch,p.z-dz*3),weight);
+  // Interpolate the radius, not a chord through the mech, on alert.
+  const radius=mix(Math.max(4,cam.position.z-p.z),distance,weight);
+  cam.position.set(mix(cam.position.x,p.x,weight)+dx*radius,mix(cam.position.y,r.eye,weight),p.z+dz*radius);
+  cam.fov=mix(cam.fov,Math.max(52,2*Math.atan(.49/cam.aspect)/radians),weight);
+  cam.lookAt(aim);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+}
+
 export function attackShot(beat){
   const {u,cut,flight,swing,variation,action}=beat;
   const frame=(name,yaw,height,distance,slide,zoom)=>({name,yaw:yaw*radians,height,distance,slide,zoom});

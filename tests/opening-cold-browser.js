@@ -33,7 +33,7 @@ async page=>{
       function sample(){
         const t=performance.now();
         log.frames.push(t-last);last=t;
-        if(field.dataset.mode==='battle'){
+        if(field.dataset.mode==='explore'){
           active=false;
           log.elapsed=Math.round(t-log.start);
         }else requestAnimationFrame(sample);

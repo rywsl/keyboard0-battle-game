@@ -69,7 +69,7 @@ async page=>{
       release();
       const log=await result(name);
       if(early){
-        await page.locator('.field[data-mode="battle"]').waitFor({timeout:5000});
+        await page.locator('.field[data-mode="explore"]').waitFor({timeout:5000});
         check(await field.evaluate(f=>f.dataset.typed==='0'&&f.querySelector('.armor b').textContent==='100'),
           'early typing or enemy timers leaked into combat');
       }else{
