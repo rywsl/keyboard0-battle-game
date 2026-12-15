@@ -1,19 +1,58 @@
 import {build} from 'esbuild';
-import {mkdir,copyFile,cp} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {mkdir,copyFile,cp,readFile,readdir,writeFile} from 'node:fs/promises';
+import {dirname} from 'node:path';
+import {gzipSync} from 'node:zlib';
 
-await mkdir('dist',{recursive:true});
-await build({entryPoints:['src/main.js'],outfile:'dist/game.js',bundle:true,format:'iife',minify:true,target:'es2022',legalComments:'eof',
+const release=process.argv.includes('--release');
+const out=release?'output/site':'dist';
+const paths={};
+const digest=data=>createHash('sha256').update(data).digest('hex').slice(0,24);
+
+async function emit(name,data,version){
+  const url=release?'static/'+(version??digest(data))+'/'+name:name;
+  paths[name]=url;
+  const file=out+'/'+url;
+  await mkdir(dirname(file),{recursive:true});
+  await writeFile(file,data);
+  if(release&&/\.(css|js)$/.test(name))await writeFile(file+'.gz',gzipSync(data,{level:9}));
+}
+
+await emit('sky.png',await readFile('assets/sky.png'));
+for(const dir of ['score','voice']){
+  for(const file of (await readdir('assets/'+dir)).sort()){
+    if(!file.endsWith(dir==='score'?'.bank':'.wav'))continue;
+    const name=dir+'/'+file;
+    await emit(name,await readFile('assets/'+name));
+  }
+}
+const {outputFiles}=await build({entryPoints:['src/main.js'],write:false,bundle:true,format:'iife',minify:true,target:'es2022',legalComments:'eof',
+  define:release?{__GAME_ASSETS__:JSON.stringify(paths)}:{},
   banner:{js:'/*! Crystal Line | GPL-2.0-only | https://github.com/rywsl/keyboard0-battle-game */'}});
-await copyFile('src/index.html','dist/index.html');
-await copyFile('src/style.css','dist/style.css');
-await copyFile('assets/sky.png','dist/sky.png');
-await cp('assets/opening','dist/opening',{recursive:true});
-await copyFile('LICENSE','dist/LICENSE.txt');
-await copyFile('node_modules/three/LICENSE','dist/three-license.txt');
-await copyFile('THIRD_PARTY.md','dist/THIRD_PARTY.md');
-await cp('LICENSES','dist/LICENSES',{recursive:true});
-await cp('assets/score','dist/score',{recursive:true});
-await copyFile('tools/pixabay.json','dist/score/pixabay.json');
-await cp('assets/voice','dist/voice',{recursive:true});
-console.log('Built dist/index.html');
+await emit('game.js',outputFiles[0].contents);
+await emit('style.css',await readFile('src/style.css'));
+
+// TitleReel switches the extension of the selected picture. Invalidate
+// just this aspect ratio's pair when either the poster or movie changes.
+for(const file of await readdir('assets/opening')){
+  if(!file.endsWith('.webp'))continue;
+  const poster='opening/'+file,video=poster.replace(/\.webp$/,'.mp4');
+  const still=await readFile('assets/'+poster),movie=await readFile('assets/'+video);
+  const version=release?digest(digest(still)+digest(movie)):undefined;
+  await emit(poster,still,version);
+  await emit(video,movie,version);
+}
+await copyFile('LICENSE',out+'/LICENSE.txt');
+await copyFile('node_modules/three/LICENSE',out+'/three-license.txt');
+await copyFile('THIRD_PARTY.md',out+'/THIRD_PARTY.md');
+await cp('LICENSES',out+'/LICENSES',{recursive:true});
+await mkdir(out+'/score',{recursive:true});
+await copyFile('tools/pixabay.json',out+'/score/pixabay.json');
+
+const html=await readFile('src/index.html','utf8');
+const page=html.replace(/\b(src|srcset|href)="([^"]+)"/g,(attr,key,name)=>
+  paths[name]?key+'="'+paths[name]+'"':attr);
+await writeFile(out+'/index.html',page);
+if(release)await writeFile(out+'/index.html.gz',gzipSync(page,{level:9}));
+console.log('Built '+out+'/index.html');
 if(process.argv.includes('--serve'))await import('./serve.mjs');

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {assetUrl} from './asset-url.js';
 import {armor,bake,box,glow,pivot,tube,ring} from './geometry.js';
 import {skyline} from './skyline.js';
 import {openingCamera} from './camera.js';
@@ -148,7 +149,7 @@ export class Opening {
   constructor(scene){
     this.root=pivot(scene);
     this.sky=skyPlate(this.root);
-    this.ready=new T.TextureLoader().loadAsync('sky.png').then(texture=>{
+    this.ready=new T.TextureLoader().loadAsync(assetUrl('sky.png')).then(texture=>{
       texture.colorSpace=T.SRGBColorSpace;
       texture.wrapS=T.MirroredRepeatWrapping;
       this.sky.sky.value=texture;

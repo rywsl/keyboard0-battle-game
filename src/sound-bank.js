@@ -1,3 +1,5 @@
+import {assetUrl} from './asset-url.js';
+
 // Two local, indexed soundtracks. The offset and duration are in seconds of
 // decoded audio, not bytes. Every cue in a bank shares one decoded buffer.
 export const banks=['actions','scenes'];
@@ -11,7 +13,7 @@ export function unpack(data){
 export async function loadScore(ctx,bank,ready){
   await Promise.all(banks.map(async name=>{
     try{
-      const response=await fetch('./score/'+name+'.bank');
+      const response=await fetch(assetUrl('score/'+name+'.bank'));
       if(!response.ok)throw Error(String(response.status));
       const {table,audio}=unpack(await response.arrayBuffer());
       const buffer=await ctx.decodeAudioData(audio);

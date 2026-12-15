@@ -1,4 +1,5 @@
 import {loadScore} from './sound-bank.js';
+import {assetUrl} from './asset-url.js';
 import {Soundscape} from './soundscape.js';
 import {combatSfx} from './combat-sfx.js';
 import {DIVE} from './forge-route.js';
@@ -64,7 +65,7 @@ export class Sound {
   play(){
     if(this.current||!this.queue.length)return;
     const {word,crit}=this.queue.shift();
-    const clip=new Audio('./voice/'+word+(crit?'Crit':'')+'.wav');
+    const clip=new Audio(assetUrl('voice/'+word+(crit?'Crit':'')+'.wav'));
     this.current=clip;
     this.mix?.duck(true);
     clip.volume=.32;
