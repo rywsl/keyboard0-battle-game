@@ -122,23 +122,25 @@ test('intro starts only after launch, score resumes its playhead and fades out a
   assert.deepEqual([...m.loops.keys()],['mill']);
 });
 
-test('continuous readings keep machinery and alarms ducked, including pause and a failed clip',t=>{
+test('readings ease only ambience and music, including pause and a failed clip',t=>{
   const s=start(t,1),m=s.mix;
   s.say('ability',false);s.say('energy',true);
   const first=s.current;
   assert.equal(first.paused,false);
-  assert.equal(m.ambience.gain.value,.22);
-  assert.equal(m.music.gain.value,.34);
-  assert.equal(m.effects.gain.value,.62);
-  assert.equal(m.alert.gain.value,.52);
+  assert.equal(first.volume,.32);
+  assert.equal(m.ambience.gain.value,.65);
+  assert.equal(m.music.gain.value,.74);
+  assert.equal(m.effects.gain.value,1);
+  assert.equal(m.alert.gain.value,1);
   s.event({type:'phase',pattern:{count:2}});
-  assert.equal(m.alert.gain.value,.52);
+  assert.equal(m.alert.gain.value,1);
   const voices=[...m.transients.keys()];
   s.event({type:'paused'});
   assert.ok(first.paused&&m.master.gain.value===0&&voices.every(o=>o.stopAt===undefined));
   s.event({type:'battle'});assert.equal(first.paused,false);
   first.onended();assert.ok(s.current.url.endsWith('energyCrit.wav'));
-  assert.deepEqual(m.ambience.gain.targets.slice(-2),[.22,.22]);
+  assert.deepEqual(m.ambience.gain.targets.slice(-2),[.65,.65]);
+  assert.equal(s.current.volume,.32);
   s.current.onerror();
   assert.equal(s.current,null);assert.equal(m.ambience.gain.value,1);
   assert.equal(m.alert.gain.value,1);

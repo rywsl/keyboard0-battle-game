@@ -35,6 +35,7 @@ async page=>{
     const native=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){
       const id=new URL(this.src).pathname.split('/').pop();
+      if(this.volume!==.32)throw Error('reading volume '+this.volume);
       railTest.media.push([id,'play']);
       for(const event of ['playing','ended','error'])this.addEventListener(event,()=>railTest.media.push([id,event]),{once:true});
       return native.call(this);
@@ -128,7 +129,7 @@ async page=>{
     };
     const target=AudioParam.prototype.setTargetAtTime;
     AudioParam.prototype.setTargetAtTime=function(value,t,ramp){
-      if(value===.22&&ramp===.016)railTest.ducks++;
+      if(value===.65&&ramp===.05)railTest.ducks++;
       return target.call(this,value,t,ramp);
     };
     new MutationObserver(()=>{

@@ -66,7 +66,7 @@ export class Sound {
     const clip=new Audio('./voice/'+word+(crit?'Crit':'')+'.wav');
     this.current=clip;
     this.mix?.duck(true);
-    clip.volume=.9;
+    clip.volume=.32;
     const done=()=>{
       if(clip!==this.current)return;
       this.current=null;
@@ -79,13 +79,16 @@ export class Sound {
   event(e){
     if(e.type==='reset'||e.type==='arrival')this.station=e.station;
     if(e.type==='reset'||e.type==='dead')this.stop();
-    if(['reset','intro','battle','paused','dead','return','won','depart','arrival'].includes(e.type)){
+    if(['reset','intro','explore','alert','battle','paused','dead','return','won','depart','arrival'].includes(e.type)){
       this.mode=e.type==='reset'?'idle':e.type;
       this.syncMix();
       this.syncClip();
     }
     if(!this.enabled||this.suspended)return;
     if(['depart','arrival','phase','miss'].includes(e.type))this.mix?.cue(e.type,e.pattern?.count===3);
+    if(e.type==='device')this.mix?.clip('chime',{level:.32,rate:1.23});
+    if(e.type==='absorb')this.mix?.clip('guard',{level:.28});
+    if(e.type==='alert')this.mix?.clip('alarm',{level:.29});
     if(e.type==='word')this.say(e.word,e.perfect);
     if(this.mix)combatSfx(this.mix,e);
   }

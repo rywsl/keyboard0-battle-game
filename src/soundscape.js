@@ -12,6 +12,8 @@ function layers(mode,station){
   const bed=station?'furnace':'mill',score=station?'regent':'outpost';
   switch(mode){
     case 'intro':return {mill:.36,outpost:.18};
+    case 'explore':return {[bed]:.34,[score]:.15};
+    case 'alert':return {[bed]:.26,[score]:.25};
     case 'battle':return {[bed]:.23,[score]:station?.36:.26};
     case 'return':return {[bed]:.3,[score]:.18};
     case 'won':return {[bed]:.3};
@@ -77,10 +79,9 @@ export class Soundscape {
     if(!hold||mode==='idle'||mode==='dead')this.pausedAt.clear();
   }
   duck(speaking){
-    this.target(this.ambience.gain,speaking?.22:1,speaking?.016:.16);
-    this.target(this.music.gain,speaking?.34:1,speaking?.022:.24);
-    this.target(this.alert.gain,speaking?.52:1,speaking?.016:.12);
-    this.target(this.effects.gain,speaking?.62:1,speaking?.032:.1);
+    // Leave impacts and warnings at their normal level through a reading.
+    this.target(this.ambience.gain,speaking?.65:1,speaking?.05:.18);
+    this.target(this.music.gain,speaking?.74:1,speaking?.06:.24);
   }
   stopTransients(emitter){
     for(const [source,owner] of this.transients){
