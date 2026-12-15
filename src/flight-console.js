@@ -52,15 +52,15 @@ export class FlightConsole {
       shape(x-21,104,x,83,x+21,104,x,125,x-21,104);
       shape(x-7,104,x,92,x+7,104,x,116,x-7,104);ctx.fill();
       const d=Math.sign(x-512);
-      shape(x+d*26,104,x+d*124,104);
+      shape(x+d*26,104,x+d*100,104);
     }
     const ink=new T.CanvasTexture(canvas);ink.colorSpace=T.SRGBColorSpace;
     this.u={sceneColor:{value:null},ink:{value:ink},resolution:{value:new T.Vector2()},
       clock:{value:0},hover:{value:0},press:{value:0},hotspot:{value:new T.Vector2(.5,.5)}};
-    // Unfold the four clipped corners into a rectangular glass screen.
-    // The side midpoints and centre UV stay fixed throughout the transition.
-    const outline=[[-2.46,0],[-2.12,-.42],[0,-.42],[2.12,-.42],[2.46,0],[2.12,.42],[0,.42],[-2.12,.42]];
-    const target=[[-2.46,0],[-2.46,-.46],[0,-.46],[2.46,-.46],[2.46,0],[2.46,.46],[0,.46],[-2.46,.46]];
+    // Only the two tips retract. The corners define the final rectangle;
+    // its height, inscription and horizontal rails never stretch.
+    const half=2.12;
+    const outline=[[-2.46,0],[-half,-.42],[0,-.42],[half,-.42],[2.46,0],[half,.42],[0,.42],[-half,.42]];
     const add=(geo,mat,z)=>{
       const mesh=new T.Mesh(geo,mat);mesh.position.z=z;
       this.deck.add(mesh);return mesh;
@@ -81,8 +81,8 @@ export class FlightConsole {
     this.morph=t=>{
       const bevel=frame.attributes.position,screen=face.attributes.position;
       for(let i=0;i<8;i++){
-        const x=T.MathUtils.lerp(outline[i][0],target[i][0],t)*(1+t*.023);
-        const y=T.MathUtils.lerp(outline[i][1],target[i][1],t);
+        const [start,y]=outline[i];
+        const x=y===0?T.MathUtils.lerp(start,Math.sign(start)*half,t):start;
         bevel.setXYZ(i,x*1.02,y*1.07,-.13);
         bevel.setXYZ(i+8,x*1.02,y*1.07,-.03);
         bevel.setXYZ(i+16,x*1.013,y*1.036,.012);
@@ -102,10 +102,12 @@ export class FlightConsole {
       varying vec2 st;
       void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
     `}),0);
+    this.studs=[];
     this.edge=new T.MeshBasicMaterial({color:0xe9c485});
     for(const sign of [-1,1]){
       const stud=add(new T.BoxGeometry(.056,.056,.052),this.edge,.02);
       stud.rotation.z=Math.PI/4;stud.position.x=sign*2.73;
+      this.studs.push(stud);
     }
     const sun=new T.DirectionalLight(0xffedd4,4);
     sun.position.set(-1,2,2);
@@ -133,12 +135,11 @@ export class FlightConsole {
     const k=reduced?1:1-Math.exp(-.014*ms);
     const hot=this.button.matches(':hover,:focus-visible')?1:0;
     u.hover.value+=(hot-u.hover.value)*k;
+    if(Math.abs(hot-u.hover.value)<.001)u.hover.value=hot;
     u.press.value+=((this.button.matches(':active')?1:0)-u.press.value)*k;
-    const d=this.deck,p=u.hotspot.value;
-    const tilt=reduced?0:u.hover.value;
-    // Tip along the upper-left diagonal, not a 45 degree text rotation.
-    // YXZ keeps the long axis level as the upper face tips away.
-    d.rotation.set((-.15+(p.y-.5)*.069)*tilt,-(.08+(p.x-.5)*.07)*tilt,0,'YXZ');
+    const d=this.deck,tilt=u.hover.value;
+    this.studs[1].position.x=2.73-.34*tilt;
+    this.studs[0].position.x=-this.studs[1].position.x;
     d.scale.setScalar(this.size*(1-.038*u.press.value));
     if(this.previous==null||Math.abs(this.previous-tilt)>.0001){
       this.morph(tilt);
