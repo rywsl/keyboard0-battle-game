@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Combat,spawnPosition} from '../src/combat.js';
-import {PORT,LINE,ALERT_MS,devices,deviceProgress,dropSite} from '../src/exploration.js';
+import {PORT,LINE,ALERT_MS,devices,equipment,deviceProgress,dropSite} from '../src/exploration.js';
 import {INTRO_MS,RAIL} from '../src/motion.js';
 
 function arrive(station=0){
@@ -105,7 +105,7 @@ test('optional equipment is proximity gated, one use, and changes real contacts'
 });
 
 test('equipment unfolds before operating range and reverses smoothly without a camera cut',()=>{
-  for(const station of [0,1])for(const n of devices){
+  for(const station of [0,1])for(const n of equipment(station)){
     const g=arrive(station),r=g.roam;
     Object.assign(g.hero,{x:n.x,z:n.z+5});
     g.step(225);const halfway=r.covers[n.id];
@@ -113,7 +113,11 @@ test('equipment unfolds before operating range and reverses smoothly without a c
     g.pause();g.step(700);g.pause();assert.equal(r.covers[n.id],halfway);
     g.hero.z+=2;g.step(130);assert.ok(r.covers[n.id]>0&&r.covers[n.id]<halfway);
     g.hero.z=n.z+3;g.step(600);assert.equal(r.covers[n.id],1);
-    assert.ok(g.interact());g.step(n.duration+570);
+    if(station){
+      g.hero.z=n.z+8;g.step(570);
+    }else{
+      assert.ok(g.interact());g.step(n.duration+570);
+    }
     assert.ok(r.covers[n.id]>0&&r.covers[n.id]<1);
     g.step(320);assert.equal(r.covers[n.id],0);
     assert.equal(r.yaw,0);assert.equal(r.pitch,0);
@@ -121,7 +125,7 @@ test('equipment unfolds before operating range and reverses smoothly without a c
 });
 
 test('both ports require an uninterrupted operation; moving on the last tick gives nothing',()=>{
-  for(const station of [0,1])for(const node of devices){
+  for(const station of [0,1])for(const node of equipment(station)){
     const g=arrive(station),r=g.roam,due=g.bots.map(b=>b.due);
     Object.assign(g.hero,{x:node.x,z:node.z+2.6,facing:Math.PI});
     g.step(1);
@@ -140,7 +144,16 @@ test('both ports require an uninterrupted operation; moving on the last tick giv
     g.step(node.duration/2);g.pause();g.step(5000);
     assert.equal(deviceProgress(r),.5);assert.ok(!g.interact());
     g.pause();g.step(node.duration/2);
-    assert.ok(!r.operation&&!r.near);assert.equal(r.notice.node,node);
+    assert.ok(!r.operation&&!r.near);
+    if(station){
+      assert.equal(r.used.size,node.id==='turret'?1:0);
+      assert.equal(g.mode,node.id==='turret'?'alert':'explore');
+      assert.equal(!!r.ride,node.id==='zip');
+      assert.deepEqual(g.bots.map(b=>b.due),due);
+      assert.equal(g.barrier,0);assert.ok(!g.scanned);
+      continue;
+    }
+    assert.equal(r.notice.node,node);
     assert.equal(r.used.size,1);assert.ok(!g.interact());
     assert.equal(g.barrier,node.id==='cell'?25:0);assert.equal(g.scanned,node.id==='scan');
     assert.equal(r.obstacles.includes(dropSite),node.id==='lift');

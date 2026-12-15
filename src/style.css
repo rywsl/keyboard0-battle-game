@@ -199,6 +199,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 .dossier header{display:flex;align-items:center;gap:1em}
 .dossier svg{width:3.9em;color:var(--gold);filter:drop-shadow(0 0 5px #ffda8c38)}
 .dossier [data-icon]{display:none}
+[data-device=turret] [data-icon=turret],:is([data-device=zip],[data-device=down]) [data-icon=zip],[data-device=dive] [data-icon=dive],
 [data-device=lift] [data-icon=lift],[data-device=cell] [data-icon=cell],[data-device=scan] [data-icon=scan]{display:block}
 .dossier small,.log-title{font-size:.85em;letter-spacing:.14em;color:var(--gold)}
 .dossier h2{margin:.12em 0 0;font-weight:500;font-size:1.72em;letter-spacing:.14em;color:#fff7e7}

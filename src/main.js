@@ -1,5 +1,6 @@
 import {Vector3} from 'three';
 import {devices,deviceProgress,LINE} from './exploration.js';
+import {furnace,summit} from './forge-route.js';
 import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
 import {World} from './world.js';
@@ -69,14 +70,14 @@ function dispatch(){
     if(e.type==='parry')field.dataset.contact='parry';
     if(e.type==='damage')field.dataset.contact='damage';
     if(e.type==='word'){
-        field.dataset.result=e.perfect?'critical':'normal';
-        result(e.word,e.perfect);
-        if(e.bot.boss){
-          const [x,y]=world.screen(world.contact(e.bot)), amount=q('.damage');
-          place(amount,x+world.width*.083,y);
-          text(amount,'−'+e.damage);
-          flash(amount,[{opacity:1,marginTop:'0px'},{opacity:1,marginTop:'-22px',offset:.63},{opacity:0,marginTop:'-45px'}],565);
-        }
+      field.dataset.result=e.perfect?'critical':'normal';
+      result(e.word,e.perfect);
+    }
+    if((e.type==='word'||e.type==='openerImpact')&&e.bot.boss&&e.damage){
+      const [x,y]=world.screen(world.contact(e.bot)), amount=q('.damage');
+      place(amount,x+world.width*.083,y);
+      text(amount,'−'+e.damage);
+      flash(amount,[{opacity:1,marginTop:'0px'},{opacity:1,marginTop:'-22px',offset:.63},{opacity:0,marginTop:'-45px'}],565);
     }
   }
   game.events.length=0;
@@ -85,7 +86,7 @@ function updateStatus(){
   const {mode,life,at,perfect,lock,slot,open,previous}=game;
   const waiting=mode==='dead'&&performance.now()<retryAt;
   const signature=[mode,waiting,game.barrier,game.scanned,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
-    previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.armored,!!b.attack?.miss,b.strike,isThreat(b,game.time)]).join()].join('|');
+    previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.armored,b.stunnedUntil>game.time,!!b.attack?.miss,b.strike,isThreat(b,game.time)]).join()].join('|');
   if(signature===lastHUD)return;
   lastHUD=signature;
   Object.assign(field.dataset,{mode,open,typed:at,perfect,locked:lock?.word??'',
@@ -111,7 +112,7 @@ function updateStatus(){
   if(game.station){
     const b=game.bots[0];
     text(q('.crown b'),b.hp+' / '+b.maxHP);
-    text(q('.crown small'),b.hp?b.pattern.name:'已击破');
+    text(q('.crown small'),!b.hp?'已击破':b.stunnedUntil>game.time?'震荡 · 眩晕':b.pattern.name);
     q('.crown-track').setAttribute('aria-valuenow',b.hp);
     q('.crown-track').setAttribute('aria-valuemax',b.maxHP);
     q('.crown-track i').style.width=q('.crown-track u').style.width=(b.hp/b.maxHP*100)+'%';
@@ -184,11 +185,11 @@ function showDevice(node){
   text(q('.dossier small'),STATIONS[game.station]+'　/　设备 '+node.code);
   text(q('#device-title'),node.name);
   text(q('.purpose'),node.use);
-  text(q('.dossier blockquote'),node.logs[game.station]);
+  text(q('.dossier blockquote'),node.log);
   text(q('.benefit'),node.result);
   dossier.setAttribute('aria-hidden','false');
 }
-const markers=[{id:'line',x:0,z:LINE,name:'警戒区'},...devices].map(node=>{
+const markers=[{id:'line',x:0,z:LINE,name:'警戒区'},...devices,...furnace,...summit].map(node=>{
   const el=document.createElement('div');
   el.className='waypoint '+node.id;
   const label=document.createElement('span');
@@ -205,13 +206,15 @@ function navigate(){
     const [x,y]=world.screen(point.copy(world.hero.root.position).setY(1.69));
     place(keys,x,y);
   }
-  text(notice,alert?'警戒 · 接敌':r.notice?.interrupted?'操作中断':r.notice?.node.result??'');
+  const entry=r.opener==='dive'?'绞索斩':r.opener==='turret'?'震荡弹 · 发射':'警戒 · 接敌';
+  text(notice,alert?entry:r.ride?(r.ride.down?'滑索下行':'滑索上行'):r.notice?.interrupted?'操作中断':r.notice?.node.result??'');
   showDevice(r.near);
   if(!r.operation&&progress.isConnected)progress.remove();
   const taken=[];
   for(const {node:n,el,label} of markers){
     const zone=n.id==='line',near=r.near===n;
-    point.set(n.x,zone?4.45:4.83,n.z).project(camera);
+    if(r.ride||(zone?r.high:!r.nodes.includes(n))){el.hidden=true;continue;}
+    point.set(n.x,zone?4.45:n.y?n.y+3.36:4.83,n.z).project(camera);
     const outside=Math.abs(point.z)>1||Math.abs(point.x)>1||Math.abs(point.y)>.86;
     el.classList.toggle('near',near);
     el.hidden=alert||r.used.has(n.id)||!near&&(outside||!!r.near);

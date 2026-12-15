@@ -5,9 +5,9 @@ import * as T from 'three';
 const offset=new T.Vector3(-6.6,9,-4.4);
 const across=new T.Vector3(0,1,0).cross(offset).normalize();
 const up=offset.clone().cross(across).normalize();
-export function trackSun(sun,x,z){
+export function trackSun(sun,x,z,y=0){
   const {camera:c,mapSize}=sun.shadow;
-  const origin=sun.target.position.set(x,0,z);
+  const origin=sun.target.position.set(x,y,z);
   const snap=(axis,pitch)=>{
     const p=origin.dot(axis);
     origin.addScaledVector(axis,Math.round(p/pitch)*pitch-p);
@@ -76,22 +76,22 @@ export class Grounding {
     this.mesh.setMatrixAt(i,this.mat);
     this.density.setX(i,alpha);
   }
-  actor(r){
+  actor(r,floor=0){
     if(!r.root.visible)return;
     const {x,y,z}=r.root.position;
     const size=(r.height??3.15)/3.15;
     const weight=1-(r.wreck?.erosion??0);
-    const strength=weight/(1+2*Math.abs(y));
-    this.spot(x,z,3.65*size,2.3*size,.64*strength);
+    const strength=weight/(1+2*Math.abs(y-floor));
+    this.spot(x,z,3.65*size,2.3*size,.64*strength,floor+.022);
     for(const l of r.limbs){
       const p=l.ankle.getWorldPosition(this.p);
       const sole=r.id==null?.414:(r.waist?42:30)*r.scale;
-      this.spot(p.x,p.z,1.29*size,1.54*size,.94*weight/(1+8*Math.abs(p.y-sole)));
+      this.spot(p.x,p.z,1.29*size,1.54*size,.94*weight/(1+8*Math.abs(p.y-sole-floor)),floor+.022);
     }
   }
-  update(hero,foes,cart,riding){
+  update(hero,foes,cart,riding,floor=0){
     this.mesh.count=0;
-    if(!riding)this.actor(hero);
+    if(!riding)this.actor(hero,floor);
     for(const f of foes)this.actor(f);
     if(cart.visible){
       this.spot(cart.position.x,cart.position.z,3.4,4.1,.84);

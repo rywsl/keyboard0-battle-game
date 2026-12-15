@@ -2,6 +2,7 @@ import {citadel} from './citadel.js';
 import {escarpment} from './escarpment.js';
 import {freight,container} from './freight.js';
 import {terminals} from './terminals.js';
+import {forgeMachinery} from './forge-machinery.js';
 import {viaduct} from './skyline.js';
 import * as T from 'three';
 import {pivot,box,armor,tube,glow,shadow} from './geometry.js';
@@ -167,7 +168,7 @@ export function buildPort(base,forge){
   box(yard,forge?-0xff4a13:0x102533,0,-9,33,79,.2,60);
   freight(yard,forge);
   for(const z of [18,43])gantry(yard,z,paint);
-  const transfer=transferHoist(yard);
+  const transfer=forge?null:transferHoist(yard);
   const lift=pivot(yard,12,13,43);
   armor(lift,ochre,0,.58,0,3.55,1.2,2.46);
   const cable=pivot(lift),lines=pivot(cable);
@@ -180,17 +181,18 @@ export function buildPort(base,forge){
   const load=pivot(cable,0,-5.4,0);
   load.userData.satin=true;
   container(load,{x:0,z:0,w:3,h:1.7,d:2.1},ochre);
-  const express=viaduct(yard,true);
+  // Clear the upper service deck, its return line and the elevated camera.
+  const express=viaduct(yard,true,forge?17.8:9.65);
   if(!forge)for(const z of [-3.07,2.38]){
     box(yard,dark,3.8,.027,z,2.58,.04,1.54);
     for(const side of [-1,1])box(yard,ochre,3.8+1.31*side,.041,z,.06,.05,1.59);
   }
-  const stations=terminals(yard);
+  const stations=forge?forgeMachinery(yard):terminals(yard);
   const duties=workEffects(yard,forge);
   return {duties,update(r,t,reduced){
     rock(t,reduced);district?.(t,reduced);
     express(reduced?0:t+(forge?16:2));
-    transfer(r,t,reduced);
+    transfer?.(r,t,reduced);
     const activeHub=stations(r,t,reduced);
     const time=reduced?0:t,cycle=time%19;
     const traverse=ease(cycle,2,8)-ease(cycle,11,17);

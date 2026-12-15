@@ -1,25 +1,23 @@
 import {angleDelta,ease,pilotPace} from './motion.js';
+import {furnace,upper,boardLine,rideLine,confinePlatform,openerImpact} from './forge-route.js';
 
 export const PORT=48, LINE=8.4, ALERT_MS=1150;
 const reach=3.85;
-// The east hoist sets a real obstacle beside the main track on both maps.
+// The east hoist sets a real obstacle beside the outpost track.
 export const dropSite={x:5,z:18,w:2.9,d:2.2,h:2.05};
 export const devices=[
   {id:'cell',x:-12,z:39,name:'晶矿充能',result:'护盾 +25',code:'01',
     duration:1800,steps:['连接晶簇','引导能量','展开护盾'],
     use:'引出晶簇里的余电，为机甲撑起护盾。',
-    logs:['撤离那晚，矿工把最后一块电池拆了下来。直到今天，这条栈桥的灯还亮着。',
-      '炉温最高的那一夜，冷却泵停了。值班员把自己的护盾接进了供电网。']},
+    log:'撤离那晚，矿工把最后一块电池拆了下来。直到今天，这条栈桥的灯还亮着。'},
   {id:'lift',x:13,z:27,name:'转运吊机',result:'敌方首轮攻击延迟 1.5 秒',code:'02',
     duration:2000,steps:['锁定吊钩','牵引矿箱','下放矿箱'],
     use:'将矿箱吊到巡逻线上，拖慢守卫出击。',
-    logs:['听见三短一长，千万别落钩。那不是钢索在响，是井下还有人敲着吊笼。',
-      '封井后的第七天，空吊笼又升了上来。底板上多了一行新刻的字：收到了。']},
+    log:'听见三短一长，千万别落钩。那不是钢索在响，是井下还有人敲着吊笼。'},
   {id:'scan',x:-7,z:16,name:'弱点扫描',result:'本场攻击伤害 +10%',code:'03',
     duration:1600,steps:['校准探头','扫描装甲','标记弱点'],
     use:'扫描装甲接缝，将薄弱处标入瞄准镜。',
-    logs:['铜甲出厂时，每块胸甲都由同一个焊工收尾。他总把名字刻在最后一道焊缝旁。',
-      '熔冠的热谱里藏着一道冷线。老焊工只看了一眼，就认出了自己的笔迹。']}
+    log:'铜甲出厂时，每块胸甲都由同一个焊工收尾。他总把名字刻在最后一道焊缝旁。'}
 ];
 // Shared by the mesh builder, pilot collision and shoulder camera.
 export function cargo(station){
@@ -30,11 +28,14 @@ export function cargo(station){
 }
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const dist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+export const equipment=station=>station?furnace:devices;
 export function yard(station){
-  const obstacles=[...cargo(station),...devices.map(({x,z})=>({x,z,w:2.3,d:1.85,h:3.65})),
+  const nodes=equipment(station);
+  const obstacles=[...cargo(station),...nodes.map(({x,z,w=2.3,d=1.85,h=3.65})=>({x,z,w,d,h})),
     ...[-1,1].map(side=>({x:15.8*side,z:10.5,w:10,d:14,h:16}))];
-  return {obstacles,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0,
-    covers:{cell:0,lift:0,scan:0},travel:0,sprint:0,heading:0};
+  return {obstacles,nodes,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0,
+    high:false,height:0,ride:null,hang:0,cable:0,opener:null,approach:0,
+    covers:Object.fromEntries(nodes.map(n=>[n.id,0])),travel:0,sprint:0,heading:0};
 }
 // Work time only advances in exploration. The pose, terminal and HUD sample
 // the same interval, including after a pause or a long render frame.
@@ -43,7 +44,13 @@ export function deviceProgress(r){
 }
 export function useDevice(g){
   const r=g.roam,node=r.near;
-  if(g.mode!=='explore'||r.operation||!node||r.used.has(node.id)||dist(g.hero,node)>reach)return false;
+  if(g.mode!=='explore'||r.operation||r.ride||r.opener||!node||!r.nodes.includes(node)||
+    r.used.has(node.id)||dist(g.hero,node)>(node.reach??reach))return false;
+  if(node.id==='dive'){
+    r.used.add(node.id);
+    engage(g,node.id);
+    return true;
+  }
   r.operation={node,start:r.work,facing:g.hero.facing};
   r.notice=null;
   g.emit('deviceStart',{node});
@@ -62,6 +69,11 @@ function operate(g,moving){
   h.facing=r.operation.facing+angleDelta(yaw,r.operation.facing)*ease(r.work-r.operation.start,0,280);
   if(deviceProgress(r)<1)return;
   r.operation=r.near=null;
+  if(node.id==='zip'||node.id==='down'){
+    g.emit('device',{node});
+    boardLine(g,node);
+    return;
+  }
   r.used.add(node.id);r.notice={node,t:r.work};
   if(node.id==='cell')g.barrier=25;
   if(node.id==='scan')g.scanned=true;
@@ -71,6 +83,7 @@ function operate(g,moving){
     for(const b of g.bots)b.due+=1500;
   }
   g.emit('device',{node});
+  if(node.id==='turret')engage(g,node.id);
 }
 
 // Separate axes let a strafe slide along a container instead of sticking.
@@ -116,8 +129,10 @@ function advancePilot(h,r,ms,yaw){
   const base=walk+(run-walk)*ease(r.travel+ms*.5,1500,2500);
   const pace=base+(sprint-base)*ease((r.sprint+boost)*.5);
   const x=h.x,z=h.z;
-  move(h,r.obstacles,'x',Math.sin(yaw)*pace*ms*.001);
-  move(h,r.obstacles,'z',-Math.cos(yaw)*pace*ms*.001);
+  const obstacles=r.high?[]:r.obstacles;
+  move(h,obstacles,'x',Math.sin(yaw)*pace*ms*.001);
+  move(h,obstacles,'z',-Math.cos(yaw)*pace*ms*.001);
+  if(r.high)confinePlatform(h);
   h.x=clamp(h.x,-16.7,16.7);h.z=Math.min(55,h.z);
   const moving=Math.hypot(h.x-x,h.z-z)>ms*.00001;
   if(moving){
@@ -132,14 +147,24 @@ function advancePilot(h,r,ms,yaw){
 export function explore(g,ms){
   const h=g.hero,r=g.roam,k=r.keys;
   r.work+=ms;
+  for(const b of g.bots){
+    b.job=duty(b.id,r.work*.001);
+    b.position.x=b.job.x;b.position.z=b.job.z;
+  }
+  if(r.ride){
+    rideLine(g);
+    if(r.ride)return;
+  }
   const f=+k.has('KeyW')-k.has('KeyS'),s=+k.has('KeyD')-k.has('KeyA');
   if(f||s)advancePilot(h,r,ms,r.yaw+Math.atan2(s,f));
   else r.travel=r.sprint=0;
-  r.near=devices.find(n=>!r.used.has(n.id)&&dist(h,n)<=reach);
+  r.near=r.nodes.find(n=>!r.used.has(n.id)&&dist(h,n)<=(n.reach??reach));
   if(r.operation)operate(g,f||s);
+  if(r.notice&&r.work-r.notice.t>(r.notice.interrupted?850:2200))r.notice=null;
+  if(r.ride||g.mode!=='explore'||r.high)return;
   // Start opening a little before E is in range. Reversals, cancellations
   // and a pause all keep the same mechanical travel rather than snapping.
-  for(const n of devices){
+  for(const n of r.nodes){
     const opening=!r.used.has(n.id)&&dist(h,n)<(r.covers[n.id]?5.95:5.55);
     r.covers[n.id]=clamp(r.covers[n.id]+ms/(opening?510:-820),0,1);
   }
@@ -148,22 +173,32 @@ export function explore(g,ms){
     const lifting=r.operation?.node.id==='lift';
     r.hoist=Math.max(r.hoist-ms/700,lifting?deviceProgress(r):0);
   }
-  if(r.notice&&r.work-r.notice.t>(r.notice.interrupted?850:2200))r.notice=null;
-  for(const b of g.bots){
-    b.job=duty(b.id,r.work*.001);
-    b.position.x=b.job.x;b.position.z=b.job.z;
-  }
   if(h.z>LINE+1e-7)return;
-  r.entry={...h};r.keys.clear();r.near=null;r.notice=null;
+  engage(g);
+}
+
+function engage(g,opener=null){
+  const r=g.roam;
+  r.opener=opener;
+  r.entry={...g.hero};r.keys.clear();r.near=null;r.notice=null;
   g.enter('alert');
+  if(opener)g.emit('openerStart',{opener});
 }
 
 export function rally(g,spawn,landing){
   const r=g.roam,u=(g.time-g.since)/ALERT_MS;
-  const k=ease(u,.1,1),h=g.hero;
-  h.x=r.entry.x+(landing.x-r.entry.x)*k;
+  const dive=r.opener==='dive',shot=r.opener==='turret';
+  r.approach=Math.min(1,u);
+  const k=ease(u,dive?.22:.1,1),h=g.hero;
+  if(dive)Object.assign(landing,{x:.28,z:-.4,facing:.79});
+  const arc=Math.sin(k*Math.PI);
+  h.x=r.entry.x+(landing.x-r.entry.x)*k+(shot?4.24*arc:0);
   h.z=r.entry.z+(landing.z-r.entry.z)*k;
   h.facing=r.entry.facing+angleDelta(0,r.entry.facing)*k;
+  if(dive){
+    r.height=upper.y*(1-k)+1.92*Math.sin(Math.PI*ease(u,0,1));
+    h.facing=r.entry.facing+angleDelta(landing.facing,r.entry.facing)*ease(u,.03,.85);
+  }else if(shot)r.height=3.76*ease(u,0,.29)*(1-ease(u,.49,1));
   for(const b of g.bots){
     const p=spawn(b.id);
     b.position.x=b.job.x+(p.x-b.job.x)*k;
@@ -172,6 +207,8 @@ export function rally(g,spawn,landing){
   if(u<1)return;
   for(const b of g.bots){Object.assign(b.position,spawn(b.id));delete b.job;}
   Object.assign(h,landing);
+  r.height=0;r.high=false;
   g.time=g.time-g.since-ALERT_MS;
+  openerImpact(g);
   g.enter('battle');g.plan();
 }

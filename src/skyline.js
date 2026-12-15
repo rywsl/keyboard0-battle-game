@@ -100,9 +100,9 @@ function hoist(city,x,z,h){
   armor(city,trim,x,h-11,z,4,3,2.85);
 }
 
-export function viaduct(city,local=false){
+export function viaduct(city,local=false,height=9.65){
   // Keep the whole overhead track clear of the transfer cables at z=18.
-  const bridge=pivot(city,0,local?9.65:28.8,local?14:-19);
+  const bridge=pivot(city,0,local?height:28.8,local?14:-19);
   bridge.rotation.y=local?0:.083;
   box(bridge,dark,0,-.65,0,116,.62,3.85);
   for(const s of [-1,1]){

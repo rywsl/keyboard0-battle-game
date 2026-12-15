@@ -34,7 +34,9 @@ export function roamCamera(cam,p,r,weight,ms,snap=false){
   const distance=cam.aspect<1?9.2:7.7;
   let height=4.55+r.pitch*5;
   const lower=height;
+  const lift=r.height??0;
   for(const b of r.obstacles){
+    if(lift>b.h)continue;
     const x=b.x-p.x,z=b.z-p.z;
     const along=x*dx+z*dz,across=x*dz-z*dx;
     const edge=(Math.abs(dx)*b.w+Math.abs(dz)*b.d)/2;
@@ -46,10 +48,14 @@ export function roamCamera(cam,p,r,weight,ms,snap=false){
   }
   r.eye=snap||r.eye==null?height:mix(r.eye,height,1-Math.exp(-ms*.015));
   const aim=cam.getWorldDirection(v()).multiplyScalar(13).add(cam.position);
-  aim.lerp(v(p.x-dx*3,2.28-r.pitch,p.z-dz*3),weight);
+  const upper=ease(lift,1,6.4);
+  const shoulder=Math.max(upper*3.48,(r.hang??0)*3.1);
+  aim.lerp(v(p.x-dx*3,2.28-r.pitch-1.05*upper,p.z-dz*3),weight);
+  aim.y+=lift;
   // Interpolate the radius, not a chord through the mech, on alert.
   const radius=mix(Math.max(4,cam.position.z-p.z),distance,weight);
-  cam.position.set(mix(cam.position.x,p.x,weight)+dx*radius,mix(cam.position.y,r.eye,weight),p.z+dz*radius);
+  cam.position.set(mix(cam.position.x,p.x-shoulder*dz,weight)+dx*radius,
+    mix(cam.position.y,Math.min(r.eye+upper,12.7-lift),weight)+lift,p.z+dz*radius+shoulder*dx*weight);
   cam.fov=mix(cam.fov,Math.max(52,2*Math.atan(.49/cam.aspect)/radians),weight);
   cam.lookAt(aim);cam.updateProjectionMatrix();cam.updateMatrixWorld();
 }

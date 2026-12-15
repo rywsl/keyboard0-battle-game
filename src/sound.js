@@ -92,7 +92,11 @@ export class Sound {
     if(['depart','arrival','phase','miss'].includes(e.type))this.mix?.cue(e.type,e.pattern?.count===3);
     if(e.type==='deviceStart'&&this.mix){
       const node=e.node;
-      if(node.id==='lift'){
+      if(node.id==='turret'){
+        this.mix.clip('charge',{level:.26,rate:.91,duration:node.duration/1000},node);
+      }else if(node.id==='zip'||node.id==='down'){
+        this.mix.clip('confirm',{level:.17},node);
+      }else if(node.id==='lift'){
         this.mix.clip('alarm',{level:.15,rate:.96},node);
         this.mix.clip('cart',{level:.14,delay:.25,duration:1.75},node);
       }else if(node.id==='scan'){
@@ -103,9 +107,22 @@ export class Sound {
       }
     }
     if(e.type==='deviceCancel'||e.type==='device')this.mix?.stopTransients(e.node);
-    if(e.type==='device'){
+    if(e.type==='device'&&!['turret','zip','down'].includes(e.node.id)){
       if(e.node.id==='lift')this.mix?.clip('stomp',{level:.3});
       this.mix?.clip('confirm',{level:.29});
+    }
+    if(e.type==='cableStart')this.mix?.clip('cart',{level:.19,rate:1.16,duration:2.28});
+    if(e.type==='cableEnd')this.mix?.clip('stomp',{level:.24});
+    if(e.type==='openerStart'){
+      if(e.opener==='turret')this.mix?.clip('cannon',{level:.55,pan:.4});
+      else{
+        this.mix?.clip('dash',{level:.34,delay:.18});
+        this.mix?.clip('slash',{level:.49,delay:.86,pan:-.43});
+      }
+    }
+    if(e.type==='openerImpact'){
+      this.mix?.clip(e.damage?'cut':'impact',{level:.58});
+      this.mix?.clip(e.damage?'armor':'arc',{level:.32,delay:.04});
     }
     if(e.type==='absorb')this.mix?.clip('guard',{level:.28});
     if(e.type==='alert')this.mix?.clip('alarm',{level:.23});

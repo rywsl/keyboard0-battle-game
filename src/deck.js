@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {shadeMetal} from './grounding.js';
-import {PORT,cargo,devices} from './exploration.js';
+import {PORT,cargo,equipment} from './exploration.js';
 
 // The four plates share a trim atlas. Cutouts, bolts and gratings are in the
 // filtered surface, not hundreds of coplanar strips that disappear at a glancing angle.
@@ -120,7 +120,7 @@ function ambient(forge){
   for(const [z,width] of [[18,4],[43,2],[53,7],[-8,2]]){
     shade(0,z+3,41,width,24,.53);
   }
-  for(const b of [...cargo(+forge),...devices]){
+  for(const b of [...cargo(+forge),...equipment(forge)]){
     const w=b.w??2.44,d=b.d??2.44,r=b.w?.18:1.2,h=b.h??2.85;
     shade(b.x,b.z,w+1,d+1,19,.57,r);
     shade(b.x,b.z,w+.26,d+.26,3,.78,r);

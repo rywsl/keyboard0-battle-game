@@ -40,6 +40,16 @@ export function reachGuard(l,target,weight,contactOffset=l.contactOffset){
   wrist.quaternion.slerp(end,weight);
 }
 
+export function holdCable(r,target,weight){
+  const {arm,elbow,twist,wrist}=r.limbs[0];
+  const delta=arm.parent.worldToLocal(target.clone()).sub(arm.position);
+  const lower=wrist.position.clone().applyQuaternion(twist.quaternion).add(twist.position);
+  const q=solve(delta,elbow.position,lower,v(-1,-.18,.68));
+  arm.quaternion.slerp(q.shoulder,weight);
+  elbow.quaternion.slerp(q.elbow,weight);
+  wrist.rotation.x-=weight*.57;
+}
+
 // Guide only the middle of a cut. The authored draw and recovery still
 // determine the silhouette; the target is the moving socket on the hull.
 export function guideStrike(r,target,normal,beat,phase,ms,previous){

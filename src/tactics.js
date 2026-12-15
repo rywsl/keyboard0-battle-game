@@ -209,9 +209,10 @@ export function advanceTactics(g,ms){
   footwork(g,live,dt);
   constrain(h,g.station);
   for(const b of live){
-    b.tactic=b.armored?'armor':b.attack&&!b.attack.contacted?'attack':
+    b.tactic=b.stunnedUntil>g.time?'stunned':b.armored?'armor':b.attack&&!b.attack.contacted?'attack':
       b.exposedUntil>g.time?'exposed':b.role;
-    coast(b,dt);circle(g,b,live,dt);
+    coast(b,dt);
+    if(b.tactic!=='stunned')circle(g,b,live,dt);
   }
   // Keep silhouettes separate even when a dash crosses another lane.
   for(let pass=0;pass<2;pass++){

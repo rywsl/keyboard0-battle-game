@@ -84,7 +84,7 @@ export class Combat {
       pattern:id===3?PHASES[0]:GUARDS[id],strike:0,due:FIRST_CONTACT+(station?0:id*spacing(3)),recoveredAt:0,
       attack:null,history:[],parry:null,posture:0,exposedUntil:0,blocked:false,
       position:spawnPosition(id),tactic:ROLES[id],side:id===0?-1:1,
-      kickX:0,kickZ:0,pursuit:0,armored:false
+      kickX:0,kickZ:0,pursuit:0,armored:false,stunnedUntil:0
     }));
     this.events.length=0;this.emit('reset',{station,transfer});
   }
@@ -306,6 +306,7 @@ export class Combat {
   }
   enemies(){
     for(const b of this.living){
+      if(b.stunnedUntil>this.time)continue;
       if(b.attack?.contacted&&this.time>=b.attack.recoverEnd){b.attack=null;b.blocked=false;}
       const start=Math.max(b.recoveredAt,b.due-b.pattern.warning);
       if(!b.attack&&this.time>=start){

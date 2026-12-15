@@ -188,6 +188,28 @@ test('port devices cancel their own scheduled effects, not the mine ambience or 
   }
 });
 
+test('furnace mobility, launch and impact use separate recorded cues, cancellation never fires',t=>{
+  const s=start(t,1),m=s.mix;
+  s.event({type:'explore'});
+  const cues=()=>[...m.transients.keys()].map(source=>source.buffer.id);
+  for(const id of ['turret','zip','down']){
+    const node={id,duration:1650};
+    s.event({type:'deviceStart',node});
+    assert.deepEqual(cues(),[id==='turret'?'charge':'confirm']);
+    s.event({type:'deviceCancel',node});
+    assert.deepEqual(cues(),[]);
+  }
+  s.event({type:'cableStart'});s.event({type:'cableEnd'});
+  assert.deepEqual(cues(),['cart','stomp']);
+  for(const [opener,damage,expected] of [['turret',0,['cannon','impact','arc']],['dive',230,['dash','slash','cut','armor']]]){
+    m.stopTransients();
+    s.event({type:'openerStart',opener});
+    assert.deepEqual(cues(),expected.slice(0,-2));
+    s.event({type:'openerImpact',damage,opener});
+    assert.deepEqual(cues(),expected);
+  }
+});
+
 test('readings ease only ambience and music, including pause and a failed clip',t=>{
   const s=start(t,1),m=s.mix;
   s.say('ability',false);s.say('energy',true);

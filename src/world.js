@@ -1,5 +1,5 @@
 import {poseEnemy,response} from './enemies.js';
-import {guideStrike,posePilot,stride} from './actors/pose.js';
+import {guideStrike,holdCable,posePilot,stride} from './actors/pose.js';
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RenderPipeline} from './rendering.js';
@@ -9,6 +9,7 @@ import {isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
 import {actionBeat,angleDelta,ease,INTRO_MS,railBeat,signalCue,RAIL} from './motion.js';
 import {PORT,duty,deviceProgress,dropSite,ALERT_MS} from './exploration.js';
+import {platform,trolley} from './forge-route.js';
 import {Director,roamCamera} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding,trackSun} from './grounding.js';
@@ -157,13 +158,19 @@ export class World {
   }
   event(e,game){
     if(e.type==='reset'){this.reset(game.station);return;}
-    if(e.type==='device'&&!this.reduced){
+    if(e.type==='device'&&!game.station&&!this.reduced){
       if(e.node.id==='lift'){
         for(const s of [-1,1])this.particles.burst(vec(dropSite.x+s*1.2,.16,dropSite.z+.95),e.t,0xffc879,10,.7);
       }else{
         const at=e.node.id==='cell'?local(this.hero.body,0,.08,.4):vec(e.node.x,3.36,e.node.z);
         this.particles.burst(at,e.t,0x74f6ff,22,.69);
       }
+    }
+    if(e.type==='openerImpact'){
+      this.trail.clear();
+      this.kick={t:e.t,strength:.1};
+      this.foes[3].hit={t:e.t,side:1,strength:this.reduced?.3:.94};
+      this.contacts.push(e);
     }
     if(e.type==='action'||e.type==='redirect'||e.type==='counter'){
       if(!this.phrase||e.type==='action'&&e.index===0){
@@ -290,7 +297,8 @@ export class World {
       const guard=guarding?local(this.hero.limbs[0].wrist,0,0,-.12):local(this.hero.body,0,0,-.13);
       if(a?.miss)guard.set(aim.x,1.75,aim.z);
       if(slam&&!guarding)guard.y=.18;
-      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,job:b.job,working,...reaction});
+      const stun=b.stunnedUntil>t?ease(t,0,225)*ease(b.stunnedUntil-t,0,460):0;
+      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,job:b.job,working,...reaction,stun});
       this.land(f,g,!!b.hp&&g.mode==='battle');
       if(b.job&&working)this.workPose(f,b.job,working,wobble);
       if(w)wreckPose(f,g.fxTime,this.pyro,this.reduced,this.red);
@@ -397,6 +405,8 @@ export class World {
     root.position.x=lerp(g.hero.x,this.homeX,this.arrivalBlend(g));
     root.position.z=g.hero.z;
     root.position.y=descent?descent*6.4:lerp(root.position.y,g.mode==='dead'?-.52:lift,dt);
+    const roam=g.roam;
+    if(roam.ride||roam.high||roam.opener&&g.mode==='alert')root.position.y=roam.height;
     const yaw=-g.hero.facing;
     const scan=g.mode==='idle'&&!this.opening&&!this.reduced?ease(clock%8,1.2,2.55)*(1-ease(clock%8,3.6,4.8)):0;
     // The pilot can turn through a cut without taking the spectator along.
@@ -409,7 +419,7 @@ export class World {
     const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
     root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight-.44*beat.dive*pulse-.17*beat.chase*beat.cut;
     root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21+.31*beat.chase*beat.swing-.54*side*slip;
-    const resetStride=this.snap||flight>.08||descent>0||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3;
+    const resetStride=this.snap||flight>.08||descent>0||!!roam.ride||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3;
     stride(r,ms,resetStride,g.mode==='explore');
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
@@ -432,6 +442,10 @@ export class World {
       landing:g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):.53*plant,
       guard:block&&age<a.duration?ease(beat.u,0,.2):beat.counter?1-ease(age,14,145):0,
       onCart:false,leap:0});
+    if(roam.hang){
+      const p=trolley(roam.cable);
+      holdCable(r,vec(p.x+(roam.ride.down?.36:-.36),p.y+3.28,p.z),roam.hang);
+    }
   }
 
   update(g,ms){
@@ -443,7 +457,20 @@ export class World {
     const working=onFoot?1-ease(rally,0,.45):0;
     this.elapsed+=g.mode==='paused'?0:ms*(g.cinematic?.3:1);
     const clock=this.elapsed*.001,dt=this.snap?1:1-Math.exp(-ms*.012);
-    const a=this.action,beat=actionBeat(a,this.phrase,t,g.cinematic);
+    const a=this.action,roam=g.roam;
+    const entry=mode==='alert'&&roam.opener;
+    const plunge=roam.opener==='dive'&&(entry||mode==='battle'&&!a&&t<315);
+    // One authored follow-through across the alert-to-battle clock rebase.
+    // The opener never enters the word queue or consumes a syllable.
+    const impactAge=entry?t-g.since-ALERT_MS:t;
+    const beat=plunge?actionBeat({action:'俯冲终斩',index:1,finish:true,duration:700,t:-392},null,impactAge):
+      actionBeat(a,this.phrase,t,g.cinematic);
+    if(entry||plunge||roam.hang){
+      beat.altitude=0;
+      beat.flight=entry?ease(roam.approach,0,.22)*(1-ease(roam.approach,.72,1)):.51*roam.hang;
+      beat.drive=entry?.92*beat.flight:.14*roam.hang;
+      beat.bank=roam.ride?.down?-1:1;
+    }
     if(!g.cinematic&&t-this.saluteAt<320){
       beat.release=1-ease(t-this.saluteAt,0,g.lock?165:320);
       beat.flourish=beat.release;
@@ -455,7 +482,12 @@ export class World {
     this.stageFrame(rail,clock,t-this.phaseAt);
     if(!rail){this.cart.visible=false;this.fight(g,beat,dt,ms,clock,idle);}
     this.placeFoes(g,clock,ms,working);
-    if(mode==='battle'&&a?.bot&&!block&&!beat.evade&&age<a.duration+100){
+    if(plunge&&impactAge> -260){
+      const target=g.bots[0];
+      const phase=this.contacts.some(e=>e.type==='openerImpact')?0:impactAge/700;
+      this.grip=guideStrike(this.hero,this.contact(target),this.foes[3].body.getWorldDirection(vec()).negate(),
+        beat,phase,ms,this.grip);
+    }else if(mode==='battle'&&a?.bot&&!block&&!beat.evade&&age<a.duration+100){
       const contact=g.cinematic?.bot===a.bot ? .56 : (a.hitAt-a.t)/a.duration;
       const landed=this.contacts.some(e=>e.type==='hit'&&e.bot===a.bot);
       const normal=this.foes[a.bot.id].body.getWorldDirection(vec()).negate();
@@ -463,6 +495,10 @@ export class World {
     }else this.grip=null;
     const edge=local(this.hero.edge),point=local(tip);
     for(const e of this.contacts){
+      if(e.type==='openerImpact'){
+        this.particles.burst(this.contact(e.bot),e.t,e.damage?0xffcf82:0x75ebff,this.reduced?7:51,1.62,.86);
+        continue;
+      }
       if(e.type==='parry'){
         this.particles.burst(local(limbs[0].wrist,0,0,-.12),e.t,0xe4faff,this.reduced?8:43,1.17,.7);
         continue;
@@ -487,7 +523,7 @@ export class World {
     const enemy=active?this.foes[mark.id].root.position:null;
     if(rail)this.board(rail,clock,ms,idle,g.expedition);
     const walk=onFoot?1-rally:0;
-    trackSun(this.sun,root.position.x*walk,root.position.z*walk);
+    trackSun(this.sun,root.position.x*walk,root.position.z*walk,roam.height*walk);
     const launching=this.opening&&(g.mode==='idle'||g.mode==='intro');
     this.director.update({root,enemy,foes:this.foes,active,station:this.station,compact:this.compact,reduced:this.reduced,
       snap:this.snap||launching||onFoot,ms,t,beat,rail,kick:this.kick,arena:g.mode==='battle',
@@ -514,7 +550,8 @@ export class World {
         if(panel.visible)panel.update(ms,this.reduced);
       }
     }
-    this.grounding.update(this.hero,this.foes,this.cart,rail?.seated>.1);
+    const onDeck=roam.high&&!roam.ride&&!entry;
+    this.grounding.update(this.hero,this.foes,this.cart,rail?.seated>.1,onDeck?platform.y:0);
     this.shield.visible=!!((block&&u<1)||(this.clash&&t-this.clash.t<150));
     if(this.shield.visible){
       this.shield.position.copy(local(limbs[0].wrist,0,0,-.12));
@@ -523,9 +560,9 @@ export class World {
     }
     this.pyro.update(g.fxTime,this.reduced,this.snap);
     this.skills.update(g,this.foes,this.hero,this.camera,this.reduced,terminal);
-    const power=this.reduced?.18:beat.finish&&a.perfect?.93:.42;
-    this.trail.update(t,edge,point,mode==='battle'&&!block&&!beat.evade&&u>.26&&u<.79,a,power);
-    const drive=g.mode==='intro'&&g.expedition&&!this.reduced?.6*(1-ease(t,1000,1270)):!rail&&g.mode==='battle'?beat.drive:0;
+    const power=this.reduced?.18:plunge||beat.finish&&a?.perfect?.93:.42;
+    this.trail.update(t,edge,point,(mode==='battle'||plunge)&&!block&&!beat.evade&&u>.26&&u<.79,a,power);
+    const drive=g.mode==='intro'&&g.expedition&&!this.reduced?.6*(1-ease(t,1000,1270)):!rail&&(g.mode==='battle'||entry||roam.ride)?beat.drive:0;
     this.jets.update(ms,clock,drive*(this.reduced?.32:1));
     if(mode==='battle'&&drive>.27&&t-this.lastExhaust>32&&!this.reduced){
       this.lastExhaust=t;

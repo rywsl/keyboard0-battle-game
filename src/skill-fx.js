@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {deviceProgress,dropSite} from './exploration.js';
+import {summit} from './forge-route.js';
 import {ease} from './motion.js';
 
 const sat=x=>Math.max(0,Math.min(1,x));
@@ -169,19 +170,52 @@ export class SkillFX {
       const pad=this.show(3,connected*.86,-1+.95*sweep);
       pad.position.set(dropSite.x,.095,dropSite.z);
       pad.rotation.set(-Math.PI/2,0,0);pad.scale.setScalar(6.8);
-    }else{
+    }else if(id==='scan'){
       for(const b of game.bots){
         const target=foes[b.id].body.localToWorld(new T.Vector3(0,reduced?0:1.2-2.4*sweep,0));
         this.streak(this.show(1,.53*connected,sweep),hub,target,.64,camera);
       }
     }
   }
+  approach(game,foe,hero,camera,hub){
+    const {opener,approach:u}=game.roam;
+    const target=foe.body.localToWorld(foe.socket.clone());
+    if(opener==='turret'&&hub){
+      this.tint=0x56deff;
+      const path=t=>hub.clone().lerp(target,t).addScaledVector(up,2.65*Math.sin(Math.PI*t));
+      const center=path(u);
+      const shell=this.show(0,1.48,u);
+      shell.position.copy(center);shell.quaternion.copy(camera.quaternion);shell.scale.setScalar(3.55);
+      this.streak(this.show(1,1.24,1),path(Math.max(0,u-.16)),center,1.08,camera);
+      const ion=this.show(3,.96,u);
+      ion.position.copy(center);ion.scale.setScalar(1.27);ion.quaternion.copy(camera.quaternion);
+    }else if(opener==='dive'){
+      this.tint=0xffbc65;
+      const hand=hero.limbs[0].wrist.localToWorld(new T.Vector3(0,-.07,0));
+      const anchor=summit[1],at=new T.Vector3(anchor.x,anchor.y+.13,anchor.z);
+      const tension=ease(u,.04,.24)*(1-ease(u,.79,1));
+      this.streak(this.show(1,.83*tension,u),at,hand,.39,camera);
+      this.streak(this.show(1,.81*tension,1),hand,hand.clone().lerp(target,ease(u,.09,.45)),.29,camera);
+      const loop=this.show(2,.87*ease(u,.4,.68),u,4*u);
+      loop.position.copy(target);loop.scale.setScalar(2.48-1.52*u);
+    }
+  }
   update(game,foes,hero,camera,reduced,hub){
     this.clear();
     this.strength=reduced?.42:1;
-    if(hub)return this.operate(game,foes,hero,camera,hub,reduced);
+    if(game.mode==='alert'&&game.roam.opener)return this.approach(game,foes[3],hero,camera,hub);
+    if(hub&&game.roam.operation)return this.operate(game,foes,hero,camera,hub,reduced);
     if(game.mode!=='battle')return;
     for(const bot of game.bots){
+      if(bot.stunnedUntil>game.time&&bot.hp){
+        const rig=foes[bot.id],core=rig.body.localToWorld(rig.socket.clone());
+        this.tint=0x78caff;
+        for(const l of rig.limbs){
+          const side=l.shoulder.localToWorld(new T.Vector3(0,.18,-.36));
+          this.streak(this.show(5,.56*ease(bot.stunnedUntil-game.time,0,460),reduced?.3:game.time*.0013),
+            core,side,.67,camera);
+        }
+      }
       const a=bot.attack;
       if(!bot.hp||!a)continue;
       const {move,side,ground}=a,t=game.time;

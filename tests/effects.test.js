@@ -5,16 +5,16 @@ import {Particles,SwordTrail} from '../src/effects.js';
 import {Pyro} from '../src/pyro.js';
 import {SkillFX} from '../src/skill-fx.js';
 import {Combat} from '../src/combat.js';
-import {devices} from '../src/exploration.js';
+import {equipment} from '../src/exploration.js';
 
 const matrix=(mesh,id)=>{const m=new T.Matrix4();mesh.getMatrixAt(id,m);return m;};
-test('the three terminals share the combat FX pool and release every layer on interruption',()=>{
+test('station-specific devices share the combat FX pool and release every layer on interruption',()=>{
   const fx=new SkillFX(new T.Scene()),camera=new T.PerspectiveCamera();
   const hero={root:new T.Group(),limbs:[{wrist:new T.Group()}]};
   const foes=Array.from({length:4},()=>({body:new T.Group()}));
   camera.position.set(0,4,8);
   const pool=fx.layers.slice();
-  for(const station of [0,1])for(const node of devices){
+  for(const station of [0,1])for(const node of equipment(station)){
     const game=new Combat();
     game.start(station,{exploration:true});
     Object.assign(game.hero,{x:node.x,z:node.z+3});
@@ -22,7 +22,7 @@ test('the three terminals share the combat FX pool and release every layer on in
     const hub=new T.Vector3(node.x,3.5,node.z);
     fx.update(game,foes,hero,camera,false,hub);
     const kinds=pool.filter(m=>m.visible).map(m=>m.material.uniforms.kind.value);
-    assert.deepEqual(kinds,[0,1,3,...(node.id==='scan'?game.bots.map(()=>1):node.id==='lift'?[3]:[7,8])]);
+    assert.deepEqual(kinds,[0,1,3,...(node.id==='scan'?game.bots.map(()=>1):node.id==='lift'?[3]:node.id==='cell'?[7,8]:[])]);
     if(node.id==='cell'){
       const flow=pool[4];
       const from=flow.localToWorld(new T.Vector3(0,-.5,0));
