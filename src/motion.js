@@ -104,3 +104,12 @@ export function actionBeat(a,phrase,t,cinematic){
     spinning,sidestep,dash,finish,thrust,swing,flight,bank,draw,stroke,drive,release:0,
     flourish:cinematic?ease(execution,.23,.86):0};
 }
+
+// A level, two-rail viaduct. Both ends run into enclosed receiving bays.
+// Only reset a consist once the tail has disappeared inside a bay.
+export function freightRun(seconds){
+  const t=seconds%32,reverse=t>=14;
+  const elapsed=reverse?t-14:t;
+  const direction=reverse?-1:1;
+  return {direction,x:direction*(-48+elapsed*12),visible:elapsed<10};
+}

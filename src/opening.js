@@ -32,7 +32,7 @@ function skyPlate(parent){
         uv.x+=.009*sin(clock*.115+uv.y*3.)*(1.-smoothstep(.26,.62,uv.y));
         vec3 color=texture2D(sky,vec2(uv.x,abs(uv.y))).rgb;
         color=pow(color,vec3(.82))*1.2;
-        gl_FragColor=vec4(mix(haze,color,amount*smoothstep(-.09,.09,uv.y)),1.);
+        gl_FragColor=vec4(mix(haze,color,amount*smoothstep(-.09,.09,uv.y)*smoothstep(.01,.65,d)),1.);
       }`
   });
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),material);
@@ -53,7 +53,7 @@ function cable(g,a,b,width){
 function derrick(parent,side,x,y,z,span){
   const g=pivot(parent,x,y,z);
   g.scale.x=side;
-  box(g,iron,0,-10,0,3.7,20,4);
+  box(g,iron,0,-y/2,0,3.7,y,4);
   for(const s of [-1,1]){
     box(g,steel,s*1.9,-8,2,.42,18,.62);
     box(g,-0x74dfff,s*1.9,-7,2.34,.08,4,.04);
@@ -98,8 +98,9 @@ function derrick(parent,side,x,y,z,span){
 // Silhouettes on the far rim of the excavation behind the moving cranes.
 function headframe(parent,x,y,z){
   const g=pivot(parent,x,y,z);
+  box(g,steel,0,-y/2-8,0,3,y-15,2);
   for(const side of [-1,1]){
-    box(g,iron,side*1.48,-8,0,.36,16,.72);
+    box(g,iron,side*1.48,-y/2,0,.36,y,.72);
     tube(g,steel,side*1.07,-6,0,.11,.11,15,8);
     tube(g,iron,side*.5,1.1,0,.072,.13,6+side*3,8);
     for(let j=0;j<6;j++)box(g,steel,0,-j*2.6-1.3,0,.16,3.9,.22,0,0,.84*side);
@@ -133,11 +134,11 @@ export class Opening {
     this.root.traverse(o=>{o.castShadow=o.receiveShadow=false;});
     this.clock=0;
   }
-  update(cam,ms,elapsed,haze,reduced,portZ=0){
+  update(cam,ms,elapsed,haze,reduced,portZ=0,cruise=false){
     if(!reduced)this.clock+=ms*.001;
     this.root.position.z=portZ;
     this.fly(this.clock);
-    const {skyPitch,skyFov}=openingCamera(cam,elapsed/INTRO_MS,this.clock,portZ);
+    const {skyPitch,skyFov}=cruise?{skyPitch:.24,skyFov:52}:openingCamera(cam,elapsed/INTRO_MS,this.clock,portZ);
     const u=this.sky;
     u.basis.value.set(Math.sin(skyPitch),-Math.cos(skyPitch),Math.tan(skyFov*Math.PI/360));
     const scale=Math.min(1,cam.aspect/1.5);
@@ -145,7 +146,7 @@ export class Opening {
     this.root.scale.x=.85+.15*ease(cam.aspect,.14,1.15);
     u.clock.value=this.clock;
     // Wide portrait lenses still see a sliver above the tunnel at landing.
-    u.amount.value=u.sky.value?1-ease(elapsed/INTRO_MS,.6,.98):0;
+    u.amount.value=u.sky.value?1-.66*ease(elapsed/INTRO_MS,.6,.98):0;
     u.haze.value.copy(haze);
     this.beacons.forEach((sprite,i)=>{
       sprite.material.opacity=reduced?.5:.35+.65*Math.max(0,Math.sin(3.2*this.clock+i*2))**8;
