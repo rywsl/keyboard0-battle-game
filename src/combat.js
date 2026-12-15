@@ -73,7 +73,7 @@ export function spawnPosition(id,compact=false){
 // No keyboard operation writes an enemy's attack schedule or cancels its swing.
 export class Combat {
   constructor(random=Math.random,roll=Math.random){this.random=random;this.roll=roll;this.events=[];this.reset(0);}
-  reset(station){
+  reset(station,{transfer=false}={}){
     Object.assign(this,{station,mode:'idle',time:0,fxTime:0,since:0,life:MAX_LIFE,completed:0,
       lock:null,at:0,perfect:true,readyAt:0,previous:null,slot:null,bag:[],
       queue:[],executed:0,airUntil:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
@@ -86,7 +86,7 @@ export class Combat {
       position:spawnPosition(id),tactic:ROLES[id],side:id===0?-1:1,
       kickX:0,kickZ:0,pursuit:0,armored:false
     }));
-    this.events.length=0;this.emit('reset',{station});
+    this.events.length=0;this.emit('reset',{station,transfer});
   }
   emit(type,data={}){this.events.push({type,t:this.time,...data});}
   get living(){return this.bots.filter(b=>b.hp>0);}
@@ -383,7 +383,7 @@ export class Combat {
     if(this.mode==='depart'){
       const brakeAt=this.since+RAIL.brake;
       if(previous<brakeAt&&this.time>=brakeAt)this.emit('arrival',{station:1-this.station});
-      if(this.time-this.since>=RAIL.ride){this.reset(1-this.station);this.land();}return;
+      if(this.time-this.since>=RAIL.ride){this.reset(1-this.station,{transfer:true});this.land();}return;
     }
     if(this.cinematic&&this.time>=this.cinematic.end){
       this.cinematic=null;this.emit('cinematicEnd');

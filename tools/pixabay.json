@@ -235,19 +235,56 @@
   {
     "key": "outpost",
     "bank": "scenes",
-    "author": "OB-LIX",
-    "url": "https://pixabay.com/music/build-up-scenes-just-a-click-away-sci-fi-background-music-109864/",
-    "sha256": "98b6b5803aa57237f1da55a7b2350e5a4226689d94874d002bba05c1235a273e",
-    "start": 3,
-    "length": 48
+    "author": "AlexGrohl",
+    "url": "https://pixabay.com/music/beats-electronic-stylish-rock-15045/",
+    "sha256": "b5962205e594d5c65e41a8a66d1c74794b76dac1c9b606ee2ec5ca61d8202d79",
+    "start": 0,
+    "length": 27.429,
+    "bpm": 140,
+    "loopFade": 0.022
+  },
+  {
+    "key": "skirmish",
+    "bank": "scenes",
+    "author": "lNPLUSMUSIC",
+    "url": "https://pixabay.com/music/upbeat-action-racing-speed-music-331470/",
+    "sha256": "13ff8f219a0e6e816f9ee8eb65dbaab05dd17a24d0cb444b6328cd33696f91d2",
+    "start": 60.5,
+    "length": 40.421,
+    "bpm": 95,
+    "loopFade": 0.08
+  },
+  {
+    "key": "forge",
+    "bank": "scenes",
+    "author": "AlexGrohl",
+    "url": "https://pixabay.com/music/hard-rock-next-level-stylish-electronic-rock-478800/",
+    "sha256": "64cd2ce2c12f143658f2303423b93579cce050098e67e32a4f826f6772437c0b",
+    "start": 35.88,
+    "length": 36,
+    "bpm": 80,
+    "loopFade": 0.08
   },
   {
     "key": "regent",
     "bank": "scenes",
-    "author": "SigmaMusicArt",
-    "url": "https://pixabay.com/music/suspense-dark-sci-fi-cyberpunk-trailer-201657/",
-    "sha256": "cb549429077b1b1074762a2420e20a9cff981e53418e0c28cb63e192f14de11e",
-    "start": 4,
-    "length": 54
+    "author": "lNPLUSMUSIC",
+    "url": "https://pixabay.com/music/hard-rock-sport-sports-rock-music-597971/",
+    "sha256": "a78bd1d576126628b40b596068be19bbf653b102491a02a83ac507e4cd07ff80",
+    "start": 19.46,
+    "length": 39.184,
+    "bpm": 98,
+    "loopFade": 0.08
+  },
+  {
+    "key": "victory",
+    "bank": "scenes",
+    "author": "lNPLUSMUSIC",
+    "url": "https://pixabay.com/music/rock-inspiring-motivational-uplifting-music-286226/",
+    "sha256": "824f0bee4bb26aa605240fb747154e70d8500f6bf88e179da5706817c5b112b9",
+    "start": 67.386,
+    "length": 30,
+    "bpm": 128,
+    "loopFade": 0.08
   }
 ]

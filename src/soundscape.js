@@ -6,19 +6,22 @@ function gain(ctx,to,level=1){
   return node;
 }
 
-// Levels for the layers present in each shot. The minecart keeps rolling
-// under the destination ambience while the camera clears the tunnel.
+const scores=new Set(['outpost','skirmish','forge','regent','victory']);
+
+// Cross into the combat cue while the enemies rally. Keep its playhead at
+// first contact, just as the victory phrase continues through boarding.
 function layers(mode,station){
-  const bed=station?'furnace':'mill',score=station?'regent':'outpost';
+  const bed=station?'furnace':'mill',travel=station?'forge':'outpost';
+  const combat=station?'regent':'skirmish';
   switch(mode){
-    case 'intro':return {mill:.36,outpost:.18};
-    case 'explore':return {[bed]:.34,[score]:.15};
-    case 'alert':return {[bed]:.26,[score]:.25};
-    case 'battle':return {[bed]:.23,[score]:station?.36:.26};
-    case 'return':return {[bed]:.3,[score]:.18};
-    case 'won':return {[bed]:.3};
-    case 'depart':return {cart:.57,tunnel:.42};
-    case 'arrival':return {cart:.23,[bed]:.35};
+    case 'intro':
+    case 'explore':return {[bed]:station?.17:.13,[travel]:.24};
+    case 'alert':return {[bed]:.1,[combat]:.25};
+    case 'battle':return {[bed]:.08,[combat]:station?.34:.3};
+    case 'return':
+    case 'won':return {[bed]:.12,victory:.24};
+    case 'depart':return {cart:.45,tunnel:.29};
+    case 'arrival':return {cart:.2,[bed]:.19};
     default:return {};
   }
 }
@@ -34,6 +37,7 @@ export class Soundscape {
     this.effects=gain(ctx,this.master);
     this.transients=new Map();
     this.loops=new Map();
+    this.fading=new Set();
     this.pausedAt=new Map();
   }
   target(param,value,smoothing){
@@ -46,13 +50,20 @@ export class Soundscape {
     const next=hold?{}:layers(mode,station);
     const live=Object.keys(next).length>0;
     this.target(this.master.gain,live?1:0,live?.035:.008);
-    if(!live)this.stopTransients();
     const t=this.ctx.currentTime;
+    if(!live){
+      this.stopTransients();
+      // A quick pause/resume must not bring back the previous track.
+      for(const source of this.fading)source.stop();
+      this.fading.clear();
+    }
     for(const [id,loop] of this.loops){
       if(id in next)continue;
       if(hold)this.pausedAt.set(id,(t-loop.origin)%loop.duration);
-      this.target(loop.level.gain,0,live?.085:.007);
-      loop.source.stop(t+(live?.48:.04));
+      const fade=!live?.007:scores.has(id)?.19:.085;
+      this.target(loop.level.gain,0,fade);
+      loop.source.stop(t+fade*5);
+      this.fading.add(loop.source);
       this.loops.delete(id);
     }
     for(const [id,volume] of Object.entries(next)){
@@ -60,21 +71,20 @@ export class Soundscape {
       if(!clip)continue;
       let loop=this.loops.get(id);
       if(!loop){
-        const music=id==='outpost'||id==='regent';
-        const level=gain(this.ctx,music?this.music:this.ambience,0);
+        const level=gain(this.ctx,scores.has(id)?this.music:this.ambience,0);
         const source=this.ctx.createBufferSource();
         source.buffer=clip.buffer;
         source.loop=true;
         source.loopStart=clip.offset;
         source.loopEnd=clip.offset+clip.duration;
         source.connect(level);
-        source.onended=()=>{source.disconnect();level.disconnect();};
+        source.onended=()=>{this.fading.delete(source);source.disconnect();level.disconnect();};
         const elapsed=this.pausedAt.get(id)??0;
         source.start(t,clip.offset+elapsed);
         loop={source,level,origin:t-elapsed,duration:clip.duration};
         this.loops.set(id,loop);
       }
-      this.target(loop.level.gain,volume,id==='cart'?.09:.22);
+      this.target(loop.level.gain,volume,id==='cart'?.09:.19);
     }
     if(!hold||mode==='idle'||mode==='dead')this.pausedAt.clear();
   }

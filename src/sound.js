@@ -79,6 +79,9 @@ export class Sound {
   event(e){
     if(e.type==='reset'||e.type==='arrival')this.station=e.station;
     if(e.type==='reset'||e.type==='dead')this.stop();
+    // Landing emits reset and explore together. Keep the destination ambience
+    // that already began under the brakes; the next mode fades out the cart.
+    if(e.type==='reset'&&e.transfer&&this.mode==='arrival')return;
     if(['reset','intro','explore','alert','battle','paused','dead','return','won','depart','arrival'].includes(e.type)){
       this.mode=e.type==='reset'?'idle':e.type;
       this.syncMix();

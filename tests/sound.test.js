@@ -86,7 +86,7 @@ test('one mixer per session, two launch horns, one arrival, stronger final phase
     for(const o of m.transients.keys())o.onended();
     return notes;
   };
-  assert.deepEqual([...m.loops.keys()],['mill','outpost']);
+  assert.deepEqual([...m.loops.keys()],['mill','skirmish']);
   assert.deepEqual(cue('depart'),[[0,1,'chime'],[CUE_GAP.depart/1000,1,'chime']]);
   assert.deepEqual([...m.loops.keys()],['cart','tunnel']);
   const cart=m.loops.get('cart');
@@ -103,23 +103,71 @@ test('one mixer per session, two launch horns, one arrival, stronger final phase
   assert.equal(m.transients.size,0);
 });
 
-test('intro starts only after launch, score resumes its playhead and fades out after victory',t=>{
-  const s=start(t),m=s.mix;
+test('five different recordings follow exploration, rally, fight and boarding on both maps',t=>{
+  const s=start(t),m=s.mix,seen=new Set();
+  const at=(type,bed,id)=>{
+    s.event({type});
+    assert.deepEqual([...m.loops.keys()],[bed,id]);
+    const loop=m.loops.get(id);
+    assert.equal(loop.level.to,m.music);
+    assert.equal(m.loops.get(bed).level.to,m.ambience);
+    assert.equal(loop.source.loopEnd,loop.source.loopStart+s.bank.get(id).duration);
+    const cue=sources.find(c=>c.key===id);
+    assert.ok(cue.url.includes('/music/'));
+    seen.add(cue.sha256);
+    // A whole number of bars to the nearest millisecond.
+    const bar=240/cue.bpm;
+    assert.ok(Math.abs(loop.duration-Math.round(loop.duration/bar)*bar)<.001);
+    return loop.source;
+  };
   s.event({type:'reset',station:0});
   assert.equal(m.loops.size,0);
-  s.event({type:'intro'});
-  const music=m.loops.get('outpost').source;
-  assert.equal(music.loopEnd,music.loopStart+s.bank.get('outpost').duration);
+  const outpost=at('intro','mill','outpost');
+  assert.equal(outpost,at('explore','mill','outpost'));
+  s.context.currentTime=10;
+  const fight=at('alert','mill','skirmish');
+  assert.ok(outpost.stopAt>fight.begin&&outpost.stopAt<=fight.begin+1);
+  assert.equal(outpost.to.gain.value,0);
+  assert.equal(fight,at('battle','mill','skirmish'));
+  const win=at('return','mill','victory');
+  assert.equal(win,at('won','mill','victory'));
+  s.event({type:'depart'});
+  assert.deepEqual([...m.loops.keys()],['cart','tunnel']);
+  s.event({type:'arrival',station:1});
+  const furnace=m.loops.get('furnace');
+  s.event({type:'reset',station:1,transfer:true});
+  at('explore','furnace','forge');
+  assert.equal(m.loops.get('furnace'),furnace);
+  const boss=at('alert','furnace','regent');
+  assert.equal(boss,at('battle','furnace','regent'));
+  s.event({type:'phase',pattern:{count:3}});
+  assert.equal(boss,m.loops.get('regent').source);
+  const ending=at('return','furnace','victory');
+  assert.notEqual(win,ending);
+  assert.equal(ending,at('won','furnace','victory'));
+  assert.equal(seen.size,5);
+});
+
+test('pause during a crossfade stops outgoing music and resumes only the current playhead',t=>{
+  const s=start(t),m=s.mix;
+  s.event({type:'explore'});
+  const travel=m.loops.get('outpost').source;
   s.event({type:'battle'});
-  assert.equal(music,m.loops.get('outpost').source);
-  s.context.currentTime=4;
+  const fight=m.loops.get('skirmish').source;
+  s.context.currentTime=.25;
   s.event({type:'paused'});
   assert.equal(m.loops.size,0);
+  assert.equal(travel.stopAt,undefined);
   s.context.currentTime=14;
   s.event({type:'battle'});
-  assert.equal(m.loops.get('outpost').source.offset,music.offset+4);
-  s.event({type:'return'});s.event({type:'won'});
-  assert.deepEqual([...m.loops.keys()],['mill']);
+  assert.equal(m.loops.get('skirmish').source.offset,fight.offset+.25);
+  assert.ok(!m.loops.has('outpost'));
+  s.context.currentTime+=s.bank.get('skirmish').duration+1;
+  s.setHidden(true);s.setHidden(false);
+  assert.ok(Math.abs(m.loops.get('skirmish').source.offset-fight.offset-1.25)<1e-6);
+  s.event({type:'dead'});
+  assert.equal(m.loops.size,0);
+  assert.equal(m.pausedAt.size,0);
 });
 
 test('port devices cancel their own scheduled effects, not the mine ambience or other cues',t=>{
@@ -368,13 +416,15 @@ test('missing effects stay silent; only current scene layers join after late dec
   s.syncMix();
   t.mock.method(globalThis,'fetch',async url=>({ok:url.endsWith('scenes.bank'),arrayBuffer:async()=>packed('scenes')}));
   const warn=t.mock.method(console,'warn',()=>{});
-  const pending=loadScore({decodeAudioData:async()=>({duration:170})},bank,()=>s.syncMix());
+  const {table}=unpack(packed('scenes'));
+  const duration=Math.max(...Object.values(table).map(([at,len])=>at+len));
+  const pending=loadScore({decodeAudioData:async()=>({duration})},bank,()=>s.syncMix());
   s.event({type:'hit',index:1});
   s.event({type:'depart'});
   assert.equal(s.mix.loops.size,0);
   await pending;
   assert.equal(warn.mock.callCount(),1);
-  assert.equal(bank.size,6);
+  assert.equal(bank.size,Object.keys(table).length);
   assert.deepEqual([...s.mix.loops.keys()],['cart','tunnel']);
   assert.equal(s.mix.transients.size,0);
 });

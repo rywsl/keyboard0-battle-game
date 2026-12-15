@@ -119,6 +119,7 @@ async page=>{
     railTest.heldQueue={samples:0,releasedEarly:false};
     // Check scheduling calls only; no sample stream or media capture.
     railTest.signals=[];
+    railTest.loopStarts=[];
     railTest.ducks=0;
     // Resolve signal offsets from the metadata only. Scene loops persist past
     // victory, so only one-shots count towards the cleanup assertion.
@@ -127,7 +128,8 @@ async page=>{
     const fx=railTest.fx={sweeps:0,live:0,peak:0};
     const start=AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start=function(...args){
-      if(!this.loop){
+      if(this.loop)railTest.loopStarts.push(this.loopStart);
+      else{
         fx.sweeps++;
         for(const id of ['alarm','chime'])if(args[1]===table[id][0])railTest.signals.push(id);
         fx.peak=Math.max(fx.peak,++fx.live);
@@ -213,10 +215,18 @@ async page=>{
   s=await state();assert(s.station==='晶矿前哨'&&s.hp===100,'station loop');
   await page.keyboard.press('Escape');
   const signals=await page.evaluate(()=>railTest.signals);
+  const loops=await page.evaluate(async()=>{
+    const data=await (await fetch('./score/scenes.bank')).arrayBuffer();
+    const table=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,new DataView(data).getUint32(0,true))));
+    return railTest.loopStarts.map(start=>Object.keys(table).find(id=>table[id][0]===start));
+  });
+  // The observer was installed during the first fight. Both landings must
+  // carry their destination ambience across reset without starting it twice.
+  assert(loops.join(',')==='victory,cart,tunnel,furnace,forge,regent,victory,cart,tunnel,mill,outpost,skirmish','loop sequence '+loops);
   assert(signals.join(',')==='chime,chime,chime,alarm,alarm,alarm,alarm,alarm,chime,chime,chime,alarm','horn sequence '+signals);
   assert(observed.ducks===words.length,'ambience ducking count '+observed.ducks);
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;
   const performance={frames:sorted.length,medianMs:round(sorted[Math.floor(sorted.length*.5)]),p95Ms:round(sorted[Math.floor(sorted.length*.95)]),meanMs:round(sorted.reduce((a,b)=>a+b,0)/sorted.length)};
-  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,remaining,clips,signals,ducks:observed.ducks,fx:observed.fx,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
+  return {ordinaryWords,bossWords:timeline.length,timeline,phases:[...phases],parry,remaining,clips,signals,loops,ducks:observed.ducks,fx:observed.fx,cinematics:observed.cinematics,heldQueue:observed.heldQueue,performance,screens,errors,station:s.station};
 }
