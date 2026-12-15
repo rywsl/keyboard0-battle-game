@@ -5,6 +5,8 @@ async page=>{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
   const check=(v,why)=>{if(!v)throw Error(why)};
   const mode=name=>page.locator('.field[data-mode="'+name+'"]').waitFor({timeout:13000});
+  const locked=expected=>page.waitForFunction(expected=>
+    (document.pointerLockElement===document.querySelector('.field'))===expected,expected,{timeout:2000});
   const near=name=>page.locator('.waypoint.'+name+'.near').waitFor({timeout:4800});
   const travel=async(key,fn)=>{
     await page.keyboard.down(key);
@@ -35,7 +37,8 @@ async page=>{
     await page.waitForFunction(i=>+document.querySelector('.field').dataset.completed>i,i,{timeout:4600});
   }
   await mode('won');
-  await page.keyboard.press('Space');await mode('explore');
+  await locked(false);
+  await page.keyboard.press('Space');await locked(true);await mode('explore');
   check(await page.locator('.station').textContent()==='赤焰熔炉','station');
   check(!await page.locator('.navigation :is(.cell,.scan,.lift):visible').count(),'outpost markers');
   const findLine=async()=>{
@@ -69,8 +72,8 @@ async page=>{
   const afterWord=await hp();
   // Retry through the ordinary damage/defeat path. The old stun and
   // the spent turret must not affect a balcony attack in the next life.
-  await mode('dead');
-  await page.locator('[data-start]').click();await mode('explore');
+  await mode('dead');await locked(false);
+  await page.locator('[data-start]').click();await mode('explore');await locked(true);
   await findLine();
   await page.keyboard.press('e');await near('down');
   await travel('w',()=>near('dive'));

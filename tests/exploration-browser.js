@@ -4,6 +4,10 @@ async page=>{
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width:1280,height:720});
   await page.goto('http://127.0.0.1:5187/');
+  // Deny only this document's requests, not subsequent runs in this tab.
+  await page.locator('.field').evaluate(f=>{
+    f.requestPointerLock=()=>Promise.reject(new DOMException('Denied','NotAllowedError'));
+  });
   await page.locator('[data-start]').click();
   const mode=state=>page.locator('.field[data-mode="'+state+'"]').waitFor({timeout:8000});
   const panel=page.locator('.dossier');
@@ -47,7 +51,10 @@ async page=>{
   await page.keyboard.press('Escape');await mode('paused');
   await page.keyboard.press('Escape');await mode('explore');
   const before=await page.locator('.line').getAttribute('style');
-  await page.mouse.move(600,380);await page.mouse.down();await page.mouse.move(760,410,{steps:10});await page.mouse.up();
+  await page.mouse.move(600,380);await page.waitForTimeout(120);
+  check(!await page.evaluate(()=>!!document.pointerLockElement)&&
+    await page.locator('.line').getAttribute('style')===before,'free look despite lock denial');
+  await page.mouse.down();await page.mouse.move(760,410,{steps:10});await page.mouse.up();
   await page.waitForTimeout(120);
   check(await page.locator('.line').getAttribute('style')!==before,'camera did not follow drag');
   await page.mouse.down();await page.mouse.move(600,380,{steps:10});await page.mouse.up();

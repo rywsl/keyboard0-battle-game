@@ -60,6 +60,7 @@ async page=>{
       const before=await boxes();
       if(early){
         await page.locator('[data-start]').click();
+        await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('.field'),null,{timeout:2000});
         await page.keyboard.press('Space');
         await page.keyboard.type('ability');
       }
@@ -90,6 +91,7 @@ async page=>{
       const log=await result(name);
       if(early){
         await page.locator('.field[data-mode="explore"]').waitFor({timeout:5000});
+        check(await field.evaluate(f=>f===document.pointerLockElement),'lock lost on handoff');
         check(await field.evaluate(f=>f.dataset.typed==='0'&&f.querySelector('.armor b').textContent==='100'),
           'early typing or enemy timers leaked into combat');
       }else{

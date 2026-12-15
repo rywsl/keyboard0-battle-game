@@ -4,6 +4,7 @@ import {furnace,summit} from './forge-route.js';
 import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
 import {TitleReel,nextFrame} from './title-reel.js';
+import {viewInput} from './view-input.js';
 import {World} from './world.js';
 import {Sound} from './sound.js';
 import {groupsFor} from './syllables.js';
@@ -17,6 +18,7 @@ const sound=new Sound(),game=new Combat();
 game.preparePort();
 sound.prepare();
 let world,ready=false,startRequested=false;
+const view=viewInput(field,game,toggle);
 const nodes=new Map();
 const hudBounds=[q('.stage'),q('.armor')];
 const actionLabel=q('.action');
@@ -56,6 +58,7 @@ function reset(){
 }
 function dispatch(){
   for(const e of game.events){
+    if(e.type==='paused'||e.type==='won'||e.type==='dead')view.release();
     if(e.type==='reset')reset();
     // The combat clock freezes on the lethal hit, but the HUD keeps drawing.
     if(e.type==='dead')retryAt=performance.now()+1500;
@@ -300,8 +303,12 @@ function draw(){
   requestAnimationFrame(draw);
 }
 function run(){
+  // Request from the original trusted gesture, not the delayed replay
+  // after a shader warm-up. The same applies to retries and rail travel.
+  if(!startRequested)view.capture();
   sound.unlock();
   if(!ready){startRequested=true;return;}
+  startRequested=false;
   if(game.mode==='won')game.depart();
   else if(game.mode==='dead'&&!start.disabled)game.start();
   else if(game.mode==='idle'){
@@ -312,6 +319,7 @@ function run(){
 }
 function toggle(){
   if(!ready)return;
+  if(game.mode==='paused')view.capture();
   sync();
   game.pause();dispatch();updateStatus();
 }
@@ -351,15 +359,6 @@ document.addEventListener('keyup',e=>{
   game.roam.keys.delete(e.code);
 });
 window.addEventListener('blur',()=>game.roam.keys.clear());
-field.addEventListener('pointerdown',e=>{
-  if(game.mode==='explore'&&e.button===0&&!e.target.closest('button'))field.setPointerCapture(e.pointerId);
-});
-field.addEventListener('pointermove',e=>{
-  if(game.mode!=='explore'||!field.hasPointerCapture(e.pointerId))return;
-  const r=game.roam;
-  r.yaw+=e.movementX*.005;
-  r.pitch=clamp(r.pitch+e.movementY*.003,-.6,.76);
-});
 document.addEventListener('visibilitychange',()=>{
   sound.setHidden(document.hidden);
   if(document.hidden&&['battle','explore'].includes(game.mode))toggle();
