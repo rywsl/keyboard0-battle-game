@@ -18,7 +18,7 @@ async function emit(name,data,version){
   if(release&&/\.(css|js)$/.test(name))await writeFile(file+'.gz',gzipSync(data,{level:9}));
 }
 
-await emit('sky.png',await readFile('assets/sky.png'));
+await emit('sky.webp',await readFile('assets/sky.webp'));
 for(const dir of ['score','voice']){
   for(const file of (await readdir('assets/'+dir)).sort()){
     if(!file.endsWith(dir==='score'?'.bank':'.wav'))continue;
@@ -26,14 +26,16 @@ for(const dir of ['score','voice']){
     await emit(name,await readFile('assets/'+name));
   }
 }
+const preview=(await readFile('assets/sky-preview.webp')).toString('base64');
+const define={__SKY_PREVIEW__:JSON.stringify('data:image/webp;base64,'+preview)};
+if(release)define.__GAME_ASSETS__=JSON.stringify(paths);
 const {outputFiles}=await build({entryPoints:['src/main.js'],write:false,bundle:true,format:'iife',minify:true,target:'es2022',legalComments:'eof',
-  define:release?{__GAME_ASSETS__:JSON.stringify(paths)}:{},
+  define,
   banner:{js:'/*! Crystal Line | GPL-2.0-only | https://github.com/rywsl/keyboard0-battle-game */'}});
 await emit('game.js',outputFiles[0].contents);
 await emit('style.css',await readFile('src/style.css'));
 
-// TitleReel switches the extension of the selected picture. Invalidate
-// just this aspect ratio's pair when either the poster or movie changes.
+// Keep the matching poster and native video on the same revision.
 for(const file of await readdir('assets/opening')){
   if(!file.endsWith('.webp'))continue;
   const poster='opening/'+file,video=poster.replace(/\.webp$/,'.mp4');

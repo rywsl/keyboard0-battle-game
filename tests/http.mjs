@@ -20,7 +20,6 @@ if(release){
     for(const [url,name] of text.matchAll(/static\/[0-9a-f]{24}\/([\w./-]+)/g)){
       if(paths.has(name))assert.equal(paths.get(name),url,name);
       paths.set(name,url);
-      if(name.endsWith('.webp'))paths.set(name.replace(/\.webp$/,'.mp4'),url.replace(/\.webp$/,'.mp4'));
     }
   };
   collect(html);
@@ -32,7 +31,7 @@ function checkCache(path,response){
   assert.ok(paths.has(path),'missing versioned path: '+path);
   assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable',path);
 }
-const files=['index.html','game.js','style.css','sky.png','LICENSE.txt','three-license.txt','THIRD_PARTY.md','LICENSES/Kokoro-Apache-2.0.txt'];
+const files=['index.html','game.js','style.css','sky.webp','LICENSE.txt','three-license.txt','THIRD_PARTY.md','LICENSES/Kokoro-Apache-2.0.txt'];
 files.push('score/pixabay.json',...banks.map(id=>'score/'+id+'.bank'));
 for(const name of await readdir(new URL('../assets/opening/',import.meta.url)))files.push('opening/'+name);
 for(const path of files){
@@ -40,7 +39,6 @@ for(const path of files){
   const response=await fetch(url);
   assert.equal(response.status,200,path);
   checkCache(path,response);
-  if(path==='sky.png')assert.equal(response.headers.get('content-type'),'image/png');
   if(path.endsWith('.webp'))assert.equal(response.headers.get('content-type'),'image/webp');
   if(path.endsWith('.mp4')){
     assert.equal(response.headers.get('content-type'),'video/mp4');

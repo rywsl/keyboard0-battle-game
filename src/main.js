@@ -17,7 +17,6 @@ const field=q('.field'), start=q('[data-start]'),
   pace=q('.pace i'), title=q('.prompt strong'),detail=q('.prompt small'), outcome=q('.outcome');
 const sound=new Sound(),game=new Combat();
 game.preparePort();
-sound.prepare();
 let world,ready=false,startRequested=false;
 const view=viewInput(field,game,toggle);
 const nodes=new Map();
@@ -404,20 +403,22 @@ window.addEventListener('resize',()=>world?.resize());
 
 async function boot(){
   const reel=new TitleReel(q('.poster'));
+  reel.start();
   await nextFrame();
-  const playing=reel.start();
   const consolePanel=new FlightConsole(start);
   field.dataset.mode='idle';
-  await playing;
   await nextFrame();
   await nextFrame();
   world=new World(q('canvas'));
   world.pipeline.grade.panel=consolePanel;
   consolePanel.resize();
-  await Promise.all([world.opening.ready,world.pipeline.compileOpening()]);
+  await world.pipeline.compileOpening();
   dispatch();
   world.update(game,0);
   await reel.reveal(world,game,field);
+  // Avoid competing with the cover video and sky on cold connections.
+  // An early start gesture still unlocks audio and starts loading directly.
+  sound.prepare();
   ready=true;
   last=performance.now();
   updateStatus();

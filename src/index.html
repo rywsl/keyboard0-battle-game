@@ -7,7 +7,8 @@
   <link rel="icon" href="data:,">
   <title>晶矿轨线 · Crystal Line</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="preload" as="image" href="sky.png" crossorigin fetchpriority="low">
+  <script defer fetchpriority="high" src="game.js"></script>
+  <link rel="preload" as="image" href="sky.webp" crossorigin fetchpriority="high">
 </head>
 <body>
 <main class="field" data-mode="cover" aria-label="晶矿轨线">
@@ -19,7 +20,12 @@
     <source media="(min-aspect-ratio: 3/2)" srcset="opening/laptop.webp">
     <img src="opening/compact.webp" fetchpriority="high" decoding="sync" alt="">
   </picture>
-  <video muted playsinline preload="none" disablepictureinpicture></video>
+  <video muted playsinline preload="auto" disablepictureinpicture>
+    <source media="(prefers-reduced-motion: no-preference) and (min-aspect-ratio: 19/10)" src="opening/wide.mp4">
+    <source media="(prefers-reduced-motion: no-preference) and (min-aspect-ratio: 17/10)" src="opening/desktop.mp4">
+    <source media="(prefers-reduced-motion: no-preference) and (min-aspect-ratio: 3/2)" src="opening/laptop.mp4">
+    <source media="(prefers-reduced-motion: no-preference)" src="opening/compact.mp4">
+  </video>
   </div>
   <div class="edge"></div>
   <header class="mast">
@@ -82,6 +88,5 @@
     <button type="button" aria-label="暂停" data-pause hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
   </div>
 </main>
-<script defer src="game.js"></script>
 </body>
 </html>

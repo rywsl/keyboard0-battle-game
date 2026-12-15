@@ -11,7 +11,7 @@ function skyPlate(parent){
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
     uniforms:{
-      sky:{value:null},basis:{value:new T.Vector3()},
+      sky:{value:null},preview:{value:null},detail:{value:1},basis:{value:new T.Vector3()},
       framing:{value:new T.Vector4()},clock:{value:0},haze:{value:new T.Color()},amount:{value:1}
     },
     vertexShader:`
@@ -22,7 +22,8 @@ function skyPlate(parent){
       }`,
     fragmentShader:`
       varying vec3 ray;
-      uniform sampler2D sky;
+      uniform sampler2D sky,preview;
+      uniform float detail;
       uniform vec3 basis,haze;
       uniform vec4 framing;
       uniform float clock,amount;
@@ -31,7 +32,9 @@ function skyPlate(parent){
         vec2 p=vec2(ray.x,dot(ray.yz,vec2(-basis.y,basis.x)))/(d*basis.z);
         vec2 uv=framing.xy+p*framing.zw;
         uv.x+=.009*sin(clock*.115+uv.y*3.)*(1.-smoothstep(.26,.62,uv.y));
-        vec3 color=texture2D(sky,vec2(uv.x,abs(uv.y))).rgb;
+        vec2 sampleUV=vec2(uv.x,abs(uv.y));
+        vec3 color=texture2D(sky,sampleUV).rgb;
+        if(detail<1.)color=mix(texture2D(preview,sampleUV).rgb,color,detail);
         color=pow(color,vec3(.82))*1.2;
         vec3 dir=normalize(ray);
         vec3 skyline=mix(vec3(.144,.254,.32),vec3(.012,.041,.087),smoothstep(-.13,.45,dir.y));
@@ -149,12 +152,21 @@ export class Opening {
   constructor(scene){
     this.root=pivot(scene);
     this.sky=skyPlate(this.root);
-    this.ready=new T.TextureLoader().loadAsync(assetUrl('sky.png')).then(texture=>{
+    // Neither texture is a startup barrier. Never let a late preview replace
+    // full detail; if it won the race, fade to the sharper texture in place.
+    const load=(url,small)=>new T.TextureLoader().load(url,texture=>{
+      const u=this.sky;
+      if(small&&u.sky.value){texture.dispose();return;}
       texture.colorSpace=T.SRGBColorSpace;
       texture.wrapS=T.MirroredRepeatWrapping;
-      this.sky.sky.value=texture;
-      return true;
-    },()=>false);
+      if(u.sky.value&&this.drewSky){
+        u.preview.value=u.sky.value;
+        u.detail.value=0;
+      }else u.sky.value?.dispose();
+      u.sky.value=texture;
+    });
+    load(assetUrl('sky.webp'),false);
+    if(typeof __SKY_PREVIEW__!=='undefined')load(__SKY_PREVIEW__,true);
     this.beacons=[derrick(this.root,1,-21,45,1,10),derrick(this.root,-1,23,37,-4,9)];
     headframe(this.root,-19.7,39,-19);
     headframe(this.root,20.1,43,-25);
@@ -179,6 +191,14 @@ export class Opening {
     }
     const {skyPitch,skyFov}=cruise?{skyPitch:.24,skyFov:52}:openingCamera(cam,elapsed/INTRO_MS,this.clock,portZ,aperture);
     const u=this.sky;
+    if(u.sky.value)this.drewSky=true;
+    if(u.preview.value){
+      u.detail.value=Math.min(1,u.detail.value+ms/180);
+      if(u.detail.value===1){
+        u.preview.value.dispose();
+        u.preview.value=null;
+      }
+    }
     u.basis.value.set(Math.sin(skyPitch),-Math.cos(skyPitch),Math.tan(skyFov*Math.PI/360));
     const scale=Math.min(1,aperture/1.5);
     u.framing.value.set(.5+.15*(1-scale),.365,.46*scale/aperture,.71*scale/aperture);

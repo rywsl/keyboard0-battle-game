@@ -11,40 +11,29 @@ export class TitleReel {
     this.presented=0;
     this.playing=false;
   }
-  async start(){
+  start(){
     const v=this.video;
     if(matchMedia('(prefers-reduced-motion: reduce)').matches||!v.canPlayType('video/mp4'))return;
-    // Let <picture> pick a single crop for both assets.
-    if(!this.still.currentSrc)return;
     v.muted=true;
-    v.src=this.still.currentSrc.replace(/\.webp$/,'.mp4');
-    // play() can resolve before the compositor has a frame. Keep the
-    // matching WebP in front of the empty video surface until then.
-    const decoded=v.requestVideoFrameCallback&&new Promise(resolve=>{
+    const show=()=>{
+      if(this.stopped)return;
+      this.playing=true;
+      v.classList.add('playing');
+    };
+    // A compositor frame may arrive before, during or after the GPU primer.
+    // Never wait for it, and never flash a late frame over the live scene.
+    if(v.requestVideoFrameCallback){
       const frame=(_,meta)=>{
+        if(this.stopped)return;
         this.presented=meta.mediaTime;
-        resolve(true);
+        if(!this.playing)show();
         this.callback=v.requestVideoFrameCallback(frame);
       };
       this.callback=v.requestVideoFrameCallback(frame);
-    });
-    // A missing file or autoplay restriction must not gate WebGL.
-    // On a cold browser the video decoder and the first compositor
-    // callback can start hundreds of ms apart. Once data is decoded,
-    // a late frame callback must not throw away a playable film.
-    const started=await Promise.race([
-      v.play().then(()=>true,()=>false),
-      new Promise(resolve=>setTimeout(()=>{
-        // A cold decoder may already have the file locally while waiting
-        // for the first surface. Only extend the wait for buffered media.
-        if(v.readyState>=1&&v.buffered.length)setTimeout(()=>resolve(false),650);
-        else resolve(false);
-      },550))
-    ]);
-    if(!started||!v.videoWidth){this.stop();return;}
-    if(decoded)await Promise.race([decoded,nextFrame().then(nextFrame)]);
-    this.playing=true;
-    v.classList.add('playing');
+    }
+    v.play().then(()=>{
+      if(!v.requestVideoFrameCallback)show();
+    },()=>this.stop());
   }
   seconds(){
     if(!this.playing)return 0;
@@ -56,11 +45,13 @@ export class TitleReel {
     return Math.min(v.currentTime,end);
   }
   stop(){
+    if(this.stopped)return;
+    this.stopped=true;
     const v=this.video;
     if(this.callback!=null)v.cancelVideoFrameCallback(this.callback);
-    if(v.hasAttribute('src')){
+    if(v.currentSrc||v.childElementCount){
       v.pause();
-      v.removeAttribute('src');
+      v.replaceChildren();
       v.load();
     }
     this.playing=false;
@@ -76,6 +67,7 @@ export class TitleReel {
       while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)await nextFrame();
       gl.deleteSync(fence);
     }
+    if(!this.playing)this.stop();
     const t=this.seconds(),v=this.video;
     const aspect=this.playing?v.videoWidth/v.videoHeight:this.still.naturalWidth/this.still.naturalHeight;
     if(aspect>0&&Number.isFinite(aspect))world.opening.cover={aspect,start:t};
@@ -85,7 +77,7 @@ export class TitleReel {
     world.pipeline.reset();
     world.update(game,0);
     field.classList.add('live');
-    if(!world.reduced){
+    if(!world.reduced&&(this.playing||this.still.naturalWidth)){
       const fade=this.cover.animate([{opacity:1},{opacity:0}],{duration:120,easing:'ease-out',fill:'forwards'});
       let previous=t;
       do{
