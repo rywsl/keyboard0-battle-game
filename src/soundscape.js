@@ -1,4 +1,3 @@
-import {clipVoice} from './strike-clips.js';
 import {CUE_GAP} from './motion.js';
 
 function gain(ctx,to,level=1){
@@ -7,39 +6,33 @@ function gain(ctx,to,level=1){
   return node;
 }
 
-// One persistent machinery bed, independently ducked buses and a
-// short-lived voice per impact or horn. No ambient files or input device.
+// Levels for the layers present in each shot. The minecart keeps rolling
+// under the destination ambience while the camera clears the tunnel.
+function layers(mode,station){
+  const bed=station?'furnace':'mill',score=station?'regent':'outpost';
+  switch(mode){
+    case 'intro':return {mill:.36,outpost:.18};
+    case 'battle':return {[bed]:.23,[score]:station?.36:.26};
+    case 'return':return {[bed]:.3,[score]:.18};
+    case 'won':return {[bed]:.3};
+    case 'depart':return {cart:.57,tunnel:.42};
+    case 'arrival':return {cart:.23,[bed]:.35};
+    default:return {};
+  }
+}
+
 export class Soundscape {
   constructor(ctx,bank){
     this.bank=bank;
     this.ctx=ctx;
     this.master=gain(ctx,ctx.destination,0);
     this.ambience=gain(ctx,this.master);
+    this.music=gain(ctx,this.master);
     this.alert=gain(ctx,this.master);
     this.effects=gain(ctx,this.master);
-    this.noiseOffset=0;
     this.transients=new Map();
-    this.motors=[57,114.6].map((hz,i)=>{
-      const o=ctx.createOscillator();
-      o.type=i?'sine':'triangle';
-      o.frequency.value=hz;
-      o.connect(gain(ctx,this.ambience,i?.014:.023));
-      o.start();
-      return o;
-    });
-
-    // Synthesize a short, looping pressure source, filtered down to a rumble.
-    const samples=new Float32Array(ctx.sampleRate*3);
-    for(let i=0;i<samples.length;i++)samples[i]=(2*Math.random()-1)*(.81+.19*Math.sin(i*4*Math.PI/samples.length));
-    const source=this.pressure=ctx.createBufferSource();
-    source.buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);
-    source.buffer.copyToChannel(samples,0);
-    source.loop=true;
-    this.low=ctx.createBiquadFilter();this.low.type='lowpass';
-    this.low.frequency.value=170;
-    this.rumble=gain(ctx,this.ambience,0);
-    source.connect(this.low);this.low.connect(this.rumble);
-    source.start();
+    this.loops=new Map();
+    this.pausedAt=new Map();
   }
   target(param,value,smoothing){
     const t=this.ctx.currentTime;
@@ -47,24 +40,46 @@ export class Soundscape {
     param.setTargetAtTime(value,t,smoothing);
   }
   scene(mode,station,enabled){
-    const live=enabled&&['battle','return','won','depart','arrival'].includes(mode);
-    this.target(this.master.gain,live?1:0,live?.054:.008);
-    if(!live){
-      this.stopTransients();
-      return;
+    const hold=mode==='paused'||!enabled;
+    const next=hold?{}:layers(mode,station);
+    const live=Object.keys(next).length>0;
+    this.target(this.master.gain,live?1:0,live?.035:.008);
+    if(!live)this.stopTransients();
+    const t=this.ctx.currentTime;
+    for(const [id,loop] of this.loops){
+      if(id in next)continue;
+      if(hold)this.pausedAt.set(id,(t-loop.origin)%loop.duration);
+      this.target(loop.level.gain,0,live?.085:.007);
+      loop.source.stop(t+(live?.48:.04));
+      this.loops.delete(id);
     }
-    const moving=mode==='depart',braking=mode==='arrival';
-    const speed=moving?1.98:1;
-    const time=moving?.52:braking?.28:.14;
-    this.target(this.motors[0].frequency,57*speed,time);
-    this.target(this.motors[1].frequency,114.6*speed,time);
-    this.target(this.low.frequency,moving?540:station?270:155,time);
-    this.target(this.rumble.gain,moving?.35:station?.32:.11,time);
+    for(const [id,volume] of Object.entries(next)){
+      const clip=this.bank.get(id);
+      if(!clip)continue;
+      let loop=this.loops.get(id);
+      if(!loop){
+        const music=id==='outpost'||id==='regent';
+        const level=gain(this.ctx,music?this.music:this.ambience,0);
+        const source=this.ctx.createBufferSource();
+        source.buffer=clip.buffer;
+        source.loop=true;
+        source.loopStart=clip.offset;
+        source.loopEnd=clip.offset+clip.duration;
+        source.connect(level);
+        source.onended=()=>{source.disconnect();level.disconnect();};
+        const elapsed=this.pausedAt.get(id)??0;
+        source.start(t,clip.offset+elapsed);
+        loop={source,level,origin:t-elapsed,duration:clip.duration};
+        this.loops.set(id,loop);
+      }
+      this.target(loop.level.gain,volume,id==='cart'?.09:.22);
+    }
+    if(!hold||mode==='idle'||mode==='dead')this.pausedAt.clear();
   }
   duck(speaking){
     this.target(this.ambience.gain,speaking?.22:1,speaking?.016:.16);
+    this.target(this.music.gain,speaking?.34:1,speaking?.022:.24);
     this.target(this.alert.gain,speaking?.52:1,speaking?.016:.12);
-    // Leave the attack transient intact, then make room for consonants.
     this.target(this.effects.gain,speaking?.62:1,speaking?.032:.1);
   }
   stopTransients(emitter){
@@ -74,84 +89,38 @@ export class Soundscape {
       this.transients.delete(source);
     }
   }
-  transient(source,t,duration,nodes,offset,emitter){
+  clip(id,{level,rate=1,delay=0,pan=0},emitter,bus=this.effects){
+    const clip=this.bank.get(id);
+    if(!clip)return;
+    const ctx=this.ctx,t=ctx.currentTime+delay,end=t+clip.duration/rate;
+    const source=ctx.createBufferSource(),amp=ctx.createGain();
+    source.buffer=clip.buffer;
+    source.playbackRate.value=rate;
+    amp.gain.value=level;
+    source.connect(amp);
+    const sweep=pan?ctx.createStereoPanner():null;
+    if(sweep){
+      sweep.pan.setValueAtTime(-pan,t);
+      sweep.pan.linearRampToValueAtTime(pan,end);
+      amp.connect(sweep);sweep.connect(bus);
+    }else amp.connect(bus);
     this.transients.set(source,emitter);
     source.onended=()=>{
       this.transients.delete(source);
-      source.disconnect();
-      for(const n of nodes)n.disconnect();
+      source.disconnect();amp.disconnect();sweep?.disconnect();
     };
-    if(offset===undefined)source.start(t);
-    else source.start(t,offset);
-    source.stop(t+duration+.005);
-  }
-  clip(id,cue,emitter){
-    const clip=this.bank.get(id),delay=cue.delay??0;
-    if(!clip){
-      // Short air transient for an unavailable sample, not the old ringing synth.
-      const wind=id.endsWith('swing');
-      this.effect({emitter,delay,from:wind?1950:4200,to:530,q:.8,level:.2*cue.level,
-        duration:wind?.19:.09,attack:wind?.11:.002,pan:cue.pan});
-      return;
-    }
-    const t=this.ctx.currentTime+delay;
-    const {source,nodes,duration}=clipVoice(this.ctx,this.effects,clip,cue,t);
-    this.transient(source,t,duration,nodes,undefined,emitter);
-  }
-  // A swept band of synthetic air (q) or one pitched partial. Reuse the
-  // unfiltered noise bed at different offsets, never allocate PCM per hit.
-  effect({from,to=from,level,duration,delay=0,attack=.002,q,pan=0,shape='sine',emitter}){
-    const ctx=this.ctx,t=ctx.currentTime+delay,end=t+duration;
-    const source=q?ctx.createBufferSource():ctx.createOscillator();
-    const amp=gain(ctx,this.effects,0),nodes=[amp];
-    let signal=source,offset;
-    if(q){
-      source.buffer=this.pressure.buffer;
-      offset=this.noiseOffset=(this.noiseOffset+.317)%2.4;
-      signal=ctx.createBiquadFilter();
-      signal.type='bandpass';signal.Q.value=q;
-      source.connect(signal);nodes.push(signal);
-    }else source.type=shape;
-    const limit=ctx.sampleRate*.46;
-    signal.frequency.setValueAtTime(Math.min(from,limit),t);
-    signal.frequency.exponentialRampToValueAtTime(Math.min(to,limit),end);
-    if(pan){
-      const p=ctx.createStereoPanner();
-      p.pan.setValueAtTime(-pan,t);
-      p.pan.linearRampToValueAtTime(pan,end);
-      signal.connect(p);signal=p;nodes.push(p);
-    }
-    signal.connect(amp);
-    amp.gain.setValueAtTime(0,t);
-    amp.gain.linearRampToValueAtTime(level,t+attack);
-    amp.gain.exponentialRampToValueAtTime(level*.24,t+attack+(duration-attack)*.42);
-    amp.gain.exponentialRampToValueAtTime(.0001,end);
-    this.transient(source,t,duration,nodes,offset,emitter);
-  }
-  tone(hz,duration,volume,delay=0,sweep=.78,bus=this.master,shape='sine'){
-    const ctx=this.ctx,t=ctx.currentTime+delay;
-    const o=ctx.createOscillator(),amp=gain(ctx,bus,0);
-    o.type=shape;
-    o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(hz*sweep,t+duration);
-    amp.gain.setValueAtTime(.0001,t);amp.gain.exponentialRampToValueAtTime(volume,t+.005);
-    if(bus===this.alert)amp.gain.exponentialRampToValueAtTime(volume*.71,t+duration*.37);
-    amp.gain.exponentialRampToValueAtTime(.0001,t+duration);
-    o.connect(amp);
-    this.transient(o,t,duration,[amp]);
+    source.start(t,clip.offset);
+    source.stop(end);
   }
   cue(type,urgent){
-    const ring=(hz,duration,volume,at=0,sweep=1)=>{
-      this.tone(hz,duration,volume,at,sweep,this.alert,'triangle');
-      this.tone(hz*2.01,duration*.82,volume*.34,at,sweep,this.alert);
-    };
+    const play=(id,level,rate,delay=0)=>this.clip(id,{level,rate,delay},null,this.alert);
     if(type==='depart'){
-      ring(370,.255,.114);ring(494,.28,.114,CUE_GAP.depart/1000);
+      play('chime',.34,2.6);play('chime',.38,2.85,CUE_GAP.depart/1000);
     }else if(type==='arrival'){
-      ring(880,.78,.089);
+      play('chime',.36,1.12);
     }else if(type==='phase'){
-      const hz=urgent?684:512;
-      ring(hz,.31,.128,0,1.32);
-      ring(hz*1.22,.4,.126,CUE_GAP.phase/1000,.74);
-    }
+      play('alarm',.46,urgent?1.21:1);
+      play('alarm',.49,urgent?1.32:1.1,CUE_GAP.phase/1000);
+    }else if(type==='miss')play('miss',.25,1);
   }
 }

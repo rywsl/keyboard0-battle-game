@@ -1,60 +1,69 @@
-import {clipId,strikeCue} from './strike-clips.js';
-
 const swing=Symbol('sword wind');
 
-function bossSkill(m,e,cue){
-  const {move,side}=e.attack;
-  if(e.type==='enemySwing'&&move==='wing'){
-    // The two strokes cross the listener in opposite directions.
-    Object.assign(cue,{level:.92,rate:.75,pan:.76*side});
-    m.clip('B-swing',{level:.48,rate:1.24,pan:.88*side,delay:.115},e.bot);
-  }
-  if(move==='surge'){
-    if(e.type==='enemySwing')m.clip('discharge',{level:.63,rate:side<0?.91:1.16,pan:.51*side},e.bot);
-    if(e.type==='enemyContact')m.clip('discharge',{level:e.evaded?.36:.79,rate:.84});
-  }
-  if(e.type!=='enemyContact'||!e.attack.ground)return;
-  // A missed slam still vents through the deck, never through the pilot.
-  const ring=move==='rupture',power=e.evaded||e.blocked?.7:1;
-  m.clip('blast',{level:power*(ring?1.74:1.42),rate:ring?.73:.9});
-  m.clip('blast',{level:power*.72,rate:1.24,delay:ring?.17:.081,pan:.6*side});
-  m.clip('fire',{level:power*(ring?1.03:.81),rate:ring?1.15:1,delay:.072});
-}
-
+// Every layer points to a recorded cue in the actions bank. No fallback tone
+// and no hit on a mere swing, evasion, or word-completion notification.
 export function combatSfx(m,e){
   const {type,bot,attack}=e;
   if(type==='redirect')m.stopTransients(swing);
-  if(e.escape&&(type==='action'||type==='redirect')){
-    m.effect({from:460,to:3350,q:.75,pan:e.escape.side*.61,level:.23,
-      duration:(e.hitAt-e.t)/1000+.065,attack:.024});
+  if(type==='redirect'||type==='action'||type==='counter'){
+    if(e.escape){
+      m.clip('dash',{level:.46,pan:e.escape.side*.61});
+      return;
+    }
+    if(type==='redirect'||e.action==='招架')return;
+    const critical=e.perfect&&e.finish&&!e.counter;
+    const rate=Math.min(1.45,Math.max(.83,168/(e.hitAt-e.t)));
+    m.clip(critical?'slash':'swing',{level:e.counter?.27:e.finish?.52:.38,
+      rate,pan:e.index%2?-.56:.56},swing);
+    return;
+  }
+  if(type==='hit'){
+    if(e.finish&&e.perfect&&!e.counter){
+      m.clip('cut',{level:.72,rate:.91});
+      m.clip('armor',{level:.29,rate:.86,delay:.025});
+    }else{
+      m.clip(e.index%2&&!e.finish?'slash':'cut',
+        {level:e.finish?.61:e.counter?.56:.48,rate:e.index===2?.92:1});
+    }
     return;
   }
   if(type==='execution'){
     m.stopTransients(bot);
-    // Detached from the old emitter, still owned by the effects bus so
-    // mute, pause, retry and tab changes cancel even the delayed blasts.
+    // Match the two side vents and the larger reactor detonation.
     for(const {at,level,rate,side} of e.wreck.blasts){
-      m.clip('blast',{delay:at/1000,level,rate,pan:side*.32});
+      m.clip(bot.boss&&!side?'debris':'blast',{delay:at/1000,level:level*.42,rate,pan:side*.32});
     }
-    m.clip('fire',{delay:e.wreck.breach/1000,level:bot.boss?.77:.49,rate:bot.boss?.89:1.4});
+    m.clip('fire',{delay:e.wreck.breach/1000,level:bot.boss?.37:.22,rate:bot.boss?.94:1.4});
     return;
   }
-  const cue=strikeCue(e);
-  if(bot?.boss&&attack)bossSkill(m,e,cue);
-  if(cue){
-    // Contacts belong to the receiver: killing a charging foe stops the
-    // beam, not our finishing cut. Never retrigger on damage/parry/word.
-    const owner=type==='enemySwing'||type==='windup'?bot:
-      type==='action'||type==='counter'?swing:undefined;
-    m.clip(clipId(cue.key,e),cue,owner);
-    if(cue.key==='arc'&&e.blocked)m.clip('B-guard',{level:.68});
-  }
-  if(!attack?.ground||bot.boss&&type==='enemyContact')return;
+  if(!attack)return;
+  const {move,side,ground}=attack;
   if(type==='windup'){
-    const duration=(attack.swing-e.t)/1000;
-    m.effect({emitter:bot,from:180,to:920,q:3,level:.14,duration,attack:duration*.83});
-  }else if(type==='enemyContact'&&!e.blocked){
-    m.effect({from:176,to:48,level:e.evaded?.085:.13,duration:.32});
-    m.effect({from:840,to:185,q:.72,level:.27,duration:.35,delay:.017});
+    if(move==='pulse')m.clip('charge',{level:.29,rate:1.3},bot);
+    if(ground)m.clip('charge',{level:.18,rate:.87},bot);
+  }else if(type==='enemySwing'){
+    if(move==='pulse'){
+      m.clip('laser',{level:.57,rate:1,pan:.31*side},bot);
+    }else if(move==='wing'){
+      m.clip('slash',{level:.5,rate:.86,pan:.76*side},bot);
+      m.clip('swing',{level:.29,rate:1.24,pan:.88*side,delay:.115},bot);
+    }else{
+      m.clip('swing',{level:.32,rate:.82,pan:-.36},bot);
+      if(move==='surge')m.clip('arc',{level:.33,rate:side<0?.91:1.16,pan:.51*side},bot);
+    }
+  }else if(type==='enemyContact'){
+    if(move==='surge')m.clip('arc',{level:e.evaded?.19:.41,rate:.84});
+    if(ground){
+      const power=e.evaded||e.blocked?.65:1;
+      if(bot.boss){
+        const ring=move==='rupture';
+        m.clip(ring?'debris':'blast',{level:power*.67,rate:ring?1.18:.88});
+        m.clip('fire',{level:power*(ring?.51:.37),rate:ring?1.15:1,delay:.072});
+      }else m.clip('stomp',{level:power*.59,rate:.9});
+    }
+    if(e.evaded)return;
+    if(move==='pulse')m.clip('arc',{level:.45});
+    if(e.blocked)m.clip('guard',{level:.64});
+    else if(move!=='pulse')m.clip('armor',{level:.59});
   }
 }

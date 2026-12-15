@@ -1,11 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {strikeClips,loadStrikes} from '../src/strike-clips.js';
+import {readFileSync} from 'node:fs';
+import {banks,unpack,loadScore} from '../src/sound-bank.js';
+import sources from '../tools/pixabay.json' with {type:'json'};
 import {Sound} from '../src/sound.js';
 import {Combat} from '../src/combat.js';
 import {CUE_GAP} from '../src/motion.js';
 
-// A control graph only. No file loading, decoding, rendering or sample reads.
+function packed(name){
+  return Uint8Array.from(readFileSync(new URL('../assets/score/'+name+'.bank',import.meta.url))).buffer;
+}
+test('every game cue has a Pixabay source and a separate interval in one of the shipped banks',()=>{
+  const used=new Set();
+  for(const name of banks){
+    const {table,audio}=unpack(packed(name));
+    assert.ok(audio.byteLength>100000);
+    let end=0;
+    for(const [id,[start,duration]] of Object.entries(table)){
+      const original=sources.find(s=>s.key===id&&s.bank===name);
+      assert.match(original.url,/^https:\/\/pixabay\.com\/(sound-effects|music)\/.+-\d+\/$/);
+      assert.match(original.sha256,/^[a-f0-9]{64}$/);
+      assert.ok(start>end&&duration>0&&duration<=original.length);
+      assert.ok(!used.has(id));used.add(id);end=start+duration;
+    }
+  }
+  assert.equal(used.size,sources.length);
+});
+
+// A control graph only. No decoding, rendering or sample reads.
 class Param {
   targets=[];
   cancelScheduledValues(){}
@@ -29,11 +51,8 @@ class Context {
   currentTime=0;
   sampleRate=16000;
   destination=new Node();
-  createOscillator(){return new Node();}
   createGain(){return new Node();}
   createStereoPanner(){return new Node();}
-  createBiquadFilter(){return new Node();}
-  createBuffer(){return {copyToChannel(){}};}
   createBufferSource(){return new Node();}
 }
 class Clip {
@@ -49,31 +68,58 @@ function start(t,station=0){
   globalThis.Audio=Clip;
   const sound=new Sound();
   sound.loading=Promise.resolve();
-  for(const id of strikeClips)sound.bank.set(id,{buffer:{id,duration:.22},gain:1});
+  for(const name of banks){
+    for(const [id,[offset,duration]] of Object.entries(unpack(packed(name)).table)){
+      sound.bank.set(id,{buffer:{id},offset,duration});
+    }
+  }
   sound.unlock();sound.event({type:'reset',station});sound.event({type:'battle'});
   return sound;
 }
 
-test('one synth per session, two launch horns, one arrival, stronger final phase signal',t=>{
+test('one mixer per session, two launch horns, one arrival, stronger final phase signal',t=>{
   const s=start(t),m=s.mix;
   s.unlock();s.unlock();assert.equal(s.mix,m);
   const cue=(type,count)=>{
     s.event({type,station:1,pattern:{count}});
-    const notes=[...m.transients.keys()].filter(o=>o.type==='triangle').map(o=>[o.begin,o.frequency.start]);
+    const notes=[...m.transients.keys()].map(o=>[o.begin,o.playbackRate.value,o.buffer.id]);
     for(const o of m.transients.keys())o.onended();
     return notes;
   };
-  assert.equal(m.rumble.gain.value,.11);
-  assert.deepEqual(cue('depart'),[[0,370],[CUE_GAP.depart/1000,494]]);
-  assert.ok(m.motors[0].frequency.value>100);
-  assert.deepEqual(cue('arrival'),[[0,880]]);
-  assert.equal(m.motors[0].frequency.value,57);
-  assert.equal(m.rumble.gain.value,.32);
+  assert.deepEqual([...m.loops.keys()],['mill','outpost']);
+  assert.deepEqual(cue('depart'),[[0,2.6,'chime'],[CUE_GAP.depart/1000,2.85,'chime']]);
+  assert.deepEqual([...m.loops.keys()],['cart','tunnel']);
+  const cart=m.loops.get('cart');
+  assert.deepEqual(cue('arrival'),[[0,1.12,'chime']]);
+  assert.equal(cart,m.loops.get('cart'));
+  assert.deepEqual([...m.loops.keys()],['cart','furnace']);
+  s.event({type:'battle'});
+  assert.deepEqual([...m.loops.keys()],['furnace','regent']);
   const first=cue('phase',2),last=cue('phase',3);
   assert.equal(first.length,2);assert.equal(last.length,2);
   assert.equal(first[1][0],CUE_GAP.phase/1000);
   assert.ok(last[0][1]>first[0][1]);
+  assert.equal(last[0][2],'alarm');
   assert.equal(m.transients.size,0);
+});
+
+test('intro starts only after launch, score resumes its playhead and fades out after victory',t=>{
+  const s=start(t),m=s.mix;
+  s.event({type:'reset',station:0});
+  assert.equal(m.loops.size,0);
+  s.event({type:'intro'});
+  const music=m.loops.get('outpost').source;
+  assert.equal(music.loopEnd,music.loopStart+s.bank.get('outpost').duration);
+  s.event({type:'battle'});
+  assert.equal(music,m.loops.get('outpost').source);
+  s.context.currentTime=4;
+  s.event({type:'paused'});
+  assert.equal(m.loops.size,0);
+  s.context.currentTime=14;
+  s.event({type:'battle'});
+  assert.equal(m.loops.get('outpost').source.offset,music.offset+4);
+  s.event({type:'return'});s.event({type:'won'});
+  assert.deepEqual([...m.loops.keys()],['mill']);
 });
 
 test('continuous readings keep machinery and alarms ducked, including pause and a failed clip',t=>{
@@ -82,6 +128,7 @@ test('continuous readings keep machinery and alarms ducked, including pause and 
   const first=s.current;
   assert.equal(first.paused,false);
   assert.equal(m.ambience.gain.value,.22);
+  assert.equal(m.music.gain.value,.34);
   assert.equal(m.effects.gain.value,.62);
   assert.equal(m.alert.gain.value,.52);
   s.event({type:'phase',pattern:{count:2}});
@@ -95,6 +142,7 @@ test('continuous readings keep machinery and alarms ducked, including pause and 
   s.current.onerror();
   assert.equal(s.current,null);assert.equal(m.ambience.gain.value,1);
   assert.equal(m.alert.gain.value,1);
+  assert.equal(m.music.gain.value,1);
   assert.equal(m.effects.gain.value,1);
 });
 
@@ -103,7 +151,7 @@ test('mute, hidden tab and reset silence already scheduled signals; no stale ala
   s.event({type:'depart'});s.setHidden(true);
   assert.equal(s.mix.master.gain.value,0);assert.equal(s.mix.transients.size,0);
   s.event({type:'arrival',station:1});s.setHidden(false);
-  assert.equal(s.mix.transients.size,0);assert.equal(s.mix.rumble.gain.value,.32);
+  assert.equal(s.mix.transients.size,0);assert.ok(s.mix.loops.has('furnace'));
   s.event({type:'word',word:'victory',perfect:true});
   const old=s.current;
   s.setEnabled(false);
@@ -113,7 +161,7 @@ test('mute, hidden tab and reset silence already scheduled signals; no stale ala
   s.event({type:'dead'});assert.equal(s.mix.master.gain.value,0);
   s.event({type:'reset',station:0});s.event({type:'battle'});
   old.onended();
-  assert.equal(s.mix.rumble.gain.value,.11);assert.equal(s.mix.transients.size,0);
+  assert.ok(s.mix.loops.has('mill'));assert.equal(s.mix.transients.size,0);
 });
 
 // Drive the real combat clock; inspect node scheduling only.
@@ -141,7 +189,7 @@ test('sword wind precedes contact, alternate strokes pan oppositely and a word a
   step(167,'ability');
   assert.equal(log.length,1);
   const [wind]=log[0].voices;
-  assert.equal(wind.buffer.id,'B-swing');
+  assert.equal(wind.buffer.id,'swing');
   const first=wind.to;
   assert.equal(first.to.pan.start,-first.to.pan.linear);
   assert.ok(wind.stopAt>.168);
@@ -149,15 +197,15 @@ test('sword wind precedes contact, alternate strokes pan oppositely and a word a
   step(1);
   const hit=log.at(-1);
   assert.equal(hit.type,'hit');
-  assert.equal(hit.voices[0].buffer.id,'B-cut');
+  assert.equal(hit.voices[0].buffer.id,'cut');
   step(132);
   const lift=log.at(-1).voices[0].to;
   assert.equal(lift.to.pan.start,-first.to.pan.start);
   step(1200);
   assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),[
-    'B-swing','B-cut','B-swing','B-lift','B-swing','B-cut','A-swing','A-finish']);
-  assert.equal(log[5].voices[0].playbackRate.value,.91);
-  assert.equal(log[7].voices[0].to.gain.value,1.38);
+    'swing','cut','swing','slash','swing','cut','slash','cut','armor']);
+  assert.equal(log[5].voices[0].playbackRate.value,.92);
+  assert.equal(log[7].voices[0].to.gain.value,.72);
   assert.deepEqual(log.map(x=>x.type),Array(4).fill(['action','hit']).flat());
   assert.ok(s.current.url.endsWith('abilityCrit.wav'));
   for(const n of m.transients.keys())n.onended();
@@ -180,10 +228,10 @@ test('parry rings only once at contact, followed by a separate counter slash and
   assert.deepEqual(log.map(x=>x.type),['enemySwing']);
   step(1);
   assert.deepEqual(log.map(x=>[x.type,x.t]),[['enemySwing',1730],['enemyContact',2000],['counter',2000]]);
-  assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),['B-swing','B-guard','B-swing']);
-  assert.equal(log[2].voices[0].playbackRate.value,168/110);
+  assert.deepEqual(log.flatMap(e=>e.voices.map(v=>v.buffer.id)),['swing','guard','swing']);
+  assert.equal(log[2].voices[0].playbackRate.value,1.45);
   step(110);
-  assert.equal(log.at(-1).voices[0].buffer.id,'B-cut');
+  assert.equal(log.at(-1).voices[0].buffer.id,'cut');
   assert.equal(log.at(-1).type,'hit');
   assert.equal(log.at(-1).t,2110);
 });
@@ -193,19 +241,19 @@ test('beam tracks actual charge, visible release and discharge across a pause; d
   const beamAt=g.bots[1].due;
   step(beamAt-271);
   assert.deepEqual(log.map(x=>x.type),['enemySwing','enemyContact','enemySwing','enemyContact','windup']);
-  assert.equal(log[1].voices[0].buffer.id,'A-armor');
-  assert.equal(log[4].voices[0].buffer.id,'C-charge');
+  assert.equal(log[1].voices[0].buffer.id,'armor');
+  assert.equal(log[4].voices[0].buffer.id,'charge');
   g.pause();step(1000);
   assert.equal(m.transients.size,0);
   g.pause();step(1);
   const beam=log.at(-1);
   assert.equal(beam.type,'enemySwing');
   assert.equal(beam.t,g.bots[1].attack.swing);
-  assert.equal(beam.voices[0].buffer.id,'C-pulse');
+  assert.equal(beam.voices[0].buffer.id,'laser');
   step(270);
   assert.equal(log.at(-1).type,'enemyContact');
   assert.equal(log.at(-1).t,beamAt);
-  assert.deepEqual(log.at(-1).voices.map(v=>v.buffer.id),['C-arc']);
+  assert.deepEqual(log.at(-1).voices.map(v=>v.buffer.id),['arc']);
   step(g.bots[1].pattern.interval);
   assert.deepEqual(log.filter(x=>x.bot===g.bots[1]).slice(-3).map(x=>x.type),['windup','enemySwing','enemyContact']);
 });
@@ -216,11 +264,11 @@ test('shield catches a beam once while a sword striking the ranged guard still c
   step(beamAt-250);
   step(250,'energy');
   const flash=log.find(x=>x.type==='enemyContact'&&x.t===beamAt);
-  assert.deepEqual(flash.voices.map(v=>v.buffer.id),['C-arc','B-guard']);
+  assert.deepEqual(flash.voices.map(v=>v.buffer.id),['arc','guard']);
   step(110);
   const hit=log.at(-1);
   assert.equal(hit.type,'hit');
-  assert.equal(hit.voices[0].buffer.id,'B-cut');
+  assert.equal(hit.voices[0].buffer.id,'cut');
   s.setEnabled(false);
   assert.equal(s.mix.transients.size,0);
   step(1200);
@@ -254,22 +302,24 @@ test('a pulse that misses still fires, with jet motion but without a discharge o
 test('a corrected word never switches to the critical kit',t=>{
   const {log,step}=encounter(t);
   step(1200,'axbility');
-  assert.deepEqual(log.slice(-2).map(e=>e.voices[0].buffer.id),['B-swing','B-finish']);
+  assert.deepEqual(log.slice(-2).map(e=>e.voices[0].buffer.id),['swing','cut']);
 });
 
-test('a missing sample falls back immediately; late decoding never replays a strike',async t=>{
+test('missing effects stay silent; only current scene layers join after late decoding',async t=>{
   const s=start(t),bank=s.bank;
   bank.clear();
-  t.mock.method(globalThis,'fetch',async url=>({ok:!url.includes('B-cut'),arrayBuffer:async()=>null}));
+  s.syncMix();
+  t.mock.method(globalThis,'fetch',async url=>({ok:url.endsWith('scenes.bank'),arrayBuffer:async()=>packed('scenes')}));
   const warn=t.mock.method(console,'warn',()=>{});
-  const pending=loadStrikes({decodeAudioData:async()=>({sampleRate:16000,getChannelData:()=>[2,2]})},bank);
+  const pending=loadScore({decodeAudioData:async()=>({duration:170})},bank,()=>s.syncMix());
   s.event({type:'hit',index:1});
+  s.event({type:'depart'});
+  assert.equal(s.mix.loops.size,0);
   await pending;
   assert.equal(warn.mock.callCount(),1);
-  assert.equal(bank.size,strikeClips.length-1);
-  assert.equal(bank.get('B-lift').gain,1);
-  assert.equal(s.mix.transients.size,1);
-  assert.equal([...s.mix.transients.keys()][0].buffer,s.mix.pressure.buffer);
+  assert.equal(bank.size,6);
+  assert.deepEqual([...s.mix.loops.keys()],['cart','tunnel']);
+  assert.equal(s.mix.transients.size,0);
 });
 
 test('boss skills layer only at release/contact, with crossed pans and distinct elemental tails',t=>{
@@ -284,16 +334,16 @@ test('boss skills layer only at release/contact, with crossed pans and distinct 
   };
   const names=arr=>arr.map(nodes=>nodes.map(n=>n.buffer.id));
   const rift=pattern(1380,1);
-  assert.deepEqual(names(rift('enemyContact')),[['blast','blast','fire','A-armor']]);
-  assert.equal(rift('enemyContact')[0][2].begin,2.072);
+  assert.deepEqual(names(rift('enemyContact')),[['blast','fire','armor']]);
+  assert.equal(rift('enemyContact')[0][1].begin,2.072);
   const cross=pattern(897,2);
   const cuts=cross('enemySwing');
   assert.equal(cuts.length,2);
   assert.equal(cuts[0][1].to.to.pan.start,-cuts[1][1].to.to.pan.start);
-  assert.deepEqual(names(cross('enemyContact')),[['A-armor'],['A-armor']]);
+  assert.deepEqual(names(cross('enemyContact')),[['armor'],['armor']]);
   const overload=pattern(414,3);
   assert.deepEqual(names(overload('enemyContact')),[
-    ['discharge','A-armor'],['discharge','A-armor'],['blast','blast','fire','A-armor']]);
+    ['arc','armor'],['arc','armor'],['debris','fire','armor']]);
 });
 
 test('dodging a rift still ignites the deck without an armor hit',t=>{
@@ -301,7 +351,7 @@ test('dodging a rift still ignites the deck without an armor hit',t=>{
   g.reset(1);g.start(1);
   step(1800);step(200,'vic');
   assert.equal(g.life,100);
-  assert.deepEqual(log.find(e=>e.type==='enemyContact').voices.map(v=>v.buffer.id),['blast','blast','fire']);
+  assert.deepEqual(log.find(e=>e.type==='enemyContact').voices.map(v=>v.buffer.id),['blast','fire']);
 });
 
 test('a guard vents once and the Regent detonates in three stages, even while settling into return',t=>{
@@ -315,7 +365,7 @@ test('a guard vents once and the Regent detonates in three stages, even while se
     const cut=log.filter(e=>e.type==='hit').at(-1);
     const end=log.find(e=>e.type==='execution');
     assert.ok(end&&cut.t===end.t);
-    const beats=end.voices.filter(n=>n.buffer.id==='blast');
+    const beats=end.voices.filter(n=>['blast','debris'].includes(n.buffer.id));
     assert.deepEqual(beats.map(n=>Math.round(n.begin*1000-end.t)),station?[44,303,607]:[42]);
     assert.equal(end.voices.at(-1).buffer.id,'fire');
     assert.ok(end.voices.every(n=>n.to.to===m.effects||n.to.to.to===m.effects));

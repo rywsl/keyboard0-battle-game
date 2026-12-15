@@ -7,14 +7,18 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "dist\game.js" (
+if not exist "dist\game.js" goto build
+if not exist "dist\score\actions.bank" goto build
+if not exist "dist\score\scenes.bank" goto build
+goto serve
+:build
   if not exist "node_modules\esbuild\package.json" (
     call npm ci
     if errorlevel 1 goto failed
   )
   call npm run build
   if errorlevel 1 goto failed
-)
+:serve
 if not defined PORT set "PORT=5187"
 echo Open http://127.0.0.1:%PORT%/ in your browser.
 echo Press Ctrl+C to stop the local server.

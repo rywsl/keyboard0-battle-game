@@ -43,15 +43,18 @@ python tools/voices.py path/to/local-model
 
 不读取麦克风，不将音频输入发给任何模型。本次仅核对生成结果的文件存在、播放开始与结束事件，未听取或转录音频内容。
 
-## 战斗分轨
+## Pixabay 配乐、场景音与音效
 
-`dist/sfx` 中的 A/B/C 分轨源自以下 CC0 音效包；本项目做了剪辑、变速、滤波和混合。素材清单、校验和复现见源码中的 `tools/sfx/README.md` 和 `tools/sfx/edit.py`。
+除上节的整词播报外，游戏使用下列 22 条来自 Pixabay 的免费作品。作品适用 [Pixabay Content License](https://pixabay.com/service/license-summary/) 和 [服务条款](https://pixabay.com/service/terms/)，不属于本项目的 GPL-2.0-only 授权范围。仅随游戏和实机演示使用，不得将这些素材单独转售或分发为素材库。
 
-- artisticdude · [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack)
-- Vehicle · [Fantasy Sound Effects](https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx)
-- StarNinjas · [20 Sword Sound Effects](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes)
+- 晶矿前哨：[Just a Click Away](https://pixabay.com/music/build-up-scenes-just-a-click-away-sci-fi-background-music-109864/) · OB-LIX，配合 SoundReality 的工业低鸣。
+- 赤焰熔炉：[Dark Sci-Fi Cyberpunk Trailer](https://pixabay.com/music/suspense-dark-sci-fi-cyberpunk-trailer-201657/) · SigmaMusicArt，配合 AudioPapkin 的炉火声。
+- 车轮和风声：freesound_community、SoundReality。发车、到站、变招与错字：freesound_community、Universfield。
+- 挥剑、斩击、格挡、装甲、喷翼、脉冲、电弧、重踏、爆炸与火焰：DavidDumaisAudio、DRAGON-STUDIO、freesound_community、AudioPapkin、Audley_Fergine、BiWw。
 
-另有爆炸、燃烧和电弧三个音效由 `tools/sfx/combustion.py` 生成，不含外部录音。
+源码中的 `tools/pixabay.json`（构建后为 `score/pixabay.json`）列出每个声音的作者、作品页、下载原件 SHA-256 和选段。游戏只分发按事件编排的两份索引音轨，不包含独立下载原件；运行时按游戏事件切换、叠放、调整声像与音量。没有振荡器、噪声生成或合成补音。
+
+正常构建不需要 FFmpeg 或访问 Pixabay。如需重建音轨，请从清单中对应的作品页下载 MP3，保留文件名末尾的作品编号。安装含 libmp3lame 的 FFmpeg（或设置 `FFMPEG` 指向可执行文件），运行 `node tools/pack-score.mjs <下载目录>`，再执行 `npm run build`。脚本校验原件，截取游戏所用部分、对齐起音、调整响度与淡入淡出并编码。不同编码器版本的输出字节可能不同。
 
 ## 项目造型
 

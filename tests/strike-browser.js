@@ -1,26 +1,29 @@
-// Check file identity at decode and start in the shipped page. Never
-// inspect PCM or capture the sound output; mute the browser graph locally.
+// Verify offsets against the encoded cue index without capturing sound.
 async page=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{
-    if(m.type()==='error'||m.text().includes('Missing combat clip'))errors.push(m.text());
+    if(m.type()==='error'||m.text().includes('Missing audio bank'))errors.push(m.text());
   });
   await page.addInitScript(()=>{
-    const files=new WeakMap(),clips=new WeakMap();
-    const events=window.strikeLog={decoded:[],scheduled:[]};
+    const files=new Map(),clips=new WeakMap();
+    const events=window.strikeLog={decoded:[],scheduled:[],loops:[]};
     const bytes=Response.prototype.arrayBuffer;
     Response.prototype.arrayBuffer=async function(){
       const data=await bytes.call(this);
-      const match=this.url.match(/\/sfx\/([\w-]+)\.wav$/);
-      if(match)files.set(data,match[1]);
+      const match=this.url.match(/\/score\/(\w+)\.bank$/);
+      if(match){
+        const size=new DataView(data).getUint32(0,true);
+        const table=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,size)));
+        files.set(data.byteLength-4-size,{name:match[1],table});
+      }
       return data;
     };
     const decode=BaseAudioContext.prototype.decodeAudioData;
     BaseAudioContext.prototype.decodeAudioData=async function(data,...args){
+      const file=files.get(data.byteLength);
       const result=await decode.call(this,data,...args);
-      const id=files.get(data);
-      if(id){clips.set(result,id);events.decoded.push(id);}
+      if(file){clips.set(result,file.table);events.decoded.push(file.name);}
       return result;
     };
     const connect=AudioNode.prototype.connect;
@@ -33,11 +36,14 @@ async page=>{
       }
       return connect.call(this,to,...args);
     };
+    BaseAudioContext.prototype.createOscillator=()=>{throw Error('Unexpected oscillator')};
     const start=AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start=function(...args){
-      const name=clips.get(this.buffer);
-      if(name)events.scheduled.push(name);
-      return start.apply(this,args);
+    AudioBufferSourceNode.prototype.start=function(t,offset,...rest){
+      const table=clips.get(this.buffer);
+      const row=Object.entries(table??{}).find(([,v])=>v[0]===(this.loop?this.loopStart:offset));
+      if(!row)throw Error('Unmapped audio source');
+      (this.loop?events.loops:events.scheduled).push(row[0]);
+      return start.call(this,t,offset,...rest);
     };
     const play=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){this.muted=true;return play.call(this);};
@@ -46,19 +52,20 @@ async page=>{
   for(const reducedMotion of ['no-preference','reduce']){
     await page.emulateMedia({reducedMotion});
     await page.goto(new URL('/',page.url()).href);
+    await page.waitForFunction(()=>strikeLog.decoded.length===2,null,{timeout:5000});
+    if(await page.evaluate(()=>strikeLog.loops.length||strikeLog.scheduled.length))throw Error('autoplay');
     await page.locator('[data-start]').click();
     await page.locator('.field[data-mode="battle"]').waitFor();
     await page.keyboard.type('ability');
-    await page.waitForFunction(()=>strikeLog.scheduled.includes('C-arc'),null,{timeout:6000});
+    await page.waitForFunction(()=>strikeLog.scheduled.includes('arc'),null,{timeout:6000});
     await page.keyboard.press('Escape');
     const log=await page.evaluate(()=>strikeLog);
-    const expected=['B-swing','B-cut','B-swing','B-lift','B-swing','B-cut','A-swing','A-finish'];
-    const includes=ids=>ids.every(id=>log.scheduled.includes(id));
-    if(new Set(log.decoded).size!==14||log.decoded.length!==14||
-        !expected.every((id,i)=>log.scheduled[i]===id)||!includes(['C-charge','C-pulse','C-arc','A-armor'])){
+    const expected=['swing','cut','swing','slash','swing','cut','slash','cut','armor'];
+    if(log.decoded.sort().join()!=='actions,scenes'||log.loops.join()!=='mill,outpost'||
+        !expected.every((id,i)=>log.scheduled[i]===id)||!['charge','laser','arc','armor'].every(id=>log.scheduled.includes(id))){
       throw Error(reducedMotion+' '+JSON.stringify(log));
     }
-    result.push({reducedMotion,decoded:log.decoded.length,played:log.scheduled});
+    result.push({reducedMotion,...log});
   }
   if(errors.length)throw Error(errors.join('\n'));
   return result;

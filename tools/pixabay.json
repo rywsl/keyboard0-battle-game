@@ -1,0 +1,200 @@
+[
+  {
+    "key": "swing",
+    "bank": "actions",
+    "author": "DavidDumaisAudio",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sword-slash-and-swing-185432/",
+    "sha256": "2e4742e14585772e8f0c2ea0834150df95f0c973f97b540a88370e109b0135e5",
+    "start": 0,
+    "length": 0.32
+  },
+  {
+    "key": "slash",
+    "bank": "actions",
+    "author": "DRAGON-STUDIO",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sword-slice-393847/",
+    "sha256": "f8f92bb55fd1e0b9c45b131f323fdfd705e01ba3bb87ca42a1d52d9e73fd3d8b",
+    "start": 0,
+    "length": 0.46
+  },
+  {
+    "key": "cut",
+    "bank": "actions",
+    "author": "DavidDumaisAudio",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sword-slash-with-metallic-impact-185435/",
+    "sha256": "ea2ed6bc3c19e37b6fdd2c2850fc630bcb173f3db94d878a87f481db13e47876",
+    "start": 0,
+    "length": 0.51
+  },
+  {
+    "key": "guard",
+    "bank": "actions",
+    "author": "DRAGON-STUDIO",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sword-clashhit-393837/",
+    "sha256": "c5853618e427d8b7eb2de66dcc4f930fdb1f6ed6f3b313f713cc5e214a15ebbb",
+    "start": 0,
+    "length": 0.64
+  },
+  {
+    "key": "armor",
+    "bank": "actions",
+    "author": "DRAGON-STUDIO",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-armor-impact-from-sword-393843/",
+    "sha256": "f63a4614bd81ea5bd22ba5974f6022e19818e823cd29d40843f84a82068d6d60",
+    "start": 0,
+    "length": 0.52
+  },
+  {
+    "key": "dash",
+    "bank": "actions",
+    "author": "DRAGON-STUDIO",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-simple-whoosh-382724/",
+    "sha256": "c2efd9d902a59bf9ec5019035d7deadd17762136896b6e3cb6dd99ea50997a30",
+    "start": 0,
+    "length": 0.46
+  },
+  {
+    "key": "charge",
+    "bank": "actions",
+    "author": "freesound_community",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-charge-up-37395/",
+    "sha256": "faa51a739d37464c3941f8fe3468979f25451e4233dfeaded0205bcc70d7481f",
+    "start": 0,
+    "length": 0.58
+  },
+  {
+    "key": "laser",
+    "bank": "actions",
+    "author": "DRAGON-STUDIO",
+    "url": "https://pixabay.com/sound-effects/technology-laser-sfx-570449/",
+    "sha256": "8d713ea7a39f1f591ed7abaa26b98f27eeb8f197357d5e0b1c46ff1940c242aa",
+    "start": 0,
+    "length": 0.24
+  },
+  {
+    "key": "arc",
+    "bank": "actions",
+    "author": "DRAGON-STUDIO",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-electric-discharge-386160/",
+    "sha256": "068c10ac9adb8704966c38943368516f79b79a4ff27f7c341f9c500a6a834b8b",
+    "start": 0,
+    "length": 0.56
+  },
+  {
+    "key": "stomp",
+    "bank": "actions",
+    "author": "AudioPapkin",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-big-robot-footstep-330678/",
+    "sha256": "e066c5d113c20c8986d35ff2946b1894a26ca361488f662518c36ab2e0d61815",
+    "start": 0,
+    "length": 1.3
+  },
+  {
+    "key": "blast",
+    "bank": "actions",
+    "author": "Audley_Fergine",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-short-explosion-1-405398/",
+    "sha256": "93975606a275f45fa74aae498241bb3117f77b226af82fc7640cf0bf862b3dd4",
+    "start": 0,
+    "length": 0.65
+  },
+  {
+    "key": "debris",
+    "bank": "actions",
+    "author": "DRAGON-STUDIO",
+    "url": "https://pixabay.com/sound-effects/horror-explosion-with-debris-494320/",
+    "sha256": "3ee1f2385b1c86c6d9f080ee51d9f2a9afde40f2b54c9cd84eedf2b8dcd68d1f",
+    "start": 0,
+    "length": 2.1
+  },
+  {
+    "key": "fire",
+    "bank": "actions",
+    "author": "BiWw",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-fire-burst-flame-sound-effect-561958/",
+    "sha256": "5fd7aed2849d46d42b3b919b20a80b538855ca064bd0c3880c301f69017f6d51",
+    "start": 0,
+    "length": 1.12
+  },
+  {
+    "key": "alarm",
+    "bank": "actions",
+    "author": "freesound_community",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-sci-fi-alarm-95054/",
+    "sha256": "185f53dc189a37b700cdf902bb633bdfa996bd9e9396c27bfdea45810319bf6f",
+    "start": 0,
+    "length": 0.32
+  },
+  {
+    "key": "chime",
+    "bank": "actions",
+    "author": "freesound_community",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-gliding-beep-long-104897/",
+    "sha256": "0b568a48bed0375df09595c032c6cc0213ac58966b2c2b5c10800705e64b5ee7",
+    "start": 0,
+    "length": 0.69
+  },
+  {
+    "key": "miss",
+    "bank": "actions",
+    "author": "Universfield",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-error-notification-352286/",
+    "sha256": "08a1519175c18d8b9248ba40856011e481198a81fb087ab2d4fc85766ae0e50d",
+    "start": 0,
+    "length": 0.36
+  },
+  {
+    "key": "mill",
+    "bank": "scenes",
+    "author": "SoundReality",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-industrial-hum-563606/",
+    "sha256": "25cc87ca301cd1b480ae71496716e02918e90953c0022c9eec56247cf6cb7c70",
+    "start": 1,
+    "length": 28
+  },
+  {
+    "key": "cart",
+    "bank": "scenes",
+    "author": "freesound_community",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-minecart-72127/",
+    "sha256": "76d3c29a033cc05d380f68f7e12df7368aeda4ebfc1400061dfaf9c3635991fb",
+    "start": 3,
+    "length": 8
+  },
+  {
+    "key": "tunnel",
+    "bank": "scenes",
+    "author": "SoundReality",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-whoosh-tunnel-out-243494/",
+    "sha256": "9ef53b565aec4e4defb11d9c985fafc32994e3c561cfe7a4b8a5c127fb2cd8fa",
+    "start": 1,
+    "length": 6
+  },
+  {
+    "key": "furnace",
+    "bank": "scenes",
+    "author": "AudioPapkin",
+    "url": "https://pixabay.com/sound-effects/film-special-effects-fire-in-furnace-318347/",
+    "sha256": "d5da8093fdbe999122867185db496bc087aa041eecff9f1dd9ddd35b66031685",
+    "start": 1,
+    "length": 17
+  },
+  {
+    "key": "outpost",
+    "bank": "scenes",
+    "author": "OB-LIX",
+    "url": "https://pixabay.com/music/build-up-scenes-just-a-click-away-sci-fi-background-music-109864/",
+    "sha256": "98b6b5803aa57237f1da55a7b2350e5a4226689d94874d002bba05c1235a273e",
+    "start": 3,
+    "length": 48
+  },
+  {
+    "key": "regent",
+    "bank": "scenes",
+    "author": "SigmaMusicArt",
+    "url": "https://pixabay.com/music/suspense-dark-sci-fi-cyberpunk-trailer-201657/",
+    "sha256": "cb549429077b1b1074762a2420e20a9cff981e53418e0c28cb63e192f14de11e",
+    "start": 4,
+    "length": 54
+  }
+]

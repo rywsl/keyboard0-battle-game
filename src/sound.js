@@ -1,4 +1,4 @@
-import {loadStrikes} from './strike-clips.js';
+import {loadScore} from './sound-bank.js';
 import {Soundscape} from './soundscape.js';
 import {combatSfx} from './combat-sfx.js';
 
@@ -13,13 +13,13 @@ export class Sound {
   bank=new Map();
   prepare(){
     // Decode locally before the first gesture, even with the intro skipped.
-    if(window.OfflineAudioContext)this.loading??=loadStrikes(new window.OfflineAudioContext(1,1,44100),this.bank);
+    if(window.OfflineAudioContext)this.loading??=loadScore(new window.OfflineAudioContext(2,1,32000),this.bank,()=>this.syncMix());
   }
   unlock(){
     if(!this.enabled||!window.AudioContext)return;
     if(!this.context){
       this.context=new window.AudioContext();
-      this.loading??=loadStrikes(this.context,this.bank);
+      this.loading??=loadScore(this.context,this.bank,()=>this.syncMix());
       this.mix=new Soundscape(this.context,this.bank);
       this.syncMix();
     }
@@ -79,14 +79,13 @@ export class Sound {
   event(e){
     if(e.type==='reset'||e.type==='arrival')this.station=e.station;
     if(e.type==='reset'||e.type==='dead')this.stop();
-    if(['reset','battle','paused','dead','return','won','depart','arrival'].includes(e.type)){
+    if(['reset','intro','battle','paused','dead','return','won','depart','arrival'].includes(e.type)){
       this.mode=e.type==='reset'?'idle':e.type;
       this.syncMix();
       this.syncClip();
     }
     if(!this.enabled||this.suspended)return;
-    if(['depart','arrival','phase'].includes(e.type))this.mix?.cue(e.type,e.pattern?.count===3);
-    if(e.type==='miss')this.mix?.tone(153,.12,.065,0,.44);
+    if(['depart','arrival','phase','miss'].includes(e.type))this.mix?.cue(e.type,e.pattern?.count===3);
     if(e.type==='word')this.say(e.word,e.perfect);
     if(this.mix)combatSfx(this.mix,e);
   }

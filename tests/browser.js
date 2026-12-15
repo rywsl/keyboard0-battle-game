@@ -106,28 +106,27 @@ async page=>{
   words.length=0;
   // Observe the HUD transitions themselves. A GPU screenshot can outlast a
   // counter or the slow-motion shot and otherwise sample the following move.
-  await field.evaluate(f=>{
+  await field.evaluate(async f=>{
     railTest.heldQueue={samples:0,releasedEarly:false};
     // Check scheduling calls only; no sample stream or media capture.
     railTest.signals=[];
     railTest.ducks=0;
-    // The persistent motors already exist. Only observe transient lifetimes;
-    // no samples, decoded buffers or recording hooks.
+    // Resolve signal offsets from the metadata only. Scene loops persist past
+    // victory, so only one-shots count towards the cleanup assertion.
+    const data=await (await fetch('./score/actions.bank')).arrayBuffer();
+    const table=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,new DataView(data).getUint32(0,true))));
     const fx=railTest.fx={sweeps:0,live:0,peak:0};
-    for(const proto of [AudioBufferSourceNode.prototype,OscillatorNode.prototype]){
-      const start=proto.start;
-      proto.start=function(...args){
-        if(this instanceof AudioBufferSourceNode)fx.sweeps++;
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(!this.loop){
+        fx.sweeps++;
+        for(const id of ['alarm','chime'])if(args[1]===table[id][0])railTest.signals.push(id);
         fx.peak=Math.max(fx.peak,++fx.live);
         this.addEventListener('ended',()=>fx.live--,{once:true});
-        return start.apply(this,args);
-      };
-    }
-    const set=AudioParam.prototype.setValueAtTime,target=AudioParam.prototype.setTargetAtTime;
-    AudioParam.prototype.setValueAtTime=function(value,t){
-      if([370,494,880,512,684].includes(value))railTest.signals.push(value);
-      return set.call(this,value,t);
+      }
+      return start.apply(this,args);
     };
+    const target=AudioParam.prototype.setTargetAtTime;
     AudioParam.prototype.setTargetAtTime=function(value,t,ramp){
       if(value===.22&&ramp===.016)railTest.ducks++;
       return target.call(this,value,t,ramp);
@@ -191,6 +190,7 @@ async page=>{
   await page.locator('.field[data-mode="won"]').waitFor({timeout:5000});
   // Wait for every serialized whole-word clip before the next reset stops speech.
   await page.waitForFunction(n=>railTest.media.filter(x=>x[1]==='ended').length===n,words.length,{timeout:25000});
+  await page.waitForFunction(()=>!railTest.fx.live,null,{timeout:3000});
   const observed=await page.evaluate(()=>railTest);
   const clips=observed.media.filter(x=>x[1]==='ended').map(x=>x[0]);
   assert(JSON.stringify(clips)===JSON.stringify(words),'whole-word speech order '+JSON.stringify({clips,words}));
@@ -204,7 +204,7 @@ async page=>{
   s=await state();assert(s.station==='晶矿前哨'&&s.hp===100,'station loop');
   await page.keyboard.press('Escape');
   const signals=await page.evaluate(()=>railTest.signals);
-  assert(signals.join(',')==='370,494,880,512,684,370,494,880','horn sequence '+signals);
+  assert(signals.join(',')==='chime,chime,chime,alarm,alarm,alarm,alarm,chime,chime,chime','horn sequence '+signals);
   assert(observed.ducks===words.length,'ambience ducking count '+observed.ducks);
   assert(!errors.length,errors.join('\n'));
   const sorted=observed.frames.slice(20).sort((a,b)=>a-b),round=x=>Math.round(x*100)/100;

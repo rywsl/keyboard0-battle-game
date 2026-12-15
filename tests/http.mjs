@@ -1,10 +1,11 @@
 // Run against a built, running game. Override GAME_URL for another local port.
-import {strikeClips} from '../src/strike-clips.js';
+import {banks} from '../src/sound-bank.js';
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 
 const base=process.env.GAME_URL||'http://127.0.0.1:5187/';
 const files=['index.html','game.js','style.css','sky.png','LICENSE.txt','three-license.txt','THIRD_PARTY.md','LICENSES/Kokoro-Apache-2.0.txt'];
+files.push('score/pixabay.json',...banks.map(id=>'score/'+id+'.bank'));
 for(const name of await readdir(new URL('../assets/opening/',import.meta.url)))files.push('opening/'+name);
 for(const path of files){
   const response=await fetch(new URL(path,base));
@@ -12,17 +13,18 @@ for(const path of files){
   if(path==='sky.png')assert.equal(response.headers.get('content-type'),'image/png');
   if(path.endsWith('.webp'))assert.equal(response.headers.get('content-type'),'image/webp');
   const actual=Buffer.from(await response.arrayBuffer());
+  if(path.endsWith('.bank'))assert.deepEqual(actual,await readFile(new URL('../assets/'+path,import.meta.url)));
   if(path==='LICENSE.txt')assert.deepEqual(actual,await readFile(new URL('../LICENSE',import.meta.url)));
   const expected=await readFile(new URL('../dist/'+path,import.meta.url));
   assert.ok(actual.equals(expected),path+' differs');
   assert.equal(response.headers.get('content-length'),String(expected.length));
 }
 const clips=await readdir(new URL('../dist/voice/',import.meta.url));
-for(const file of [...clips.map(f=>'voice/'+f),...strikeClips.map(id=>'sfx/'+id+'.wav')]){
+for(const file of clips.map(f=>'voice/'+f)){
   const response=await fetch(new URL(file,base),{method:'HEAD'});
   assert.equal(response.status,200,file);
   assert.equal(response.headers.get('content-type'),'audio/wav');
 }
 assert.equal((await fetch(new URL('missing-file',base))).status,404);
 assert.equal((await fetch(base,{method:'POST'})).status,405);
-console.log(JSON.stringify({files:files.length,voiceHeaders:clips.length,sfxHeaders:strikeClips.length,missing:404,unsupportedMethod:405}));
+console.log(JSON.stringify({files:files.length,voiceHeaders:clips.length,scoreBanks:banks.length,missing:404,unsupportedMethod:405}));
