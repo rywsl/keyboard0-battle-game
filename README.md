@@ -28,6 +28,7 @@ npm run dev
 ## 怎么玩
 
 - 首页先用首帧铺底，预热期间播放同机位的 60 fps 无声实机短片。GPU 就绪后按视频当前进度对齐镜头、云层和列车，用 120 ms 过渡到实时场景，不等片尾。初始化期间只记一次开始请求，不提前计时。开启「减少动态效果」、视频不可用或自动播放受限时改用静帧。
+- 外港的指挥楼、储罐检修廊和船坞都在实景中。雷达扫向云海，船坞内外环反向旋转，通勤艇和矿运列车分别经过空中与高架，远端龙门吊在两层栈桥间运送货箱。
 - 点击「开始游戏」从晶矿前哨出发。未聚焦按钮时，Enter 或空格也可开始。击破三名守卫后，才能乘矿车前往赤焰熔炉挑战首领。
 - 镜头用 1.5 秒从云层和矿塔之间俯下，沿矿轨跟到外港的机甲肩后。开场不接收或缓存字母。开启系统「减少动态效果」或死亡后重新挑战会跳过开场。
 - 两站都可以先自由探索。按住 **WASD** 按视角方向移动，先以 5 米/秒步行 1.5 秒，再用 1 秒加速到 6.5 米/秒的重型跑步；按住 **Shift** 可提速至 8.4 米/秒冲刺。停下后重新起步，或突然反向时，从步行开始。机甲上的按键提示在第一次移动后淡出。沿主轨直走约 6.6 秒抵达警戒线，也可以绕行两侧。
@@ -129,6 +130,8 @@ node tools/build-render-fixture.mjs
 npx --yes --package @playwright/cli playwright-cli -s=rail-cover open --browser=msedge about:blank
 npx --yes --package @playwright/cli playwright-cli -s=rail-cover run-code --filename tests/cover-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail-cover run-code --filename tests/reel-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail-cover run-code --filename tests/harbor-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail-cover run-code --filename tests/view-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail-cover close
 ```
 

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {bake,box,glow,pivot,tube} from './geometry.js';
+import {armor,bake,box,glow,pivot,tube,ring} from './geometry.js';
 import {skyline} from './skyline.js';
 import {openingCamera} from './camera.js';
 import {INTRO_MS,ease} from './motion.js';
@@ -89,11 +89,36 @@ function derrick(parent,side,x,y,z,span){
     box(g,iron,i,.05,0,.09,.14,1.8);
     if(i%3===0)box(g,-0xffbd76,i,-.05,0,.22,.05,.74);
   }
-  box(g,iron,span-1,-.24,0,2,.68,2.1);
+  // Traveling winch, two grooved drums and a weighted lifting block.
+  const hook=span-1;
+  box(g,iron,hook,-.24,0,2,.68,2.1);
+  for(const s of [-1,1]){
+    box(g,trim,hook+s*.71,-.24,0,.17,.81,2.26);
+    tube(g,iron,hook+s*.62,.27,0,.31,.31,2.17,16,Math.PI/2);
+    tube(g,trim,hook+s*.62,.27,1.13,.17,.17,.16,12,Math.PI/2);
+    tube(g,steel,hook+s*.32,-2.7,.4,.048,.048,4.6,7);
+    tube(g,trim,hook+s*.32,-2.7,.57,.04,.04,4.6,7);
+  }
+  for(let j=0;j<span;j++){
+    box(g,steel,j+.4,1.63,.91,.055,.57,.069);
+    box(g,iron,j+.5,1.91,.91,1,.066,.072);
+    box(g,iron,j+.5,.094,.96,.83,.19,.12);
+    if(j%2)continue;
+    box(g,0xb5ad94,j+.5,1.26,.98,.8,.31,.14);
+    box(g,trim,j+.5,1.28,1.08,.32,.15,.04);
+  }
   box(g,-0xff8329,span-.3,-.61,.87,.4,.07,.26);
-  for(const k of [-.32,.32])tube(g,iron,span-1+k,-2.7,.4,.04,.04,4.6,6);
-  box(g,trim,span-1,-5,.4,1.12,.67,.6);
-  tube(g,steel,span-1,-5.56,.4,.17,.12,.48,8);
+  armor(g,trim,hook,-5,.4,1.27,.79,.61,0,.85,1);
+  for(const s of [-1,1]){
+    tube(g,iron,hook+s*.31,-4.87,.4,.244,.244,.68,14,Math.PI/2);
+    tube(g,steel,hook+s*.31,-4.87,.4,.17,.17,.75,14,Math.PI/2);
+    tube(g,trim,hook+s*.31,-4.87,.4,.09,.09,.79,12,Math.PI/2);
+    box(g,iron,hook,-5.195,.4+s*.32,1.04,.22,.086);
+    for(let j=-2;j<=2;j++)box(g,0xdda446,hook+j*.191,-5.195,.4+s*.38,.113,.215,.054,0,0,-.47);
+  }
+  tube(g,steel,hook,-5.48,.4,.17,.12,.28,12);
+  ring(g,iron,hook,-5.83,.4,.277,.089,0,0,24);
+  tube(g,trim,hook,-5.63,.4,.19,.19,.09,12);
   for(let j=0;j<3;j++)tube(g,steel,-2.4+j*.46,3.1,0,.048,.081,6-j*1.2,6);
   box(g,-0xff4316,.45,6,0,.21,.26,.21);
   return glow(g,0xff4610,.45,6.22,0,3,3);

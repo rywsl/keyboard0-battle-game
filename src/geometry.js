@@ -217,6 +217,40 @@ export function ring(g,c,x,y,z,r,t,rx=0,ry=0,n=32){
   paint(g,shape,c,x,y,z,1,1,1,rx,ry,0);
 }
 
+// Sweep a closed, convex radial profile around local Z. The visible lip
+// runs from the hub outwards. Caps and chamfers share the metal batches.
+export function sector(g,c,x,y,z,profile,angle,span,steps,rx=0){
+  const shape=stock('arc:'+profile+':'+span+':'+steps,()=>{
+    const vertices=[],wear=[];
+    const cross=a=>profile.map(([r,d])=>[r*Math.cos(a),r*Math.sin(a),d]);
+    const tri=(a,b,c,rim=0)=>{
+      vertices.push(...a,...b,...c);
+      wear.push(rim,rim,rim);
+    };
+    const start=cross(-span/2);
+    let a=start;
+    for(let j=1;j<=steps;j++){
+      const b=cross((j/steps-.5)*span);
+      for(let i=0;i<a.length;i++){
+        const k=(i+1)%a.length,edge=i===1?.72:0;
+        tri(a[i],a[k],b[i],edge);
+        tri(b[i],a[k],b[k],edge);
+      }
+      a=b;
+    }
+    if(span<2*Math.PI)for(let k=2;k<a.length;k++){
+      tri(start[0],start[k],start[k-1]);
+      tri(a[0],a[k-1],a[k]);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('wear',new T.Float32BufferAttribute(wear,1));
+    geo.computeVertexNormals();
+    return toCreasedNormals(geo,Math.PI*.14);
+  });
+  paint(g,shape,c,x,y,z,1,1,1,rx,0,angle);
+}
+
 const textures={};
 export function radial(kind){
   if(textures[kind])return textures[kind];

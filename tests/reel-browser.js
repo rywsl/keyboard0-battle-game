@@ -20,7 +20,12 @@ async page=>{
       await tab.addInitScript(mode=>{
         const l=window.testReel={},time=()=>Math.round(performance.now());
         if(mode==='blocked')HTMLVideoElement.prototype.play=()=>Promise.reject(new DOMException('Blocked','NotAllowedError'));
-        document.addEventListener('playing',e=>{if(e.target instanceof HTMLVideoElement)l.playing=time()},true);
+        document.addEventListener('playing',e=>{
+          if(e.target instanceof HTMLVideoElement){
+            l.playing??=time();
+            l.plays=(l.plays??0)+1;
+          }
+        },true);
         const context=HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext=function(k,...args){
           if(k==='webgl2'&&!l.gl)l.gl=time();

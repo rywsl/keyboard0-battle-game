@@ -34,7 +34,12 @@ export class TitleReel {
     // a late frame callback must not throw away a playable film.
     const started=await Promise.race([
       v.play().then(()=>true,()=>false),
-      new Promise(resolve=>setTimeout(()=>resolve(false),550))
+      new Promise(resolve=>setTimeout(()=>{
+        // A cold decoder may already have the file locally while waiting
+        // for the first surface. Only extend the wait for buffered media.
+        if(v.readyState>=1&&v.buffered.length)setTimeout(()=>resolve(false),650);
+        else resolve(false);
+      },550))
     ]);
     if(!started||!v.videoWidth){this.stop();return;}
     if(decoded)await Promise.race([decoded,nextFrame().then(nextFrame)]);
