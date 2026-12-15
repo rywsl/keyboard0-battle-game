@@ -1,4 +1,4 @@
-import {angleDelta,ease} from './motion.js';
+import {angleDelta,crewPaces,ease} from './motion.js';
 
 // Ground plane in metres. Both rigs and skill effects read these positions;
 // the camera never gets a vote in the simulation.
@@ -145,12 +145,6 @@ function footwork(g,live,dt){
 
 // Only self-propelled pursuit builds momentum. Lunges, knockback and crowd
 // separation still own their original timing and cannot prime a running start.
-const pursuit={
-  flank:{walk:2.3,hold:.32,full:.8},
-  suppress:{walk:1.65,hold:.48,full:1.14},
-  heavy:{walk:1.78,hold:.56,full:1.36},
-  boss:{walk:1.78,hold:.64,full:1.45}
-};
 function circle(g,b,live,dt){
   const h=g.hero,p=b.position,t=g.time,a=b.attack;
   const d=distance(h,p),bearing=angle(h,p);
@@ -166,13 +160,14 @@ function circle(g,b,live,dt){
   }
   if(t<360||(!b.armored&&b.exposedUntil>t+1350)){b.pursuit=0;return;}
   const side=b.side;
-  let radius,yaw,speed;
+  const profile=crewPaces[b.id];
+  let radius,yaw,speed=profile.run;
   if(b.role==='flank'){
     // Move along the short arc, not the chord through the pilot.
     yaw=h.facing+side*(g.lock===b?1.17:2.46);
-    radius=a?3.3:3.65;speed=4.65;
+    radius=a?3.3:3.65;
   }else if(b.role==='suppress'){
-    radius=6.3;speed=2.86;
+    radius=6.3;
     let best=-Infinity;
     for(const bias of [1.22,-1.22,.6,-.6,2.1,-2.1]){
       const q=constrain(offset(h,h.facing+bias,radius),g.station);
@@ -184,15 +179,14 @@ function circle(g,b,live,dt){
     yaw=h.facing+side*(b.armored?.38:1.34);
     if(a?.move==='ray'){radius=6.7;speed=3.6;}
     else if(a?.move==='sweep'){radius=2.65;speed=4.11;}
-    else{radius=b.armored?3.55:4.3;speed=b.armored?1.55:3.16;}
+    else{radius=b.armored?3.55:4.3;if(b.armored)speed=1.55;}
   }else{
     // Cut off the pilot's projected escape instead of following the flanker.
-    yaw=h.facing+h.side*1.44;radius=a?3.06:4.12;speed=2.95;
+    yaw=h.facing+h.side*1.44;radius=a?3.06:4.12;
   }
   const turn=clamp(angleDelta(yaw,bearing),-.64,.64);
   const target=constrain(offset(h,bearing+turn,Math.max(radius,d*.82)),g.station);
   const mobility=clamp(1-Math.hypot(b.kickX,b.kickZ)/3,0,1);
-  const profile=pursuit[b.role];
   const start=Math.min(profile.walk,speed);
   const pace=start+(speed-start)*ease(b.pursuit+dt*.5,profile.hold,profile.full);
   if(mobility>.5&&distance(p,target)>.001)b.pursuit=Math.min(profile.full,b.pursuit+dt);

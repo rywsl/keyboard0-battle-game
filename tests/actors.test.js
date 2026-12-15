@@ -4,6 +4,7 @@ import {Box3,Group,Vector3,Quaternion,Matrix4} from 'three';
 import {player} from '../src/actors/player.js';
 import {foe,poseEnemy} from '../src/enemies.js';
 import {plant,posePilot,reachGuard,stride} from '../src/actors/pose.js';
+import {crewPaces,pilotPace} from '../src/motion.js';
 
 const V=(...p)=>new Vector3(...p);
 const position=b=>b.getWorldPosition(V());
@@ -159,6 +160,114 @@ test('movement alternates toe lift, then returns to rest and resets on cart trav
   assert.ok(r.limbs.every(l=>Math.abs(l.toe.rotation.x)<1e-6));
   r.root.position.z-=14;stride(r,16,true);
   assert.equal(r.gait.amount,0);assert.equal(r.gait.phase,0);
+});
+
+function groundPose(r){
+  if(r.id==null)posePilot(r,base);
+  else poseEnemy(r,{clock:0,prep:0,attack:0,wobble:0,recoil:0});
+}
+
+// Measure the actual bones in world space, not just the IK targets.
+function travel(r,speed,bearing=0,fps=60){
+  const ms=1000/fps;
+  r.root.rotation.y=.73;
+  const axis=V(0,1,0),yaw=r.frame.rotation.y+r.root.rotation.y;
+  const dir=V(Math.sin(bearing),0,-Math.cos(bearing)).applyAxisAngle(axis,yaw);
+  const right=V(1,0,0).applyAxisAngle(axis,yaw);
+  stride(r,ms,true);
+  const previous=[null,null],contacts=[0,0];
+  let lift=0,air=0,reach=0,opposed=0;
+  for(let frame=0;frame<fps*3;frame++){
+    r.root.position.addScaledVector(dir,speed/fps);
+    stride(r,ms);groundPose(r);
+    if(frame<fps)continue;
+    r.root.updateMatrixWorld(true);
+    if(!r.gait.feet.some(f=>f.planted))air++;
+    for(const [i,l] of r.limbs.entries()){
+      const p=position(l.ankle),height=new Box3().setFromObject(l.ankle,true).min.y;
+      const relative=p.clone().sub(r.root.position);
+      assert.ok(relative.dot(right)*(i?1:-1)>.09,'crossed feet');
+      assert.ok(height>-.001,'boot below the deck');
+      lift=Math.max(lift,height);
+      reach=Math.max(reach,relative.dot(dir));
+      if(r.gait.feet[i].planted){
+        assert.ok(height<.001,'support leg cannot reach ground');
+        if(previous[i])assert.ok(previous[i].distanceTo(p)<.001,'stance foot slid');
+        else contacts[i]++;
+        previous[i]=p;
+      }else previous[i]=null;
+    }
+    if(!bearing){
+      const [a,b]=r.limbs;
+      const span=joint=>position(a[joint]).sub(position(b[joint])).dot(dir);
+      if(Math.abs(span('ankle'))>.9){
+        assert.ok(span('wrist')*span('ankle')<0,'same-side arm and foot');
+        opposed++;
+      }
+    }
+    if(r.tip)assert.ok(position(r.tip).y>.2,'dragging blade');
+  }
+  assert.ok(contacts.every(n=>n>=1),'both feet must bear weight');
+  return {air,lift,reach,opposed,phase:r.gait.phase};
+}
+
+test('all chassis plant their boots and bring the opposite wrist forward; running adds flight',()=>{
+  for(let id=-1;id<4;id++){
+    const r=factory(id),pace=crewPaces[id]??pilotPace;
+    const walk=travel(r,pace.walk),run=travel(r,pace.run);
+    assert.equal(walk.air,0);
+    assert.ok(run.air>5&&run.lift>walk.lift+.13&&run.opposed>20);
+    if(id<0){
+      assert.ok(run.reach>walk.reach+.1);
+      assert.ok(travel(r,pace.sprint).air>run.air);
+    }
+    for(const bearing of [Math.PI/2,-Math.PI/2,Math.PI])travel(r,pace.run,bearing);
+  }
+});
+
+test('stride frequency follows travelled distance, frame rate and chassis size',()=>{
+  const r=factory(-1);
+  const thirty=travel(r,5,0,30),fast=travel(r,5,0,120);
+  assert.ok(Math.abs(thirty.phase-fast.phase)<1e-8);
+  const advance=id=>{
+    const f=factory(id);
+    stride(f,16,true);
+    for(let j=0;j<10;j++){f.root.position.z+=.04;stride(f,16);}
+    return f.gait.phase-.75;
+  };
+  const copper=advance(0),heavy=advance(2),boss=advance(3);
+  assert.ok(copper>heavy&&heavy>boss);
+});
+
+test('stopping a run finishes the free step before gathering the support leg',()=>{
+  const r=factory(-1);
+  stride(r,16,true);
+  for(let j=0;j<99;j++){r.root.position.z-=.08;stride(r,16);groundPose(r);}
+  const i=r.gait.feet.findIndex(f=>f.planted);
+  assert.ok(i>=0);
+  const support=r.limbs[i].ankle,free=r.limbs[1-i].ankle;
+  const p=position(support),start=position(free);
+  for(let j=0;j<6;j++){stride(r,16);groundPose(r);}
+  assert.ok(position(support).distanceTo(p)<.001);
+  assert.ok(position(free).y<start.y-.2);
+  for(let j=0;j<14;j++){stride(r,16);groundPose(r);}
+  assert.equal(r.gait.amount,0);
+  for(const l of r.limbs)assert.ok(Math.abs(position(l.ankle).y-.414)<1e-6);
+});
+
+test('floating crews tuck a knee and never take walking steps in the air',()=>{
+  for(const id of [1,3]){
+    const r=factory(id);
+    r.root.position.y=.8;
+    const ankles=()=>r.limbs.map(l=>r.frame.worldToLocal(position(l.ankle)));
+    groundPose(r);
+    const before=ankles();
+    assert.ok(before[1].y>before[0].y+.2);
+    for(let j=0;j<64;j++){
+      r.root.position.x+=.04;stride(r,16);groundPose(r);
+      ankles().forEach((v,i)=>assert.ok(v.distanceTo(before[i])<1e-6));
+    }
+  }
 });
 
 test('terminal operation raises the free wrist and returns it to rest without sliding the feet',()=>{

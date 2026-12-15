@@ -1,4 +1,6 @@
 import {Vector3,Quaternion} from 'three';
+import {swingFoot,weightShift} from './gait.js';
+export {stride} from './gait.js';
 
 const v=(...p)=>new Vector3(...p);
 const up=v(0,1,0);
@@ -39,47 +41,23 @@ export function reachGuard(l,target,weight){
 
 // Solve in character space. Undo both rotations at the ankle to hold the sole
 // parallel to the rail even while the pelvis turns.
-export function plant({leg,knee,ankle,toe},target,forward,lift){
+export function plant({leg,knee,ankle,toe},target,forward,lift,step){
   const hip=leg.parent;
   const delta=target.clone().sub(hip.position).applyQuaternion(hip.quaternion.clone().invert()).sub(leg.position);
   const q=solve(delta,knee.position,ankle.position,v(0,0,forward));
   leg.quaternion.copy(q.shoulder);
   knee.quaternion.copy(q.elbow);
   ankle.quaternion.copy(hip.quaternion).multiply(leg.quaternion).multiply(knee.quaternion).invert();
-  ankle.rotateX(-forward*lift*.5);
-  if(toe)toe.rotation.x=forward*lift*.8;
+  if(step)ankle.rotateY(step.yaw);
+  ankle.rotateX(-forward*lift*.5+(step?.roll??0));
+  if(toe)toe.rotation.x=forward*lift*.8+(step?.toe??0);
 }
 
-// Distance advances the stride. The stance foot travels back relative to the
-// pelvis, while the opposite toe lifts. Ignore spawn, resets and cart travel.
-export function stride(r,ms,reset=false){
-  const p=r.root.position;
-  if(reset||!r.gait){
-    r.gait={previous:p.clone(),phase:0,velocity:v(),amount:0};
-    return;
-  }
-  const g=r.gait,delta=p.clone().sub(g.previous).setY(0);
-  g.previous.copy(p);
-  if(ms<=0)return;
-  const distance=delta.length(),blend=1-Math.exp(-ms*.023);
-  g.phase+=Math.min(distance,ms*.0065)*Math.PI/.76;
-  g.amount+=(Math.min(1,distance*440/ms)-g.amount)*blend;
-  if(distance>1e-5)g.velocity.lerp(delta.normalize(),blend);
+export function footfall(r,l,i,target,lift,amount){
+  const step=amount>.001?swingFoot(r,i,target,amount):null;
+  if(!step&&r.gait)r.gait.feet[i].planted=false;
+  plant(l,target,-1,lift,step);
 }
-
-export function footfall(r,l,i,target,lift){
-  const g=r.gait;
-  if(g&&g.amount>.001){
-    const phase=g.phase+Math.PI*i;
-    const dir=g.velocity.clone().applyQuaternion(r.frame.getWorldQuaternion(new Quaternion()).invert()).setY(0);
-    const swing=Math.max(0,Math.sin(phase));
-    const rise=.16*g.amount*swing*swing;
-    target.addScaledVector(dir,-.22*g.amount*Math.cos(phase));
-    target.y+=rise;lift+=rise;
-  }
-  plant(l,target,-1,lift);
-}
-
 
 const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
@@ -87,21 +65,23 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0,link=0}){
   const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
-  const run=(r.gait?.amount??0)*(1-pulse)*(1-liftOff)*(1-seat)*(1-brace);
-  const step=run*Math.sin(r.gait?.phase??0);
-  const weight=.044*run+.055*Math.abs(step)+.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw+.28*slip;
+  const gait=weightShift(r,(1-pulse)*(1-liftOff)*(1-seat)*(1-brace));
+  const {move,run,step,sway}=gait;
+  const weight=gait.drop+.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw+.28*slip;
   const overhead=dive?Math.sin(Math.PI*Math.min(1,pulse+.3*flight)*.5)*flight:0;
   const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
-  const hipRoll=.056*step-.12*swing-.085*flight*bank-.19*switching*swing+.09*flourish;
-  const twist=wind+.16*step-.42*brace-.38*flourish-.62*side*slip+.49*switching*swing-.48*link;
-  r.pelvis.position.set(sidestep?-.19*pulse:.04*strike,mix(1.83-weight,1.15,seat),-.06*strike);
-  r.pelvis.rotation.set(.06*landing,twist*.22,hipRoll*.36);
-  r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean-.09*run+.1*flourish,
-    .11*(1-seat)+twist*.34,hipRoll*.44-.10*side*pulse);
-  r.body.rotation.set(-.04-(finish?.3:.13)*strike+.016*idle+.11*brace-.19*flight-.1*seat+.1*flourish,
-    twist*.44,.05*idle+.12*side*strike+hipRoll*.2);
+  const hipRoll=-.12*swing-.085*flight*bank-.19*switching*swing+.09*flourish;
+  const twist=wind-.42*brace-.38*flourish-.62*side*slip+.49*switching*swing-.48*link;
+  // Drive the hip on the advancing side, but lead with the opposite shoulder.
+  const hipTurn=(.115+.06*run)*step;
+  r.pelvis.position.set((sidestep?-.19*pulse:.04*strike)+.062*sway,mix(1.83-weight,1.15,seat),-.06*strike);
+  r.pelvis.rotation.set(.06*landing,twist*.22+hipTurn,hipRoll*.36+.038*sway);
+  r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean-gait.lean*.68+.1*flourish,
+    .11*(1-seat)+twist*.34-hipTurn,hipRoll*.44-.10*side*pulse-.061*sway-.1*gait.bank);
+  r.body.rotation.set(-.04-(finish?.3:.13)*strike+.016*idle+.11*brace-.19*flight-.1*seat+.1*flourish-gait.lean*.32,
+    twist*.44-hipTurn,.05*idle+.12*side*strike+hipRoll*.2);
   // The head leads the return, counter-rotating relative to the shoulders.
-  r.neck.rotation.set(.015*idle+.12*flight,-wind*.29+glance*.32,0);
+  r.neck.rotation.set(.015*idle+.12*flight+gait.lean*.71,-wind*.29+glance*.32+.76*hipTurn,.06*gait.bank);
   r.head.rotation.set(.09*strike-.12*recoil-.1*flourish+.09*seat+.27*link,
     -wind*.47-.08+glance*.68+.29*flourish+.37*link,-.08*side*strike+.09*glance);
   const rest=Math.max(stow,seat);
@@ -113,10 +93,11 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     l.shoulder.rotation.set(0,.12*s*brace,s*(.05+.3*pulse+.07*liftOff));
     const reach=i?(rising?.82:thrust?1.28:1.15)*strike-1.2*anticipation:-.68*strike;
     const raise=i?.8*flourish+1.86*overhead:-.18*flourish;
-    l.arm.rotation.set(mix(.06+.025*idle+.74*brace+.23*step*s+reach+raise-.22*air-.61*slip,.05+.32*seat,rest),
+    const pump=(i?.16+.09*run:.32+.27*run)*step*s;
+    l.arm.rotation.set(mix(.06+.025*idle+.74*brace-pump-.18*run+reach+raise-.22*air-.61*slip,.05+.32*seat,rest),
       mix(s*(.08+.65*brace)+lead*(strike*.48+swing*.56),s*.08,rest),
       s*mix(.23+.16*brace+.33*strike+.48*slip+.65*anticipation+(i?.42:.12)*flourish+(i?.1:.74)*flight,.19,rest));
-    l.elbow.rotation.x=mix(.24+.96*brace+(i?anticipation*2.6+(counter?.43:thrust?-.2:.19)*strike+.47*flourish:.5*strike),
+    l.elbow.rotation.x=mix(.24+.96*brace+.11*move+(i?.22:.67)*run+(i?anticipation*2.6+(counter?.43:thrust?-.2:.19)*strike+.47*flourish:.5*strike),
       .34+.84*seat,rest);
     l.twist.rotation.y=s*(.11+.64*brace+.3*strike+.4*seat);
     l.wrist.rotation.set(.04+.12*brace+.15*seat,.1*s,s*(.18*pulse-.06+.13*flourish));
@@ -133,7 +114,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     l.thumb.rotation.y=s*(.12+.6*open);
     const flare=pulse*(dash?.28:finish?.32:.15)+liftOff*.53+.23*flourish;
     const flap=stroke*(1-s*bank*.13)-draw*.83;
-    l.wing.rotation.set(-.04-.3*flare-.88*fold-.32*draw+.34*stroke,s*(.04+.21*flare-.29*fold-.43*drive-.39*overhead)+.31*chase*swing,
+    l.wing.rotation.set(-.04-.3*flare-.88*fold-.32*draw+.34*stroke-.19*run,s*(.04+.21*flare-.29*fold-.43*drive-.39*overhead-.21*run)+.31*chase*swing,
       s*(-.095+flare+.035*idle-.25*fold+.38*flap)+.12*swing);
     l.spar.rotation.z=s*(.04*idle+flare*.42-.09*fold+.25*flap);
     l.spar.rotation.x=-.23*drive;
@@ -147,7 +128,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     const lift=(i?air*.63:air*.26)+anticipation*.45*lead+flight*mix(.29,.72,inside);
     const z=-s*(.14+.2*strike+.13*flourish)-air*.3+flight*mix(.53,-.46,inside);
     const foot=v(s*mix(.45+.12*brace+.1*flourish+.3*slip,.35,seat),.414+lift,mix(z,-.88,seat));
-    footfall(r,l,i,foot,lift);
+    footfall(r,l,i,foot,lift,move);
     l.skirt.rotation.x=l.leg.rotation.x*.63;
     l.skirt.rotation.z=s*(.08+Math.abs(l.leg.rotation.x)*.22);
   }
@@ -158,6 +139,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   const y=-.68+1.58*brace+(rising?1.76:finish?.33:.68)*strike+4.1*anticipation;
   const z=-.24-.36*brace-(thrust?3:1.25)*strike;
   const blade=v(x,y,z)
+    .lerp(v(.79,-.39,1.32),.32*move+.68*run)
     .lerp(v(.25,1,.16),overhead)
     .lerp(v(.19,-1,-1.65),dive?strike:0)
     .lerp(v(-side*1.47,-1.24,-1.74),switching?strike:0)

@@ -1,4 +1,4 @@
-import {angleDelta,ease} from './motion.js';
+import {angleDelta,ease,pilotPace} from './motion.js';
 
 export const PORT=48, LINE=8.4, ALERT_MS=1150;
 const reach=3.85;
@@ -111,8 +111,9 @@ function advancePilot(h,r,ms,yaw){
   r.heading=yaw;
   const sprinting=r.keys.has('ShiftLeft')||r.keys.has('ShiftRight');
   const boost=clamp(r.sprint+(sprinting?ms:-ms)/440,0,1);
-  const run=2.3+2.7*ease(r.travel+ms*.5,1500,2500);
-  const pace=run+(8.4-run)*ease((r.sprint+boost)*.5);
+  const {walk,run,sprint}=pilotPace;
+  const base=walk+(run-walk)*ease(r.travel+ms*.5,1500,2500);
+  const pace=base+(sprint-base)*ease((r.sprint+boost)*.5);
   const x=h.x,z=h.z;
   move(h,r.obstacles,'x',Math.sin(yaw)*pace*ms*.001);
   move(h,r.obstacles,'z',-Math.cos(yaw)*pace*ms*.001);

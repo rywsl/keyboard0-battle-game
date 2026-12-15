@@ -3,6 +3,16 @@
 export const RAIL={board:2200,ride:5000,brake:3100,length:48,z:4.25,floor:.43,seatZ:.36};
 export const INTRO_MS=1500;
 
+// The simulation and the gait blend share the same speed thresholds (m/s).
+// Enemy indices follow the station roster; pursuit timings are in seconds.
+export const pilotPace={walk:2.3,run:5,sprint:8.4};
+export const crewPaces=[
+  {walk:2.3,run:4.65,hold:.32,full:.8},
+  {walk:1.65,run:2.86,hold:.48,full:1.14},
+  {walk:1.78,run:2.95,hold:.56,full:1.36},
+  {walk:1.78,run:3.16,hold:.64,full:1.45}
+];
+
 // Real milliseconds since execution. Both the mixer and the rig use these
 // same beats. Side vents blow first on the Regent, then its reactor.
 export const guardWreck={duration:800,breach:145,blasts:[

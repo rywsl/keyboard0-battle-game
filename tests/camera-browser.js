@@ -10,12 +10,12 @@ async page=>{
     const direction=w.camera.position.clone(),dt=16,deg=180/Math.PI;
     const round=x=>Math.round(x*10)/10;
     w.pipeline.render=()=>{};
-    function run(station,targets,{kill=false,wait=false,guardHp}={}){
+    function run(station,targets,{kill=false,wait=false,guardHp,screened=false}={}){
       g.reset(station);g.start(station);
       // A cross-target riposte can concentrate three finishing hits on
       // one guard. Keep the swap sequence non-lethal to test the 30° cap.
       if(guardHp)for(const b of g.bots)b.hp=b.maxHP=guardHp;
-      if(kill)g.bots[0].hp=1;
+      if(kill)g.bots[targets[0]].hp=1;
       let sent=0,buffered=false,rest=0,holding=0;
       let last=0,travel=0,maxYaw=0,maxStep=0,insert=0;
       const moves=new Set();
@@ -60,7 +60,10 @@ async page=>{
       if(kill&&station)check(g.mode==='return'&&insert>90,'missing final portrait');
       else{
         check(rest>1150&&last<3,'did not release to wide: '+JSON.stringify({station,targets,wait,kill,last,rest,moves:[...moves]}));
-        if(kill)check(buffered&&insert>45&&insert<60,'missing buffered execution');
+        if(kill){
+          check(buffered,'next word did not buffer');
+          check(screened?insert>30&&insert<45:insert>45&&insert<60,'wrong execution angle '+insert);
+        }
       }
       return {words:g.completed,moves:[...moves],maxYaw:round(maxYaw),maxStep:round(maxStep),
         travel:Math.round(travel),insert:round(insert)};
@@ -68,7 +71,10 @@ async page=>{
     const report={
       ability:run(0,[0]),energy:run(0,[1]),swap:run(0,[0,1,2,0,1,2],{guardHp:300}),
       boss:run(1,Array(12).fill(0)),slow:run(0,[0],{wait:true}),
-      buffered:run(0,[0,1],{kill:true}),salute:run(1,[0],{kill:true})
+      // With slower pursuit, the carrier screens the copper guard from
+      // the wide insert. Killing the carrier first leaves a clear lane.
+      screened:run(0,[0,1],{kill:true,screened:true}),
+      buffered:run(0,[2,1],{kill:true}),salute:run(1,[0],{kill:true})
     };
     check(report.swap.moves.length>=5,'too few moves in actual combat');
     check(report.energy.travel<70&&report.swap.travel<180&&report.boss.travel<230,

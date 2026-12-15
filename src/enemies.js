@@ -3,6 +3,8 @@ import {enemyFinish} from './actors/surfaces.js';
 import {foundry} from './actors/foundry.js';
 import {regent} from './actors/regent.js';
 import {footfall,reachGuard} from './actors/pose.js';
+import {weightShift} from './actors/gait.js';
+import {ease} from './motion.js';
 
 export function foe(parent,id){
   const r=id===0||id===2?foundry(parent,id===2):regent(parent,id===3);
@@ -24,18 +26,27 @@ export function foe(parent,id){
   return r;
 }
 
-export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1}){
+export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1,carry=0}){
   const slam=move==='quake'||move==='rupture'||move==='leap',chop=slam||move==='rift';
   const wing=move==='wing'||move==='surge'||move==='sweep',aim=move==='pulse'||move==='ray';
-  const run=(f.gait?.amount??0)*(1-wind)*(1-attack)*(1-recoil);
-  const step=run*Math.sin(f.gait?.phase??0);
-  const turn=(move==='sweep'?side*.94*(attack-wind):0)+.21*step-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
+  const hover=ease(f.root.position.y,0,.45);
+  const gait=weightShift(f,(1-attack)*(1-recoil)*(1-hover));
+  const {run,sway}=gait;
+  const heavy=f.id===2||f.id===3;
+  // Keep walking during the windup, but free the upper body for the strike
+  // or the crate. A hovering rig trails a leg instead of pedalling in air.
+  const free=(1-wind)*(1-carry),step=gait.step*free;
+  const hipTurn=gait.step*(heavy?.095:.14);
+  const track=f.lead??0;
+  const turn=(move==='sweep'?side*.94*(attack-wind):0)-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
   const knight=!!f.waist;
-  f.pelvis.position.y=f.rest-.025-.082*Math.abs(step)-(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
-  f.pelvis.rotation.y=-turn*.16;
-  if(f.waist)f.waist.rotation.y=-turn*.33;
-  f.body.rotation.set(-.04-.14*run-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),-turn*(knight?.51:.84)+.04*wobble,.03*wobble-.08*wind-.068*step);
-  f.head.rotation.set(-.035+.08*wind,turn*.51,-.04*wobble);
+  f.pelvis.position.x=(heavy?.098:.071)*sway;
+  f.pelvis.position.y=f.rest-.025-gait.drop-(heavy?.054:.02)*gait.move-(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
+  f.pelvis.rotation.set(0,-turn*.16+hipTurn,.037*sway);
+  if(f.waist)f.waist.rotation.y=-turn*.33-hipTurn;
+  f.body.rotation.set(-.04-gait.lean*free-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),
+    -turn*(knight?.51:.84)+.04*wobble-(knight?0:hipTurn)-.13*step-.36*track,.03*wobble-.08*wind-.068*sway-.085*gait.bank);
+  f.head.rotation.set(-.035+.08*wind+.66*gait.lean*free,turn*.51+.1*step-.64*track,-.04*wobble+.062*gait.bank);
   if(f.lantern)f.lantern.rotation.z=.084*wobble+.46*attack-.18*wind;
   f.limbs.forEach((l,i)=>{
     const s=i*2-1;
@@ -43,9 +54,10 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
     const lift=slam||lead&&chop;
     const fan=wing&&(lead||move==='surge');
     l.shoulder.rotation.z=s*(.033*wobble+.16*wind);
-    l.arm.rotation.set(-.09+.035*wobble+.29*step*s+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
+    const pump=(heavy?.21+.14*run:.31+.2*run)*step*s;
+    l.arm.rotation.set(-.09+.035*wobble-pump+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
       s*(.08+wind*.22),s*((knight?.11:.045)+(lead?.49:.11)*wind+.11*attack));
-    l.elbow.rotation.set(.21+(lead?1.12*wind-.10*attack:.4*wind+.51*attack),0,0);
+    l.elbow.rotation.set(.21+(heavy?.24:.46)*run*free+(lead?1.12*wind-.10*attack:.4*wind+.51*attack),0,0);
     l.wrist.rotation.set(0,0,s*(.08*wobble-.18*attack));
     if(lift){
       l.arm.rotation.x+=3.06*wind;
@@ -71,7 +83,9 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
     if(l.tool)l.tool.rotation.y=clock*2+attack*7;
     if(l.cape)l.cape.rotation.set(-.06-.22*attack+.04*wobble,.08*wind,.03*wobble);
     const y=knight?42:30,x=knight?80:65;
-    footfall(f,l,i,new Vector3(s*(x*f.scale+wind*.042),y*f.scale,s*(.08-side*(move==='thrust'?.39:.11)*attack)),0);
+    const tuck=hover*(i?.43:.18);
+    const z=s*(.08-side*(move==='thrust'?.39:.11)*attack)+(i?-.32:.49)*hover;
+    footfall(f,l,i,new Vector3(s*(x*f.scale+wind*.042),y*f.scale+tuck,z),tuck,gait.move);
   });
   f.rays?.forEach((ray,j)=>{
     const s=j<5?-1:1;

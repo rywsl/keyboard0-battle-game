@@ -249,12 +249,21 @@ export class World {
       root.position.copy(base);
       const aim=a?.miss??this.hero.root.position;
       const toward=Math.atan2(aim.x-root.position.x,aim.z-root.position.z);
-      const yaw=b.job?toward+angleDelta(b.job.yaw,toward)*working:toward;
+      const skid=Math.hypot(b.kickX,b.kickZ);
+      // Lead a flanking run with the hips, not a full-speed sideways shuffle.
+      // The chest and optics keep tracking the target until the feet square up.
+      let lead=0;
+      if(!b.job&&!w&&f.gait&&skid<1&&ms>0){
+        const last=f.gait.previous;
+        const crossSpeed=((base.x-last.x)*Math.cos(toward)-(base.z-last.z)*Math.sin(toward))*1000/ms;
+        lead=.91*Math.tanh(crossSpeed*.49)*(1-prep)*(1-attack);
+      }
+      f.lead=this.snap?0:lerp(f.lead??0,lead,1-Math.exp(-ms*.009));
+      const yaw=b.job?toward+angleDelta(b.job.yaw,toward)*working:toward+f.lead;
       if(!w)root.rotation.y+=angleDelta(yaw,root.rotation.y)*(this.snap?1:1-Math.exp(-ms*.023));
       root.rotation.x=-.16*recoil+attack*.2+(move==='leap'?.32*attack:0);
       root.rotation.z=(cross?.24:move==='thrust'?.11:0)*side*(prep-attack);
-      const skid=Math.hypot(b.kickX,b.kickZ);
-      stride(f,ms,this.snap||!!w||skid>3);
+      stride(f,ms,this.snap||!!w||skid>3||base.y>.05);
       if(!this.reduced&&skid>4&&t-(f.skidAt??-Infinity)>60&&b.hp){
         f.skidAt=t;
         for(const l of f.limbs)this.particles.burst(local(l.ankle).setY(.14),t,0xffc078,3,.56);
@@ -263,7 +272,7 @@ export class World {
       const guard=guarding?local(this.hero.limbs[0].wrist,0,0,-.12):local(this.hero.body,0,0,-.13);
       if(a?.miss)guard.set(aim.x,1.75,aim.z);
       if(slam&&!guarding)guard.y=.18;
-      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side});
+      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,carry:(b.job?.carry??0)*working});
       if(b.job&&working)this.workPose(f,b.job,working,wobble);
       if(w)wreckPose(f,g.fxTime,this.pyro,this.reduced,this.red);
       if(isThreat(b,t)){
@@ -385,7 +394,7 @@ export class World {
     const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
     root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight-.44*beat.dive*pulse-.17*beat.chase*beat.cut;
     root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21+.31*beat.chase*beat.swing-.54*side*slip;
-    stride(r,ms,this.snap||flight>.08||descent>0||g.mode==='dead');
+    stride(r,ms,this.snap||flight>.08||descent>0||g.mode==='dead'||Math.hypot(g.hero.kickX,g.hero.kickZ)>3);
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
     const progress=deviceProgress(g.roam);
