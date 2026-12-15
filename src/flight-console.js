@@ -26,7 +26,7 @@ const glass=/* glsl */`
     c+=vec3(.009,.024,.029)*st.y*st.y+ice*(flare*.048+.016*top+scan*(.008+.032*hover));
     c+=gold*(.009+.017*hover)*exp(-12.*st.x);
     c*=.965+.035*sin(st.y*196.);
-    c*=.94-.52*exp(-6.*abs(st.x-.5));
+    c*=.91-.7*exp(-10.*pow(abs(st.x-.5),1.75));
     vec4 glyph=texture2D(ink,st);
     c=mix(c,glyph.rgb*(2.45+hover*.65),glyph.a);
     c+=press*.34*ice;
@@ -44,7 +44,7 @@ export class FlightConsole {
     canvas.width=1024;canvas.height=208;
     const ctx=canvas.getContext('2d');
     ctx.fillStyle='#fff5dc';ctx.textAlign='center';
-    ctx.font='400 61px "Microsoft YaHei",sans-serif';ctx.letterSpacing='21px';
+    ctx.font='400 66px "Microsoft YaHei",sans-serif';ctx.letterSpacing='21px';
     ctx.fillText(button.textContent,525,125);
     ctx.strokeStyle=ctx.fillStyle='#ffce87';ctx.lineWidth=3;
     const shape=(...p)=>{ctx.beginPath();for(let i=0;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.stroke();};
@@ -57,10 +57,10 @@ export class FlightConsole {
     const ink=new T.CanvasTexture(canvas);ink.colorSpace=T.SRGBColorSpace;
     this.u={sceneColor:{value:null},ink:{value:ink},resolution:{value:new T.Vector2()},
       clock:{value:0},hover:{value:0},press:{value:0},hotspot:{value:new T.Vector2(.5,.5)}};
-    // Both profiles share vertices: the short corner bevels travel inwards
-    // to form a lozenge. UVs stay fixed in panel space, including its text.
+    // Unfold the four clipped corners into a rectangular glass screen.
+    // The side midpoints and centre UV stay fixed throughout the transition.
     const outline=[[-2.46,0],[-2.12,-.42],[0,-.42],[2.12,-.42],[2.46,0],[2.12,.42],[0,.42],[-2.12,.42]];
-    const target=[[-2.46,0],[-1.26,-.33],[0,-.66],[1.26,-.33],[2.46,0],[1.26,.33],[0,.66],[-1.26,.33]];
+    const target=[[-2.46,0],[-2.46,-.46],[0,-.46],[2.46,-.46],[2.46,0],[2.46,.46],[0,.46],[-2.46,.46]];
     const add=(geo,mat,z)=>{
       const mesh=new T.Mesh(geo,mat);mesh.position.z=z;
       this.deck.add(mesh);return mesh;
@@ -81,7 +81,7 @@ export class FlightConsole {
     this.morph=t=>{
       const bevel=frame.attributes.position,screen=face.attributes.position;
       for(let i=0;i<8;i++){
-        const x=T.MathUtils.lerp(outline[i][0],target[i][0],t)*(1+t*.07);
+        const x=T.MathUtils.lerp(outline[i][0],target[i][0],t)*(1+t*.023);
         const y=T.MathUtils.lerp(outline[i][1],target[i][1],t);
         bevel.setXYZ(i,x*1.02,y*1.07,-.13);
         bevel.setXYZ(i+8,x*1.02,y*1.07,-.03);
@@ -104,8 +104,8 @@ export class FlightConsole {
     `}),0);
     this.edge=new T.MeshBasicMaterial({color:0xe9c485});
     for(const sign of [-1,1]){
-      const stud=add(new T.BoxGeometry(.085,.085,.052),this.edge,.02);
-      stud.rotation.z=Math.PI/4;stud.position.x=sign*2.88;
+      const stud=add(new T.BoxGeometry(.056,.056,.052),this.edge,.02);
+      stud.rotation.z=Math.PI/4;stud.position.x=sign*2.73;
     }
     const sun=new T.DirectionalLight(0xffedd4,4);
     sun.position.set(-1,2,2);
@@ -138,8 +138,8 @@ export class FlightConsole {
     const tilt=reduced?0:u.hover.value;
     // Tip along the upper-left diagonal, not a 45 degree text rotation.
     // YXZ keeps the long axis level as the upper face tips away.
-    d.rotation.set((-.36+(p.y-.5)*.1)*tilt,-(.23+(p.x-.5)*.09)*tilt,0,'YXZ');
-    d.scale.setScalar(this.size*(1-.05*u.press.value));
+    d.rotation.set((-.15+(p.y-.5)*.069)*tilt,-(.08+(p.x-.5)*.07)*tilt,0,'YXZ');
+    d.scale.setScalar(this.size*(1-.038*u.press.value));
     if(this.previous==null||Math.abs(this.previous-tilt)>.0001){
       this.morph(tilt);
       this.previous=tilt;
