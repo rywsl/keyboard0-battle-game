@@ -20,7 +20,7 @@ const hudBounds=[q('.stage'),q('.armor')];
 const actionLabel=q('.action');
 const text=(node,value)=>{const s=String(value);if(node.textContent!==s)node.textContent=s;};
 const clamp=(x,min,max)=>Math.max(min,Math.min(x,max));
-let last=performance.now(),lastHUD='',lastSlot=null;
+let last=performance.now(),lastHUD='',lastSlot=null,retryAt=0;
 function place(el,x,y){
   el.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0)';
 }
@@ -55,6 +55,8 @@ function reset(){
 function dispatch(){
   for(const e of game.events){
     if(e.type==='reset')reset();
+    // The combat clock freezes on the lethal hit, but the HUD keeps drawing.
+    if(e.type==='dead')retryAt=performance.now()+1500;
     world.event(e,game);
     sound.event(e);
     if(e.type==='damage')flash(q('.wound'),[{opacity:1},{opacity:0}],375);
@@ -81,7 +83,8 @@ function dispatch(){
 }
 function updateStatus(){
   const {mode,life,at,perfect,lock,slot,open,previous}=game;
-  const signature=[mode,game.barrier,game.scanned,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
+  const waiting=mode==='dead'&&performance.now()<retryAt;
+  const signature=[mode,waiting,game.barrier,game.scanned,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
     previous?.t,game.bots.map(b=>[b.hp,b.blocked,b.armored,!!b.attack?.miss,b.strike,isThreat(b,game.time)]).join()].join('|');
   if(signature===lastHUD)return;
   lastHUD=signature;
@@ -91,15 +94,15 @@ function updateStatus(){
   const roaming=mode==='explore'||paused&&game.resumeMode==='explore';
   pause.hidden=mode!=='battle'&&!roaming&&!paused;
   q('.navigation').hidden=mode!=='explore'&&mode!=='alert';
-  q('.enemies').hidden=roaming||mode==='alert';
-  q('.crown').hidden=!game.station||roaming||mode==='alert';
+  q('.enemies').hidden=roaming||mode==='alert'||mode==='dead';
+  q('.crown').hidden=!game.station||q('.enemies').hidden;
   text(q('.shield'),game.barrier?'护盾 '+game.barrier:'');
   pause.setAttribute('aria-label',paused?'继续':'暂停');
   pause.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M8 5v14M16 5v14');
   q('.overlay').hidden=!paused&&mode!=='dead';
   text(q('.overlay'),paused?'暂停':'机体损毁');
-  start.hidden=!['idle','intro','dead','won'].includes(mode);
-  start.disabled=mode==='intro';
+  start.hidden=waiting||!['idle','intro','dead','won'].includes(mode);
+  start.disabled=waiting||mode==='intro';
   text(start,mode==='won'?(game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始游戏');
   text(q('.armor b'),life);
   q('.armor div').setAttribute('aria-valuenow',life);
@@ -294,7 +297,7 @@ function run(){
   sound.unlock();
   if(!ready){startRequested=true;return;}
   if(game.mode==='won')game.depart();
-  else if(game.mode==='dead')game.start();
+  else if(game.mode==='dead'&&!start.disabled)game.start();
   else if(game.mode==='idle'){
     revealScene();
     last=performance.now();

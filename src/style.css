@@ -66,7 +66,12 @@ canvas,.poster,.edge,.wound,.overlay{position:absolute;inset:0;width:100%;height
 .outcome span{display:block;font-size:clamp(13px,2.4vmin,24px);font-weight:700;letter-spacing:.18em}
 .damage{font-size:clamp(22px,4.9vmin,56px)}
 .overlay{background:#041325a6;display:grid;place-items:center;font-weight:700;font-size:clamp(24px,4.1vmin,50px);letter-spacing:.2em}
-[data-mode=dead] .overlay{color:#ffb59b;background:linear-gradient(transparent,#34081560 75%,transparent)}
+[data-mode=dead] .overlay{color:#ffb59b;text-shadow:0 2px 10px #160408;background:linear-gradient(transparent,#34081560 75%,transparent)}
+[data-mode=dead] :is(.outcome,.damage){display:none}
+@media(prefers-reduced-motion:no-preference){
+ [data-mode=dead] [data-start]{animation:retry-in .36s ease-out}
+}
+@keyframes retry-in{from{opacity:0}to{opacity:1}}
 .prompt{position:absolute;bottom:4.5%;left:50%;translate:-50% 0;text-align:center;white-space:nowrap}
 .prompt strong,.prompt small,.pace{display:none}
 :is([data-mode=battle],[data-mode=return]) .prompt :is(strong,small){display:block}
