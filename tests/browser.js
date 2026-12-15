@@ -40,6 +40,7 @@ async page=>{
     window.railTest={media:[],contacts:[],cinematics:0,actions:[],frames:[],last:0};
     const native=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){
+      if(this instanceof HTMLVideoElement)return native.call(this);
       const id=new URL(this.src).pathname.split('/').pop();
       if(this.volume!==.32)throw Error('reading volume '+this.volume);
       railTest.media.push([id,'play']);

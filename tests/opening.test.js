@@ -70,7 +70,21 @@ test('continuous tilt clears the return gate and lands on the exact combat lens'
   }
 });
 
-test('first sky frame primes only live meshes in HDR and restores culling and render target',()=>{
+test('live lens follows centered object-fit cover on both axes for a non-native viewport',()=>{
+  for(const [viewport,film] of [[21/9,2],[1.24,4/3],[1.42,4/3],[1.6,16/10],[1.73,16/9]]){
+    const capture=new PerspectiveCamera(45,film),live=new PerspectiveCamera(45,viewport);
+    openingCamera(capture,0,2.7);
+    openingCamera(live,0,2.7,0,film);
+    const scale=Math.max(1,viewport/film);
+    for(const p of [new Vector3(-13,41,-45),new Vector3(9,35,-36),new Vector3(15,38,-12)]){
+      const a=p.clone().project(capture),b=p.clone().project(live);
+      assert.ok(Math.abs(a.x*scale*film-b.x*viewport)<1e-6);
+      assert.ok(Math.abs(a.y*scale-b.y)<1e-6);
+    }
+  }
+});
+
+test('first sky frame primes only live meshes in HDR and restores culling and render target',async()=>{
   const scene=new Scene(),camera=new PerspectiveCamera();
   const material=new MeshPhysicalMaterial();
   const a=new Mesh(undefined,material),b=new Mesh(undefined,material);
@@ -85,7 +99,7 @@ test('first sky frame primes only live meshes in HDR and restores culling and re
     renderer:{
       getRenderTarget:()=>target,
       setRenderTarget:t=>{target=t;},
-      compile(mesh,cam,world){
+      async compileAsync(mesh,cam,world){
         assert.equal(target,hdr);
         assert.equal(cam,camera);assert.equal(world,scene);
         assert.equal(mesh.material,material);
@@ -100,13 +114,16 @@ test('first sky frame primes only live meshes in HDR and restores culling and re
       assert.ok(!off.visible&&boss.frustumCulled);
     }
   });
+  const compiling=pipeline.compileOpening();
+  assert.equal(target,previous);
+  await compiling;
   pipeline.primeOpening(16);
   assert.equal(compiles,1);assert.equal(draws,1);
   assert.ok(a.frustumCulled&&b.frustumCulled&&!effect.frustumCulled);
   pipeline.render=()=>{throw Error('draw');};
   assert.throws(()=>pipeline.primeOpening(16),/draw/);
   assert.ok(a.frustumCulled&&b.frustumCulled&&!effect.frustumCulled);
-  pipeline.renderer.compile=()=>{throw Error('compile');};
-  assert.throws(()=>pipeline.primeOpening(16),/compile/);
+  pipeline.renderer.compileAsync=async()=>{throw Error('compile');};
+  await assert.rejects(pipeline.compileOpening(),/compile/);
   assert.equal(target,previous);
 });

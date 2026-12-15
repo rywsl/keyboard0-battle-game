@@ -3,6 +3,7 @@ import {devices,deviceProgress,LINE} from './exploration.js';
 import {furnace,summit} from './forge-route.js';
 import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
+import {TitleReel,nextFrame} from './title-reel.js';
 import {World} from './world.js';
 import {Sound} from './sound.js';
 import {groupsFor} from './syllables.js';
@@ -287,7 +288,9 @@ function sync(){
   return delta;
 }
 function draw(){
-  if(document.hidden||game.mode==='idle'&&!world.snap&&performance.now()-last<32){
+  // Match the reel on 60 Hz displays instead of immediately halving its
+  // cadence. Keep the quiet title capped on high-refresh displays.
+  if(document.hidden||game.mode==='idle'&&!world.snap&&performance.now()-last<(world.reduced?32:14)){
     requestAnimationFrame(draw);return;
   }
   const dt=sync();
@@ -302,7 +305,6 @@ function run(){
   if(game.mode==='won')game.depart();
   else if(game.mode==='dead'&&!start.disabled)game.start();
   else if(game.mode==='idle'){
-    revealScene();
     last=performance.now();
     game.start(0,{intro:!world.reduced,exploration:true});
   }
@@ -365,30 +367,20 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('resize',()=>world?.resize());
 
-function revealScene(){
-  const poster=q('.poster');
-  if(!poster||poster.getAnimations().length)return;
-  if(world.reduced){poster.remove();return;}
-  const fade=poster.animate([{opacity:1},{opacity:0}],{duration:160,easing:'ease-out',fill:'forwards'});
-  fade.onfinish=()=>poster.remove();
-}
-
-// Paint the still before resolving title/HUD fonts, then let the interactive
-// title paint before the synchronous scene build and shader warm-up.
-const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 async function boot(){
+  const reel=new TitleReel(q('.poster'));
   await nextFrame();
-  await nextFrame();
+  const playing=reel.start();
   field.dataset.mode='idle';
+  await playing;
+  await nextFrame();
   await nextFrame();
   world=new World(q('canvas'));
   world.pipeline.grade.panel=new FlightConsole(start);
-  await world.opening.ready;
+  await Promise.all([world.opening.ready,world.pipeline.compileOpening()]);
   dispatch();
   world.update(game,0);
-  await nextFrame();
-  field.classList.add('live');
-  revealScene();
+  await reel.reveal(world,game,field);
   ready=true;
   last=performance.now();
   updateStatus();

@@ -12,6 +12,16 @@ for(const path of files){
   assert.equal(response.status,200,path);
   if(path==='sky.png')assert.equal(response.headers.get('content-type'),'image/png');
   if(path.endsWith('.webp'))assert.equal(response.headers.get('content-type'),'image/webp');
+  if(path.endsWith('.mp4')){
+    assert.equal(response.headers.get('content-type'),'video/mp4');
+    assert.equal(response.headers.get('accept-ranges'),'bytes');
+    const partial=await fetch(new URL(path,base),{headers:{Range:'bytes=4-7'}});
+    assert.equal(partial.status,206);
+    assert.equal(partial.headers.get('content-range'),'bytes 4-7/'+response.headers.get('content-length'));
+    assert.equal(await partial.text(),'ftyp');
+    const size=Number(response.headers.get('content-length'));
+    assert.equal((await fetch(new URL(path,base),{headers:{Range:'bytes='+size+'-'}})).status,416);
+  }
   const actual=Buffer.from(await response.arrayBuffer());
   if(path.endsWith('.bank'))assert.deepEqual(actual,await readFile(new URL('../assets/'+path,import.meta.url)));
   if(path==='LICENSE.txt')assert.deepEqual(actual,await readFile(new URL('../LICENSE',import.meta.url)));

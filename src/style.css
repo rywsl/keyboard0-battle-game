@@ -4,7 +4,9 @@ body{margin:0;background:#081629;color:#f2fbff;font:500 16px/1.3 "Segoe UI","Mic
 .field{position:relative;width:100vw;height:100dvh;overflow:hidden;isolation:isolate;user-select:none;--ice:#84faff;--glow:#7efbff}
 canvas,.poster,.edge,.wound,.overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .poster{background:linear-gradient(#020e26,#003467 48%,#147fa3 71%,#142b42)}
-.poster img{display:block;width:100%;height:100%;object-fit:cover}
+.poster img,.poster video{display:block;width:100%;height:100%;object-fit:cover}
+.poster video{position:absolute;inset:0;opacity:0}
+.poster video.playing{opacity:1}
 [data-mode=cover] > :not(.poster,.edge){display:none!important}
 .edge{background:linear-gradient(#040815b0,transparent 21%,transparent 68%,#010919e8 100%),radial-gradient(ellipse at 50% 40%,transparent 48%,#01081369)}
 :is([data-mode=return],[data-mode=won],[data-mode=depart]) .crown,
@@ -131,7 +133,7 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
  width:min(27.4vw,45vh);aspect-ratio:5;letter-spacing:.34em;color:#fff4d9;
  font:400 clamp(13px,2.5vh,32px) "Microsoft YaHei",sans-serif;
  background:#10223155;border-color:#d5b57c;border-radius:0}
-.live:is([data-mode=idle],[data-mode=intro]) [data-start]{opacity:0}
+.live:is([data-mode=idle],[data-mode=intro]) [data-start]{opacity:0;transition:opacity .12s ease-out}
 [data-mode=idle] .port{position:absolute;bottom:6%;left:5%;right:13%;display:flex;align-items:center;gap:1em;color:#e6cb94;font:500 12px "Segoe UI";letter-spacing:.25em}
 .port:before{content:"✧";font-size:22px}
 .port:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#c5986075,transparent)}

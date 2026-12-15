@@ -142,12 +142,21 @@ export class Opening {
     if(!reduced)this.clock+=ms*.001;
     this.root.position.z=portZ;
     this.fly(this.clock);
-    const {skyPitch,skyFov}=cruise?{skyPitch:.24,skyFov:52}:openingCamera(cam,elapsed/INTRO_MS,this.clock,portZ);
+    // Resolve the recorded crop gently after the dissolve. On a queued
+    // start the physical lens must be back in control before the dive.
+    let aperture=cam.aspect;
+    if(this.cover){
+      const {aspect,start}=this.cover;
+      const release=Math.max(ease(this.clock-start,.16,1.32),ease(elapsed/INTRO_MS,0,.5));
+      aperture=aspect+(cam.aspect-aspect)*release;
+      if(release===1)this.cover=null;
+    }
+    const {skyPitch,skyFov}=cruise?{skyPitch:.24,skyFov:52}:openingCamera(cam,elapsed/INTRO_MS,this.clock,portZ,aperture);
     const u=this.sky;
     u.basis.value.set(Math.sin(skyPitch),-Math.cos(skyPitch),Math.tan(skyFov*Math.PI/360));
-    const scale=Math.min(1,cam.aspect/1.5);
-    u.framing.value.set(.5+.15*(1-scale),.365,.46*scale/cam.aspect,.71*scale/cam.aspect);
-    this.root.scale.x=.85+.15*ease(cam.aspect,.14,1.15);
+    const scale=Math.min(1,aperture/1.5);
+    u.framing.value.set(.5+.15*(1-scale),.365,.46*scale/aperture,.71*scale/aperture);
+    this.root.scale.x=.85+.15*ease(aperture,.14,1.15);
     u.clock.value=this.clock;
     // Wide portrait lenses still see a sliver above the tunnel at landing.
     u.amount.value=u.sky.value?1-.66*ease(elapsed/INTRO_MS,.6,.98):0;

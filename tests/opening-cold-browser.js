@@ -28,8 +28,16 @@ async page=>{
     document.addEventListener('click',e=>{
       if(!e.target.matches('[data-start]'))return;
       const field=document.querySelector('.field');
-      let last=log.start=performance.now();
-      active=true;
+      const requested=performance.now();
+      let last;
+      const intro=()=>{
+        if(field.dataset.mode!=='intro'||active)return;
+        observer.disconnect();
+        last=log.start=performance.now();
+        log.queued=Math.round(last-requested);
+        active=true;
+        requestAnimationFrame(sample);
+      };
       function sample(){
         const t=performance.now();
         log.frames.push(t-last);last=t;
@@ -38,7 +46,11 @@ async page=>{
           log.elapsed=Math.round(t-log.start);
         }else requestAnimationFrame(sample);
       }
-      requestAnimationFrame(sample);
+      // An early click may precede WebGL construction. Report this time
+      // separately and measure resources for the actual visible descent.
+      const observer=new MutationObserver(intro);
+      observer.observe(field,{attributes:true,attributeFilter:['data-mode']});
+      intro();
     });
   });
   const run=async(width,height)=>{
@@ -59,7 +71,7 @@ async page=>{
     });
   };
   await page.emulateMedia({reducedMotion:'no-preference'});
-  const results=[await run(1280,720),await run(1280,720),await run(390,844)];
+  const results=[await run(1280,720),await run(1280,720),await run(1440,900)];
   for(const result of results){
     if(result.links.length||result.vaos||result.buffers||!result.armor.length||result.armor.some(p=>p.intro)){
       throw Error('Cold resources during tilt: '+JSON.stringify(result));

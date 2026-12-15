@@ -11,9 +11,9 @@ const radians=Math.PI/180;
 
 // Cruise around the port in world space. All offsets vanish along with
 // their derivatives before the control hand-off, whatever the launch time.
-export function openingCamera(cam,u,clock,portZ=0){
+export function openingCamera(cam,u,clock,portZ=0,aperture=cam.aspect){
   const settle=ease(u,0,1),drop=ease(u,.06,.97),tilt=ease(u,0,.68);
-  const skyPitch=.24,skyFov=mix(64,52,ease(cam.aspect,.62,1.55));
+  const skyPitch=.24,skyFov=mix(64,52,ease(aperture,.62,1.55));
   const p=cam.position;
   p.x=mix(-4+7*Math.sin(clock*.19),p.x,settle);
   p.y=mix(31+2.6*Math.sin(clock*.12),p.y,drop);
@@ -21,7 +21,11 @@ export function openingCamera(cam,u,clock,portZ=0){
   const pitch=mix(.145+.05*Math.sin(clock*.16),cam.rotation.x,tilt)
     -.9*ease(u,.03,.5)*(1-ease(u,.5,.99));
   cam.rotation.set(pitch,-.094*Math.cos(clock*.19)*(1-tilt),0,'YXZ');
-  cam.fov=mix(skyFov,cam.fov,settle);
+  // A cover video is centre-cropped, not stretched. Wider screens lose
+  // vertical FOV, narrower ones already crop horizontally in projection.
+  const fit=aperture>=cam.aspect?skyFov:
+    2*Math.atan(Math.tan(skyFov*radians*.5)*aperture/cam.aspect)/radians;
+  cam.fov=mix(fit,cam.fov,settle);
   cam.updateProjectionMatrix();cam.updateMatrixWorld();
   return {skyPitch,skyFov};
 }

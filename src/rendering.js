@@ -180,26 +180,30 @@ export class RenderPipeline {
     this.composer.addPass(new OutputPass());
   }
   resize(w,h){this.composer.setPixelRatio(this.renderer.getPixelRatio());this.composer.setSize(w,h);}
-  // The title faces away from the outpost. Submit its live meshes on that
-  // first frame anyway: clip space still hides them, but the real HDR, normal
-  // and velocity passes can build their programs, buffers and vertex arrays.
-  // Never reveal hidden rigs or the other station, even for this one frame.
-  primeOpening(ms){
+  // Start the costly variants while the decoder is showing the port.
+  // Poll parallel shader compilation rather than stalling GPU presentation
+  // at the first getProgramInfoLog. Match the HDR target, not the screen.
+  compileOpening(){
     const {scene,camera}=this.beauty;
-    const culled=[],metals=new Map();
+    const metals=new Map();
     scene.traverseVisible(o=>{
-      if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isSprite||o.isLine))culled.push(o);
       if(o.material?.isMeshStandardMaterial)metals.set(o.material,o);
     });
-    // Queue each expensive metal variant before the first draw has to wait
-    // for a link. Compiling against the screen would use a different shader.
     const target=this.renderer.getRenderTarget();
     try{
       this.renderer.setRenderTarget(this.composer.readBuffer);
-      for(const mesh of metals.values())this.renderer.compile(mesh,camera,scene);
+      return Promise.all([...metals.values()].map(mesh=>this.renderer.compileAsync(mesh,camera,scene)));
     }finally{
       this.renderer.setRenderTarget(target);
     }
+  }
+  // Pay for real buffers, VAOs, normal and velocity passes before descent.
+  // Never reveal hidden rigs or the other station, even for this one frame.
+  primeOpening(ms){
+    const {scene}=this.beauty,culled=[];
+    scene.traverseVisible(o=>{
+      if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isSprite||o.isLine))culled.push(o);
+    });
     try{
       for(const o of culled)o.frustumCulled=false;
       this.render(ms);

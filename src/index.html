@@ -12,14 +12,15 @@
 <body>
 <main class="field" data-mode="cover" aria-label="晶矿轨线">
   <canvas aria-label="矿轨战场"></canvas>
-  <picture class="poster" aria-hidden="true">
+  <div class="poster" aria-hidden="true">
+  <picture>
     <source media="(min-aspect-ratio: 19/10)" srcset="opening/wide.webp">
     <source media="(min-aspect-ratio: 17/10)" srcset="opening/desktop.webp">
     <source media="(min-aspect-ratio: 3/2)" srcset="opening/laptop.webp">
-    <source media="(min-aspect-ratio: 11/10)" srcset="opening/compact.webp">
-    <source media="(min-aspect-ratio: 5/8)" srcset="opening/tablet.webp">
-    <img src="opening/phone.webp" fetchpriority="high" decoding="sync" alt="">
+    <img src="opening/compact.webp" fetchpriority="high" decoding="sync" alt="">
   </picture>
+  <video muted playsinline preload="none" disablepictureinpicture></video>
+  </div>
   <div class="edge"></div>
   <header class="mast">
 <svg viewBox="-90 -61 180 122" stroke="currentColor" fill="none" stroke-width=".85">

@@ -27,7 +27,7 @@ npm run dev
 
 ## 怎么玩
 
-- 首页先显示开场机位的静帧，天空贴图加载、着色器预热和首帧绘制完成后，再用 160 ms 切换到实时场景。高架货列间歇双向通行，控制楼、雷达站、储罐和吊装架构成远景。悬停时玻璃屏的两端向内收齐。初始化期间只记一次开始请求，不提前计时。
+- 首页先用首帧铺底，预热期间播放同机位的 60 fps 无声实机短片。GPU 就绪后按视频当前进度对齐镜头、云层和列车，用 120 ms 过渡到实时场景，不等片尾。初始化期间只记一次开始请求，不提前计时。开启「减少动态效果」、视频不可用或自动播放受限时改用静帧。
 - 点击「开始游戏」从晶矿前哨出发。未聚焦按钮时，Enter 或空格也可开始。击破三名守卫后，才能乘矿车前往赤焰熔炉挑战首领。
 - 镜头用 1.5 秒从云层和矿塔之间俯下，沿矿轨跟到外港的机甲肩后。开场不接收或缓存字母。开启系统「减少动态效果」或死亡后重新挑战会跳过开场。
 - 两站都可以先自由探索。按住 **WASD** 先以 5 米/秒步行 1.5 秒，再用 1 秒加速到 6.5 米/秒的重型跑步；按住 **Shift** 可提速至 8.4 米/秒冲刺。停下后重新起步，或突然反向时，从步行开始。按住鼠标左键拖动转向。机甲上的按键提示在第一次移动后淡出。沿主轨直走约 6.6 秒抵达警戒线，也可以绕行两侧。
@@ -122,15 +122,16 @@ node tools/build-render-fixture.mjs
 
 本地服务器启动后可运行 `node tests/http.mjs`，核对构建文件、两份音频资源、全部语音与 HTTP 状态。
 
-在新开的 Edge 进程中测量首屏、模拟天空贴图延迟并核对静帧交接：
+在新开的 Edge 进程中测量首屏、模拟天空贴图延迟，核对视频与实时场景的交接及静帧回退：
 
 ```powershell
 npx --yes --package @playwright/cli playwright-cli -s=rail-cover open --browser=msedge about:blank
 npx --yes --package @playwright/cli playwright-cli -s=rail-cover run-code --filename tests/cover-browser.js
+npx --yes --package @playwright/cli playwright-cli -s=rail-cover run-code --filename tests/reel-browser.js
 npx --yes --package @playwright/cli playwright-cli -s=rail-cover close
 ```
 
-如果修改开场机位、天空或矿塔，先构建游戏及渲染测试页，再通过上述 Playwright CLI 会话执行 `run-code --filename tools/capture-opening.js`。脚本直接从场景画布导出 6 种画幅，不包含标题或按钮。重新运行 `npm run build` 发布到本地游戏。
+如果修改开场机位、天空或建筑，先构建游戏及渲染测试页，再通过上述 Playwright CLI 会话执行 `run-code --filename tools/capture-opening.js`。离线录制按两倍宽高渲染，用无损 PNG 序列导出 4 种桌面画幅到 `output/playwright`（需要数 GB 临时磁盘空间），不包含标题或按钮。运行 `node tools/encode-sky.mjs`（可追加 FFmpeg 可执行文件路径）同时生成 WebP 和无声 MP4。运行 `npm run build` 更新本地游戏。网页只选择一组匹配窗口比例的资源。
 
 首次启动性能需单独使用新浏览器进程，先不要打开游戏。该脚本自行打开首页，验证首屏已准备好装甲着色器、顶点缓冲和顶点数组，并记录俯冲期间的帧间隔：
 

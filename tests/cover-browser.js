@@ -6,10 +6,14 @@ async page=>{
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
     const log=window.coverTest={},now=()=>Math.round(performance.now());
+    document.addEventListener('playing',e=>{
+      if(e.target instanceof HTMLVideoElement)log.video??=now();
+    },true);
     const native=HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext=function(type,...args){
       if(type==='webgl2'&&this.closest('.field')&&!log.gl){
         log.gl=now();
+        log.clip=document.querySelector('.poster video')?.matches('.playing');
         const img=document.querySelector('.poster img');
         log.poster=img?.naturalWidth?new URL(img.currentSrc).pathname:null;
       }
@@ -18,9 +22,9 @@ async page=>{
     new MutationObserver(()=>{
       const field=document.querySelector('.field');
       if(!field)return;
-      if(field.dataset.open&&!log.scene)log.scene=now();
+      if(field.classList.contains('live')&&!log.scene)log.scene=now();
       if(!field.querySelector('.poster')&&!log.gone)log.gone=now();
-    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-open']});
+    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   });
   const result=async name=>{
     await page.waitForFunction(()=>window.coverTest?.gone);
@@ -29,6 +33,7 @@ async page=>{
       requests:performance.getEntriesByType('resource').filter(e=>e.name.endsWith('.webp')).length
     }));
     check(log.poster==='/opening/'+name+'.webp'&&log.requests===1,'wrong or late backdrop '+JSON.stringify(log));
+    check(log.clip&&log.video<=log.gl,'no reel during warm-up '+JSON.stringify(log));
     check(log.gl<log.scene&&log.scene<=log.gone,'removed before the scene was ready '+JSON.stringify(log));
     return log;
   };
@@ -80,7 +85,7 @@ async page=>{
     }finally{release();await page.unroute(sky)}
   };
   const desktop=await delayed(1280,720,'desktop',false);
-  const phone=await delayed(390,844,'phone',true);
+  const compact=await delayed(1024,768,'compact',true);
   check(!errors.length,errors.join('; '));
-  return {loads,desktop,phone,errors};
+  return {loads,desktop,compact,errors};
 }
