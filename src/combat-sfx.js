@@ -39,10 +39,17 @@ export function combatSfx(m,e){
   if(!attack)return;
   const {move,side,ground}=attack;
   if(type==='windup'){
+    if(move==='ray')m.clip('charge',{level:.41,rate:.92},bot);
+    if(move==='leap')m.clip('dash',{level:.36,rate:.76},bot);
     if(move==='pulse')m.clip('charge',{level:.29,rate:1.3},bot);
     if(ground)m.clip('charge',{level:.18,rate:.87},bot);
   }else if(type==='enemySwing'){
-    if(move==='pulse'){
+    if(move==='ray'){
+      m.clip('laser',{level:.56,rate:.72,pan:.17*side},bot);
+      m.clip('arc',{level:.29,rate:.82,delay:.055},bot);
+    }else if(move==='sweep'){
+      m.clip('slash',{level:.55,rate:.76,pan:.92*side},bot);
+    }else if(move==='pulse'){
       m.clip('laser',{level:.57,rate:1,pan:.31*side},bot);
     }else if(move==='wing'){
       m.clip('slash',{level:.5,rate:.86,pan:.76*side},bot);
@@ -52,6 +59,8 @@ export function combatSfx(m,e){
       if(move==='surge')m.clip('arc',{level:.33,rate:side<0?.91:1.16,pan:.51*side},bot);
     }
   }else if(type==='enemyContact'){
+    if(move==='ray')m.clip('fire',{level:.27,rate:1.3});
+    if(move==='leap')m.clip('stomp',{level:.46,rate:.83});
     if(move==='surge')m.clip('arc',{level:e.evaded?.19:.41,rate:.84});
     if(ground){
       const power=e.evaded||e.blocked?.65:1;

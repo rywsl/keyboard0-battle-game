@@ -25,6 +25,35 @@ export const PHASES = [
   skill('双翼交叉斩',15,1200,690,540,'wing','wing'),
   skill('过载三连',15,1500,570,460,'surge','surge','rupture')
 ];
+// Pick a complete sequence once, before its first telegraph. A phase owns
+// the clock and damage; a variation owns the gestures and contact effects.
+const variations=[
+  [['回翼横扫','sweep'],['陨火跃砸','leap'],['熔芯射线','ray']],
+  [['回翼连斩','sweep','wing'],['跃砸横扫','leap','sweep'],['熔芯追射','ray','ray']],
+  [['烈翼追击','sweep','surge','leap'],['焚空追砸','leap','wing','rupture'],['熔芯过载','ray','ray','rupture']]
+];
+function combo(b,hero){
+  const p=b.pattern;
+  if(!b.boss)return p;
+  if(b.strike)return b.combo;
+  const phase=PHASES.indexOf(p);
+  const d=Math.hypot(hero.x-b.position.x,hero.z-b.position.z);
+  const order=d<3.3?[0,1,2]:d>5?[2,1,0]:[1,0,2];
+  // Announce every new phase with its signature. Return to the signature
+  // after two adaptive combinations, never repeating the last two openers.
+  const history=b.history;
+  if(!history.length||!history.includes(-1)){
+    history.unshift(-1);b.combo=p;
+  }else{
+    const choice=order.find(i=>!history.includes(i));
+    const [name,...moves]=variations[phase][choice];
+    b.combo={...p,name,moves};
+    history.unshift(choice);
+  }
+  history.length=Math.min(2,history.length);
+  return b.combo;
+}
+
 export const STATIONS=['晶矿前哨','赤焰熔炉'];
 const NAMES=['铜甲守卫','晶翼守卫','重甲守卫','熔冠君王'];
 const FIRST=['ability','energy','protect','victory'];
@@ -47,13 +76,13 @@ export class Combat {
   reset(station){
     Object.assign(this,{station,mode:'idle',time:0,fxTime:0,since:0,life:MAX_LIFE,completed:0,
       lock:null,at:0,perfect:true,readyAt:0,previous:null,slot:null,bag:[],
-      queue:[],executed:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
+      queue:[],executed:0,airUntil:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
       cinematic:null,sequence:0,lastTurn:null,hero:pilot(station),barrier:0,scanned:false,roam:yard(station)});
     this.bots=(station?[3]:[0,1,2]).map(id=>({
       id,name:NAMES[id],boss:id===3,role:ROLES[id],word:FIRST[id],
       hp:id===3?1380:230,maxHP:id===3?1380:230,
       pattern:id===3?PHASES[0]:GUARDS[id],strike:0,due:FIRST_CONTACT+(station?0:id*spacing(3)),recoveredAt:0,
-      attack:null,parry:null,posture:0,exposedUntil:0,blocked:false,
+      attack:null,history:[],parry:null,posture:0,exposedUntil:0,blocked:false,
       position:spawnPosition(id),tactic:ROLES[id],side:id===0?-1:1,
       kickX:0,kickZ:0,armored:false
     }));
@@ -122,10 +151,21 @@ export class Combat {
       const duration=clamp(danger.attack.contact-this.time+(escape?120:190),240,500);
       return {action:escape?'闪避':'招架',escape,danger,duration};
     }
-    else if(this.executed===0){action=this.lock?.role==='suppress'?'展翼突进':'踏步斩';duration=300;}
-    else if(this.executed===this.groups.length-1){action='终结斩';duration=420;}
-    else if(this.lock?.exposedUntil>this.time){action='破绽突刺';duration=230;}
-    else if(this.lock?.role==='heavy'){action='侧闪斩';duration=260;}
+    const b=this.lock,h=this.hero;
+    const range=b?Math.hypot(b.position.x-h.x,b.position.z-h.z):0;
+    const air=this.time<this.airUntil;
+    if(this.executed===0){
+      duration=300;
+      if(!this.completed)action=b?.role==='suppress'?'展翼突进':'踏步斩';
+      else if(range>4.25)action='展翼突刺';
+      else if(range<2.85)action='换侧斜斩';
+      else action=this.completed%2?'腾空斩':'展翼突进';
+    }else if(this.executed===this.groups.length-1){
+      action=air?'俯冲终斩':'终结斩';duration=420;
+    }else if(air){
+      action=this.executed%2?'空中穿刺':'凌空追斩';duration=this.executed%2?240:320;
+    }else if(b?.exposedUntil>this.time){action='破绽突刺';duration=230;}
+    else if(b?.role==='heavy'){action='侧闪斩';duration=260;}
     else if(this.executed%2){action='上挑';duration=240;}
     else{action='回旋斩';duration=320;}
     return {action,danger,duration};
@@ -168,6 +208,8 @@ export class Combat {
     Object.assign(token,next,{start:this.time,hitAt:this.time+Math.round(next.duration*.56),done:false});
     this.previous={action:next.action,t:this.time,duration:next.duration};
     this.readyAt=this.time+next.duration;
+    const flying=['展翼突进','展翼突刺','腾空斩','上挑','侧闪斩','回旋斩','凌空追斩','空中穿刺'].includes(next.action);
+    this.airUntil=flying&&!token.finish?this.readyAt+255:0;
     if(danger){
       const a=danger.attack;
       if(next.escape){
@@ -190,7 +232,7 @@ export class Combat {
     if(!bot.boss||!bot.hp)return;
     const next=PHASES[bot.hp>bot.maxHP*.65?0:bot.hp>bot.maxHP*.3?1:2];
     if(next!==bot.pattern){
-      bot.pattern=next;bot.strike=0;
+      bot.pattern=next;bot.strike=0;bot.history=[];
       // Never replace a telegraphed swing. Give the next phase a fresh windup.
       if(!isThreat(bot,this.time))bot.due=Math.max(bot.recoveredAt,this.time)+next.warning;
       this.emit('phase',{bot,pattern:next});
@@ -247,11 +289,11 @@ export class Combat {
   }
   scheduleNext(b,a){
     const p=b.pattern;
-    b.strike=p===a.pattern?(a.strike+1)%p.count:0;
+    b.strike=p===a.phase?(a.strike+1)%p.count:0;
     if(!b.boss&&!a.strike)this.lastTurn=a.contact;
     const n=this.living.length;
     const period=n===1?p.period:spacing(n)*n;
-    const gap=p!==a.pattern?p.warning+180:b.strike?p.interval:period-a.strike*p.interval;
+    const gap=p!==a.phase?p.warning+180:b.strike?p.interval:period-a.strike*p.interval;
     b.due=a.contact+gap;
     // Split the time between hits between recoil and preparation, keeping
     // the full parry window even on the last pulse of a rapid burst.
@@ -262,13 +304,13 @@ export class Combat {
       if(b.attack?.contacted&&this.time>=b.attack.recoverEnd){b.attack=null;b.blocked=false;}
       const start=Math.max(b.recoveredAt,b.due-b.pattern.warning);
       if(!b.attack&&this.time>=start){
-        const move=b.pattern.moves[b.strike];
-        b.armored=move==='rift'||move==='surge'||move==='rupture';
+        const pattern=combo(b,this.hero),move=pattern.moves[b.strike];
+        b.armored=['rift','surge','rupture','leap'].includes(move);
         if(b.armored)b.kickX=b.kickZ=0;
         b.attack={id:++this.sequence,start,swing:b.due-SWING,contact:b.due,
           armored:b.armored,roll:this.roll(),
-          recoverEnd:b.due+340,pattern:b.pattern,strike:b.strike,move,
-          ground:move==='quake'||move==='rift'||move==='rupture',
+          recoverEnd:b.due+340,phase:b.pattern,pattern,strike:b.strike,move,
+          ground:['quake','rift','rupture','leap'].includes(move),
           side:b.strike%2?1:-1,contacted:false,blocked:false};
         this.emit('windup',{bot:b,attack:{...b.attack}});
       }

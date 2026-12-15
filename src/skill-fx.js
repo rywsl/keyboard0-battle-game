@@ -2,7 +2,7 @@ import * as T from 'three';
 
 const sat=x=>Math.max(0,Math.min(1,x));
 const palette={thrust:0xffa325,pulse:0xff376f,quake:0xff7714,rift:0xff4e0a,
-  wing:0xff5842,surge:0xff2252,rupture:0xff2908};
+  sweep:0xffad35,ray:0xff4f08,leap:0xff6308,wing:0xff5842,surge:0xff2252,rupture:0xff2908};
 
 // One shared shader, no offscreen targets. Local-space arcs follow the
 // strike plane, beams face the camera and pressure waves stay on the deck.
@@ -134,6 +134,7 @@ export class SkillFX {
       const tail=sat((t-a.contact)/(a.recoverEnd-a.contact));
       const f=foes[bot.id];
       const hand=f.limbs[side<0?0:1].wrist.localToWorld(new T.Vector3(0,-.24,-.06));
+      if(move==='ray')f.body.localToWorld(hand.set(0,.09,.86));
       const target=bot.parry||a.blocked?hero.limbs[0].wrist.localToWorld(new T.Vector3(0,0,-.12)):
         hero.body.localToWorld(new T.Vector3(0,-.12,-.1));
       // From the moment an escape commits, the beam and the rig strike
@@ -152,11 +153,17 @@ export class SkillFX {
         }
         ring.position.copy(this.floor);
         ring.rotation.set(-Math.PI/2,0,0);
-        ring.scale.setScalar(move==='rupture'?9:move==='rift'?7.4:6.4);
+        ring.scale.setScalar(move==='leap'?8.4:move==='rupture'?9:move==='rift'?7.4:6.4);
       }
       if(t<a.swing||move==='quake')continue;
       const power=Math.min(1,swing*4)*(1-tail);
-      if(move==='pulse'||move==='thrust'){
+      if(move==='ray'){
+        // Twin filaments close on the beam. The ray stays on the old
+        // target after a dodge and shuts off before the recovery ends.
+        const strength=power*(1-sat((t-a.contact)/132));
+        this.streak(this.show(1,1.86*strength,swing),hand,target,1.22,camera);
+        this.streak(this.show(4,.83*strength,swing),hand,target,1.68,camera);
+      }else if(move==='pulse'||move==='thrust'){
         if(t-a.contact>90)continue;
         const pulse=move==='pulse';
         if(pulse){
@@ -192,10 +199,10 @@ export class SkillFX {
         this.width.crossVectors(up,this.axis).normalize();
         this.normal.crossVectors(this.axis,this.width);
         this.basis.makeBasis(this.width,this.normal,this.axis);
-        const tilt=move==='rift'?1.46:move==='surge'?.28:.71;
+        const tilt=move==='sweep'?.09:move==='leap'||move==='rift'?1.46:move==='surge'?.28:.71;
         // Keep a fading imprint of the first blade on the second pass.
         const cross=move==='wing'&&a.strike===1;
-        for(let i=0;i<(move==='rupture'||cross?2:1);i++){
+        for(let i=0;i<(move==='rupture'||move==='leap'||cross?2:1);i++){
           const dir=i?-side:side;
           const echo=cross&&i===1;
           const arc=this.show(2,power*(echo?.73:1.35),swing,echo?-.09*dir:dir*(1.22*(1-swing)-.78*tail));

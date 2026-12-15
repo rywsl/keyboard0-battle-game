@@ -106,11 +106,14 @@ function footwork(g,live,dt){
     // Track a moving opponent up to the cut. Change the lead foot on each
     // beat, with a wider pass around the slow hammer guard.
     const b=beat.bot,side=beat.index%2?1:-1;
-    const turn=(b.role==='heavy'?.61:.35)*side;
+    const arc=beat.action==='换侧斜斩'?1.13:beat.action==='凌空追斩'?.39:
+      beat.action==='空中穿刺'||beat.action==='展翼突刺'?.17:b.role==='heavy'?.61:.35;
+    const turn=arc*side;
     const range=b.boss?2.38:1.78;
     beat.approach??=flankAngle(g,b,turn,range);
     const left=Math.max(0,beat.hitAt-t);
-    const k=1-Math.pow(left/(left+dt*1000),1.35);
+    const pace=beat.action==='俯冲终斩'?1.84:beat.action==='展翼突刺'?1.03:1.35;
+    const k=1-Math.pow(left/(left+dt*1000),pace);
     // Round the defender rather than cutting through its centre.
     const from=angle(b.position,h),d=distance(h,b.position);
     const q=offset(b.position,from+k*angleDelta(beat.approach,from),d+(range-d)*k);
@@ -144,7 +147,7 @@ function circle(g,b,live,dt){
   const h=g.hero,p=b.position,t=g.time,a=b.attack;
   const d=distance(h,p),bearing=angle(h,p);
   if(a&&t>=a.swing){
-    if(a.swung&&!a.contacted&&a.move!=='pulse'){
+    if(a.swung&&!a.contacted&&a.move!=='pulse'&&a.move!=='ray'){
       // A released thrust travels to the old line if the pilot jets out.
       const dest=offset(a.miss??h,a.bearing,b.boss?2.36:1.74);
       const u=ease(t,a.swing,a.contact),prev=ease(t-1000*dt,a.swing,a.contact);
@@ -170,7 +173,9 @@ function circle(g,b,live,dt){
     }
   }else if(b.boss){
     yaw=h.facing+side*(b.armored?.38:1.34);
-    radius=b.armored?3.55:4.3;speed=b.armored?1.55:3.16;
+    if(a?.move==='ray'){radius=6.7;speed=3.6;}
+    else if(a?.move==='sweep'){radius=2.65;speed=4.11;}
+    else{radius=b.armored?3.55:4.3;speed=b.armored?1.55:3.16;}
   }else{
     // Cut off the pilot's projected escape instead of following the flanker.
     yaw=h.facing+h.side*1.44;radius=a?3.06:4.12;speed=2.48;

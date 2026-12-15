@@ -67,6 +67,19 @@ async page=>{
       if(!shots.at(-1).flames)throw Error('missing fire ring');
     }
   }
+  for(const [distance,move,kinds] of [[2.5,'sweep',[0,2]],[4,'leap',[0,2,3]],[6,'ray',[0,1,4]]]){
+    await page.evaluate(distance=>{
+      encounter(1);frame(2579);
+      const {game:g}=renderArena;
+      Object.assign(g.hero,{x:-distance/2,z:0});
+      Object.assign(g.bots[0].position,{x:distance/2,z:0});
+      frame(2580);
+    },distance);
+    await shot(move,move==='leap'?3280:3400,70,kinds);
+    if(shots.at(-1).attacks[0]!==move)throw Error('unexpected variation');
+    const top=await page.evaluate(()=>renderArena.world.head(renderArena.game.bots[0])[1]);
+    if(top<8)throw Error(move+' crown clipped: '+top);
+  }
   await page.evaluate(()=>encounter(0));
   await shot('reset',100,100,[]);
   if(shots.at(-1).flames)throw Error('stale fire after reset');

@@ -148,7 +148,7 @@ export class World {
   keyPosition(game){
     if(game.slot?.escape)return this.screen(local(this.hero.wings[game.slot.escape.side>0?1:0],0,-.16,.12));
     if(game.slot?.danger)return this.screen(local(this.hero.limbs[0].wrist,0,0,-.12));
-    if(game.slot?.action==='展翼突进')return this.screen(local(this.hero.wings[1],.45,-.15,.1));
+    if(game.slot?.action?.startsWith('展翼'))return this.screen(local(this.hero.wings[1],.45,-.15,.1));
     return this.screen(this.contact(game.lock));
   }
   event(e,game){
@@ -167,7 +167,7 @@ export class World {
         this.particles.burst(p,e.t,0x94eeff,18,.8);
       }
       if(e.type==='counter')this.action={...e,duration:240,action:'招架反击'};
-      if(['展翼突进','上挑','回旋斩','侧闪斩','招架反击'].includes(this.action.action)
+      if(['展翼突进','展翼突刺','上挑','腾空斩','回旋斩','侧闪斩','招架反击'].includes(this.action.action)
         &&(this.phrase.lift==null||e.t-this.phrase.lift>720))this.phrase.lift=e.t;
     }
     if(e.type==='phase')this.phaseAt=e.t;
@@ -183,7 +183,7 @@ export class World {
         const center=vec(impact.x,.15,impact.z);
         this.particles.burst(center,e.t,0xff7023,this.reduced?8:62,1.55);
       }
-      if(move==='surge'){
+      if(move==='surge'||move==='ray'){
         this.particles.burst(vec(impact.x,1.58,impact.z),e.t,0xb398ff,this.reduced?7:27,1.07);
       }
     }
@@ -222,7 +222,7 @@ export class World {
       const prep=a?smooth(sat((t-a.start)/(a.swing-a.start)))*(1-swing):0;
       const recovery=a?smooth(sat((t-a.contact)/(a.recoverEnd-a.contact))):0;
       const attack=swing*(1-recovery),move=a?.move,side=a?.side??-1;
-      const slam=move==='quake'||move==='rupture',cross=move==='wing'||move==='surge';
+      const slam=move==='quake'||move==='rupture'||move==='leap',cross=move==='wing'||move==='surge'||move==='sweep';
       const recoil=b.armored?0:Math.sin(Math.PI*sat((t-f.hit)/240));
       if(f.armor)f.armor.value=b.armored?(this.reduced?.54:.91+.13*Math.sin(clock*12)):0;
       const wobble=Math.sin(clock*2.2+b.id);
@@ -233,7 +233,8 @@ export class World {
         base.lerp(vec(p.x,0,p.z),arrival);
       }
       if(!this.reduced){
-        if(slam)base.y+=(move==='rupture'?1.15:.62)*Math.sin(Math.PI*swing);
+        if(move==='leap')base.y+=2.8*ease(t,a.start,a.swing)*(1-ease(swing,.16,.95));
+        else if(slam)base.y+=(move==='rupture'?1.15:.62)*Math.sin(Math.PI*swing);
         if(cross)base.y+=.58*attack+.24*prep;
       }
       root.position.copy(base);
@@ -241,7 +242,7 @@ export class World {
       const toward=Math.atan2(aim.x-root.position.x,aim.z-root.position.z);
       const yaw=b.job?toward+angleDelta(b.job.yaw,toward)*working:toward;
       if(!w)root.rotation.y+=angleDelta(yaw,root.rotation.y)*(this.snap?1:1-Math.exp(-ms*.023));
-      root.rotation.x=-.16*recoil+attack*.2;
+      root.rotation.x=-.16*recoil+attack*.2+(move==='leap'?.32*attack:0);
       root.rotation.z=(cross?.24:move==='thrust'?.11:0)*side*(prep-attack);
       const skid=Math.hypot(b.kickX,b.kickZ);
       stride(f,ms,this.snap||!!w||skid>3);
@@ -359,7 +360,7 @@ export class World {
     const r=this.hero,{root}=r,a=this.action;
     const {block,pulse,sidestep,dash,flight,side,bank,flourish,engage,age,slip}=beat;
     const descent=g.mode==='intro'&&g.expedition&&!this.reduced?1-ease(g.time/INTRO_MS,.24,.88):0;
-    const lift=flight*(dash?1.16:.99)+pulse*(sidestep?.24:0);
+    const lift=beat.altitude+pulse*(sidestep?.24:0);
     root.position.x=lerp(g.hero.x,this.homeX,this.arrivalBlend(g));
     root.position.z=g.hero.z;
     root.position.y=descent?descent*6.4:lerp(root.position.y,g.mode==='dead'?-.52:lift,dt);
@@ -373,8 +374,8 @@ export class World {
     const turn=angleDelta(this.director.angle+Math.PI,targetYaw)*flourish;
     root.rotation.y+=angleDelta(targetYaw+turn,root.rotation.y)*(this.snap?1:1-Math.exp(-ms*(g.inFlight?.025:.014)));
     const hurtAge=this.hurt?g.time-this.hurt.t:1e6,recoil=Math.sin(Math.PI*sat(hurtAge/320));
-    root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight;
-    root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21-.54*side*slip;
+    root.rotation.x=g.mode==='dead'?-.6:recoil*.18-.13*flight-.44*beat.dive*pulse-.17*beat.chase*beat.cut;
+    root.rotation.z=(sidestep?-pulse*side*.23:0)+bank*flight*.21+.31*beat.chase*beat.swing-.54*side*slip;
     stride(r,ms,this.snap||flight>.08||descent>0||g.mode==='dead');
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);

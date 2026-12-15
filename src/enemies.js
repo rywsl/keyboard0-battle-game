@@ -25,11 +25,11 @@ export function foe(parent,id){
 }
 
 export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1}){
-  const slam=move==='quake'||move==='rupture',chop=slam||move==='rift';
-  const wing=move==='wing'||move==='surge',aim=move==='pulse';
+  const slam=move==='quake'||move==='rupture'||move==='leap',chop=slam||move==='rift';
+  const wing=move==='wing'||move==='surge'||move==='sweep',aim=move==='pulse'||move==='ray';
   const run=(f.gait?.amount??0)*(1-wind)*(1-attack)*(1-recoil);
   const step=run*Math.sin(f.gait?.phase??0);
-  const turn=.21*step-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
+  const turn=(move==='sweep'?side*.94*(attack-wind):0)+.21*step-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
   const knight=!!f.waist;
   f.pelvis.position.y=f.rest-.025-.082*Math.abs(step)-(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
   f.pelvis.rotation.y=-turn*.16;
@@ -58,7 +58,15 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
       l.arm.rotation.x+=1.9*wind;
       l.elbow.rotation.x-=.95*wind;
     }
-    if((lead||slam)&&guard&&attack>0)reachGuard(l,guard,attack*attack*(3-2*attack));
+    if(move==='sweep'){
+      l.arm.rotation.z+=s*.59*(wind+attack);
+      l.arm.rotation.y+=s*1.03*(attack-wind);
+    }
+    if(move==='ray'){
+      l.arm.rotation.z+=s*.83*(wind+attack);
+      l.elbow.rotation.x-=.62*(wind+attack);
+    }
+    if(move!=='ray'&&(lead||slam)&&guard&&attack>0)reachGuard(l,guard,attack*attack*(3-2*attack));
     if(l.grip)l.grip.rotation.x=.13+.33*wind;
     if(l.tool)l.tool.rotation.y=clock*2+attack*7;
     if(l.cape)l.cape.rotation.set(-.06-.22*attack+.04*wobble,.08*wind,.03*wobble);
@@ -67,7 +75,7 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
   });
   f.rays?.forEach((ray,j)=>{
     const s=j<5?-1:1;
-    const unfold=wing&&s===side||move==='rupture';
+    const unfold=wing&&s===side||move==='rupture'||move==='ray'||move==='leap';
     ray.rotation.z=s*(Math.sin(clock*1.4+j%5)*.032-.076*run+wind*(unfold?.48:.16)-attack*(unfold?.6:.11));
     ray.rotation.x=-.02+.14*wind-(unfold?.7:.21)*attack;
   });

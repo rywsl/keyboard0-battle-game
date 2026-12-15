@@ -104,3 +104,42 @@ test('no damage during the opening grace period, then lethal without inputs in b
     assert.equal(g.time,lethal);
   }
 });
+
+test('regent picks by distance without changing the announced hit count or repeating an opener',()=>{
+  for(const [hp,i] of [[1380,0],[897,1],[414,2]]){
+    for(const [distance,move] of [[2.5,'sweep'],[4,'leap'],[6,'ray']]){
+      const g=new Combat();g.start(1);
+      const b=g.bots[0],phase=PHASES[i];
+      b.hp=hp;g.phase(b);g.life=1000;
+      g.step(b.due+(phase.count-1)*phase.interval);
+      const start=Math.max(b.due-phase.warning,b.recoveredAt);
+      g.step(start-g.time-1);
+      Object.assign(g.hero,{x:-distance/2,z:0});
+      Object.assign(b.position,{x:distance/2,z:0});
+      g.step(1);
+      assert.equal(b.attack.move,move);
+      assert.equal(b.attack.pattern.count,phase.count);
+      assert.equal(b.attack.pattern.damage,phase.damage);
+      assert.equal(b.armored,move==='leap');
+      g.step(phase.period*4);
+      const moves=g.events.filter(e=>e.type==='windup'&&!e.attack.strike).map(e=>e.attack.move);
+      for(const [j,m] of moves.entries())assert.ok(!moves.slice(Math.max(0,j-2),j).includes(m));
+    }
+  }
+});
+
+test('an uninterrupted rising cut chains into a pursuit and dive; idle time exhausts lift',()=>{
+  const g=new Combat();g.start();
+  for(const c of 'ability')g.input(c);
+  g.step(1200);
+  assert.deepEqual(g.events.filter(e=>e.type==='action').map(e=>e.action),['踏步斩','上挑','凌空追斩','俯冲终斩']);
+  assert.equal(g.bots[0].hp,148);
+  assert.equal(g.airUntil,0);
+  const slow=new Combat();slow.start();
+  for(const c of 'abi')slow.input(c);
+  slow.step(1240);slow.input('l');slow.input('i');
+  assert.equal(slow.previous.action,'回旋斩');
+  const next=new Combat();next.start();next.lock=next.bots[0];next.completed=1;
+  Object.assign(next.hero,{x:5,z:0});assert.equal(next.choose().action,'展翼突刺');
+  Object.assign(next.hero,{x:1,z:0});assert.equal(next.choose().action,'换侧斜斩');
+});

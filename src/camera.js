@@ -63,6 +63,9 @@ export function attackShot(beat){
     const contact=ease(u,0,.42)*(1-ease(u,.62,1));
     return frame('counter',22,2.6,8.55-1.1*contact,.18,1.9*contact);
   }
+  if(beat.dive)return frame('plunge',23,2.4+3.75*flight,9.7-1.1*cut,.43,1.36*cut);
+  if(beat.chase)return frame('pursuit',21,4.41+.87*beat.pulse,9.51,.77*swing,1.12*cut);
+  if(beat.switching)return frame('reverse',26,2.02+.94*cut,9.17,-1.2*swing,.74*cut);
   if(beat.dash)return frame('chase',12,1.06+.28*flight,11.15-1.9*ease(u,0,.94),.68,-2.1*beat.drive);
   if(beat.rising)return frame('lift',19,1.12+3.55*ease(u,.19,.92),8.55,-.12,.55);
   if(beat.thrust)return frame('pierce',16,3.83,9.25-1.5*cut,.22,1.2*cut);
@@ -203,7 +206,7 @@ export class Director {
       const framing=lastKill?(station?.20:.03):.34;
       const frame=p.clone().lerp(enemy,mix(.43,framing,insert));
       frame.x+=shot.slide*(1-insert);
-      frame.y=mix((station?2.55:2.03)+flight*.65,station?2.41:2.12,insert);
+      frame.y=mix((station?2.55:2.03)+flight*.74,station?2.41:2.12,insert);
       // Keep the rails as a visual anchor when switching targets.
       aim.lerp(frame,weight*(compact?.7:.85)+.15*insert);
       az=mix(az,shot.yaw,weight);
@@ -234,6 +237,12 @@ export class Director {
       if(station){
         aim.y=mix(aim.y,Math.max(aim.y,3.15),group);
         radius=mix(radius,Math.max(radius,11.65),group);
+        // Make space for a rising boss, including the target label above
+        // its crown. Only crane and pull back, never orbit to follow it.
+        const jump=group*Math.max(0,(foes?.[3]?.root.position.y??0)-.35);
+        aim.y+=.58*jump;
+        height+=.61*jump;
+        radius+=1.86*jump;
       }
     }
     const dt=Math.min(ms,50);

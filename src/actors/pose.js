@@ -83,16 +83,17 @@ export function footfall(r,l,i,target,lift){
 
 const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
-  sidestep,dash,finish,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
+  sidestep,dash,finish,chase=false,dive=false,switching=false,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
   seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0}){
   const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
   const run=(r.gait?.amount??0)*(1-pulse)*(1-liftOff)*(1-seat)*(1-brace);
   const step=run*Math.sin(r.gait?.phase??0);
   const weight=.044*run+.055*Math.abs(step)+.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw+.28*slip;
+  const overhead=dive?Math.sin(Math.PI*Math.min(1,pulse+.3*flight)*.5)*flight:0;
   const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
-  const hipRoll=.056*step-.12*swing-.085*flight*bank+.09*flourish;
-  const twist=wind+.16*step-.42*brace-.38*flourish-.62*side*slip;
+  const hipRoll=.056*step-.12*swing-.085*flight*bank-.19*switching*swing+.09*flourish;
+  const twist=wind+.16*step-.42*brace-.38*flourish-.62*side*slip+.49*switching*swing;
   r.pelvis.position.set(sidestep?-.19*pulse:.04*strike,mix(1.83-weight,1.15,seat),-.06*strike);
   r.pelvis.rotation.set(.06*landing,twist*.22,hipRoll*.36);
   r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean-.09*run+.1*flourish,
@@ -111,7 +112,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
       s*(.12*pulse+.035*idle+.07*flourish));
     l.shoulder.rotation.set(0,.12*s*brace,s*(.05+.3*pulse+.07*liftOff));
     const reach=i?(rising?.82:thrust?1.28:1.15)*strike-1.2*anticipation:-.68*strike;
-    const raise=i?.8*flourish:-.18*flourish;
+    const raise=i?.8*flourish+1.86*overhead:-.18*flourish;
     l.arm.rotation.set(mix(.06+.025*idle+.74*brace+.23*step*s+reach+raise-.22*air-.61*slip,.05+.32*seat,rest),
       mix(s*(.08+.65*brace)+lead*(strike*.48+swing*.56),s*.08,rest),
       s*mix(.23+.16*brace+.33*strike+.48*slip+.65*anticipation+(i?.42:.12)*flourish+(i?.1:.74)*flight,.19,rest));
@@ -124,7 +125,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     l.thumb.rotation.y=s*(.12+.6*open);
     const flare=pulse*(dash?.28:finish?.32:.15)+liftOff*.53+.23*flourish;
     const flap=stroke*(1-s*bank*.13)-draw*.83;
-    l.wing.rotation.set(-.04-.3*flare-.88*fold-.32*draw+.34*stroke,s*(.04+.21*flare-.29*fold-.43*drive),
+    l.wing.rotation.set(-.04-.3*flare-.88*fold-.32*draw+.34*stroke,s*(.04+.21*flare-.29*fold-.43*drive-.39*overhead)+.31*chase*swing,
       s*(-.095+flare+.035*idle-.25*fold+.38*flap)+.12*swing);
     l.spar.rotation.z=s*(.04*idle+flare*.42-.09*fold+.25*flap);
     l.spar.rotation.x=-.23*drive;
@@ -148,7 +149,11 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   const x=.97-1.04*brace+(side===1?-1.88:.24)*strike-1.45*swing-.7*anticipation;
   const y=-.68+1.58*brace+(rising?1.76:finish?.33:.68)*strike+4.1*anticipation;
   const z=-.24-.36*brace-(thrust?3:1.25)*strike;
-  const blade=v(x,y,z).lerp(v(.8,-.28,1.4),slip).lerp(v(1.15,1.03,.22),flourish).lerp(v(.22,-1,.46),stow);
+  const blade=v(x,y,z)
+    .lerp(v(.25,1,.16),overhead)
+    .lerp(v(.19,-1,-1.65),dive?strike:0)
+    .lerp(v(-side*1.47,-1.24,-1.74),switching?strike:0)
+    .lerp(v(.8,-.28,1.4),slip).lerp(v(1.15,1.03,.22),flourish).lerp(v(.22,-1,.46),stow);
   const inverse=new Quaternion();
   for(let p=r.limbs[1].wrist;p!==r.frame;p=p.parent)inverse.premultiply(p.quaternion);
   r.blade.quaternion.copy(inverse.invert()).multiply(turn(up,blade));

@@ -143,7 +143,7 @@ export class Pyro {
     }
   }
   ground({attack,fxAt},reduced){
-    const {impact,origin,move}=attack,ring=move==='rupture';
+    const {impact,origin,move}=attack,ring=move==='rupture'||move==='leap';
     const dx=impact.x-origin.x,dz=impact.z-origin.z,length=Math.hypot(dx,dz);
     this.explosion(fxAt,{...impact,y:.34},ring?1.45:1.13,reduced);
     const count=ring?29:17;
