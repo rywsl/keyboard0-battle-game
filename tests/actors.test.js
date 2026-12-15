@@ -104,6 +104,23 @@ test('cast keeps its relative stature on a shared floor without scaling any join
   }
 });
 
+test('regent rear socket and heat vanes move with the torso and dim when stunned',()=>{
+  const r=factory(3);
+  const pose=(stun,job)=>poseEnemy(r,{clock:.54,prep:0,attack:0,wobble:0,recoil:0,job,stun});
+  pose(0,duty(3,0));
+  const heat=r.finishState.thermal.value;
+  const socket=r.body.localToWorld(r.core.clone());
+  assert.ok(socket.z<0&&heat.y===1);
+  assert.ok(new Set(r.rays.map(o=>o.rotation.x)).size===5);
+  const open=r.rays.map(o=>o.rotation.z);
+  pose(1);finite(r);
+  assert.ok(heat.y<.1&&r.body.localToWorld(r.core.clone()).y<socket.y);
+  r.rays.forEach((o,i)=>assert.ok((o.rotation.z-open[i])*(i<5?1:-1)>.2));
+  pose(0,duty(3,0));
+  assert.equal(heat.y,1);
+  assert.deepEqual(r.rays.map(o=>o.rotation.z),open);
+});
+
 test('pilot has independent spine, shoulder, forearm, wrist, knee, ankle and feather channels',()=>{
   const r=factory(-1);
   assert.equal(r.body.parent,r.waist);

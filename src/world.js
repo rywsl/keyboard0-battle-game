@@ -324,7 +324,6 @@ export class World {
         l.elbow.rotation.x-=.76*alpha;
       }
     }
-    f.rays?.forEach((ray,i)=>{ray.rotation.z+=(i<5?-1:1)*(.29+wobble*.14)*alpha;});
   }
 
   // Reveal the destination crew as the platform comes into view. These

@@ -129,17 +129,54 @@ function greave(hip,s,c){
   foot.rivet(85,429,-58,1.8);
   return {leg:l.node,knee:k.node,ankle:foot.node};
 }
+// Negative energy tags the heat channels on this rig's existing alloy pass.
+const plasma=paint(0xff611a,.26,.24,-1);
 function crown(body,c){
   const mount=body.part('Crown',0,138,39);
+  // A recessed socket on the spinal bearing, visible from the balcony.
+  for(const [z,r,m] of [[42,38,black],[68,33,iron],[73,29,c.edge],[77,24,seal],[79,18,plasma],[82,11,sun]]){
+    mount.rod(m,[0,138,z-5],[0,138,z],r,r*.96,16);
+  }
+  for(let j=0;j<10;j++){
+    const a=j*Math.PI/5,x=31*Math.sin(a),y=138+31*Math.cos(a);
+    mount.rivet(x,y,74,2.4,true);
+  }
+  mount.bilateral(p=>{
+    p.rod(iron,[11,112,37],[36,102,62],7,6);
+    p.rod(iron,[15,171,37],[36,172,64],7,6);
+    p.plate(c.plate,[[9,167,71],[34,164,65],[27,198,54],[12,207,54]],-12,3);
+    p.rod(c.edge,[8,174,73],[12,201,56],2.1);
+  });
   const rays=[];
   for(const s of sides)for(let i=0;i<5;i++){
     const p=mount.part('Ray'+i,0,138,50,s);
     const [x,y]=[[146,0],[238,45],[272,121],[265,215],[248,306]][i];
     const f=(t,w,z)=>[x*t+(138-y)*w,138+(y-138)*t+x*w,z];
-    p.plate(c.plate,[f(.1,-.04,49),f(.58,-.16,50),f(1,0,69),f(.63,.15,51),f(.12,.07,49)],14,4);
-    p.plate(c.inset,[f(.38,-.01,42),f(.6,-.15,44),f(1,0,63),f(.66,.09,48)],12,5);
-    p.plate(c.gem,[f(.51,-.008,37),f(.61,-.125,41),f(1,0,59)],8,3);
-    p.plate(c.light,[f(.55,-.075,35),f(.61,-.137,40),f(1,0,56)],4,2);
+    p.plate(c.plate,[f(.1,-.016,49),f(.58,-.085,50),f(1,0,69),f(.63,.082,51),f(.12,.016,49)],14,4);
+    p.plate(c.inset,[f(.31,0,42),f(.59,-.079,44),f(1,0,63),f(.66,.065,48)],12,5);
+    p.plate(c.gem,[f(.46,.012,37),f(.61,-.07,41),f(1,0,59)],8,3);
+    p.plate(c.light,[f(.55,-.028,35),f(.61,-.061,40),f(1,0,56)],4,2);
+    // The back is an independent stepped shell, not the flat reverse of
+    // the front plate. Offset both sides of the central molten channel.
+    p.rod(black,f(.075,0,49),f(.48,0,58),7,13,8);
+    p.rod(steel,f(.15,-.014,60),f(.37,-.025,67),2.3,3,8);
+    p.plate(iron,[f(.22,-.018,65),f(.49,-.061,65),f(.84,-.039,74),
+      f(.98,0,75),f(.59,.074,68),f(.29,.031,66)],-17,2);
+    for(const k of [-1,1]){
+      p.plate(k>0?c.plate:c.inset,[f(.33,.015*k,70),f(.6,.018*k,74),
+        f(.9,.009*k,78),f(.61,.079*k,72)],-11,2.8);
+    }
+    p.plate(plasma,[f(.17,0,74),f(.54,-.017,78),f(.96,0,80),f(.56,.015,78)],-6,1);
+    p.rod(c.edge,f(.41,-.052,71),f(.61,-.083,73),1.8,2,7);
+    p.rod(c.edge,f(.61,-.083,73),f(.985,0,74),2,1,7);
+    for(let j=0;j<5;j++){
+      const t=.46+j*.049;
+      p.rod(j===0?c.edge:iron,f(t,.019,77),f(t+.031,.045+Math.min(j,3)*.007,77),2,1.5,6);
+    }
+    const hinge=f(.284,0,72);
+    p.rod(black,f(.284,0,60),hinge,8.4,9.3,12);
+    p.rod(c.edge,hinge,f(.284,0,77),7.6,6.8,10);
+    p.rivet(...f(.284,0,78),4,true);
     rays.push(p.node);
   }
   return rays;

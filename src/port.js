@@ -94,7 +94,8 @@ function workEffects(base,forge){
       cargoArm.scale.setScalar(alpha);
     }
     const rig=foes[forge?3:1];
-    start.set(0,0,0);
+    if(forge)start.copy(rig.core);
+    else start.set(0,0,0);
     (forge?rig.body:rig.limbs[0].wrist).localToWorld(start);
     if(forge)end.set(6.32,.36,-4+Math.sin(t*2)*2.2);
     else end.set(-7.56+.62*Math.sin(t*2),2.1+Math.cos(t*2.1),-7.44);

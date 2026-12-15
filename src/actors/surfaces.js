@@ -14,15 +14,17 @@ const alloy=new T.MeshPhysicalMaterial({vertexColors:true,clearcoat:.32,clearcoa
 // punch holes in another actor or inherit the Regent's brace light.
 function coat(material){
   const brace={value:0},burn={value:new T.Vector2()},breach={value:new T.Vector4()};
-  material.customProgramCacheKey=()=> 'articulated-metal-v5';
+  const thermal={value:new T.Vector2()};
+  material.customProgramCacheKey=()=> 'articulated-metal-v6';
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{brace,burn,breach});
+    Object.assign(shader.uniforms,{brace,burn,breach,thermal});
     shadeMetal(shader,true);
     shader.vertexShader='attribute vec3 alloy; varying vec3 spec; varying vec3 rest;\n'+
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n spec=alloy;rest=position;');
     shader.fragmentShader=/* glsl */`
       uniform float brace;
       uniform vec2 burn;
+      uniform vec2 thermal;
       uniform vec4 breach;
       varying vec3 spec;
       varying vec3 rest;
@@ -51,7 +53,14 @@ function coat(material){
         diffuseColor.rgb*=.94+.09*soil+.045*grain;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.30),abrasion*.22);`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=spec.x;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance=diffuseColor.rgb*spec.z;')
+      .replace('#include <emissivemap_fragment>', `
+        totalEmissiveRadiance=diffuseColor.rgb*max(0.,spec.z);
+        if(spec.z<0.){
+          float phase=length(rest.xy)*8.5-thermal.x*5.8;
+          float flow=smoothstep(-.65,1.,sin(phase+.52*sin(phase*1.74)));
+          totalEmissiveRadiance=vec3(.31,.021,.001)+thermal.y*
+            mix(vec3(1.28,.13,.012),vec3(4.3,1.51,.12),flow);
+        }`)
       .replace('#include <opaque_fragment>',`
         if(brace>0.){
           float rim=1.-abs(dot(normal,normalize(vViewPosition)));
@@ -74,7 +83,7 @@ function coat(material){
         }
         #include <opaque_fragment>`);
   };
-  return {brace,burn,breach};
+  return {brace,burn,breach,thermal};
 }
 coat(alloy);
 

@@ -16,6 +16,7 @@ export function foe(parent,id){
   // carrier vent and breastplate gem, not the pivot behind the armour.
   const socket=id===0?[-7,23,-71]:id===2?[-7,28,-74]:[-4,20,-53];
   r.socket=new Vector3(...socket).multiplyScalar(r.scale);
+  if(id===3)r.core=new Vector3(0,18,82).multiplyScalar(r.scale);
   for(const l of r.limbs){
     // Contact anchors from the authored claw, drill and curled knuckle tips.
     const length=l.tool?111:r.waist?42:67;
@@ -113,10 +114,16 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
     const z=s*(.08-side*(move==='thrust'?.39:.11)*attack)+(i?-.32:.49)*hover;
     footfall(f,l,i,new Vector3(s*(x*f.scale+wind*.042),y*f.scale+tuck,z),tuck,gait.move);
   });
+  if(f.rays)f.finishState.thermal.value.set(clock,(1-.91*stun)*(1+.56*wind));
   f.rays?.forEach((ray,j)=>{
     const s=j<5?-1:1;
     const unfold=wing&&s===side||move==='rupture'||move==='ray'||move==='leap';
-    ray.rotation.z=s*(Math.sin(clock*1.4+j%5)*.032-.076*run+wind*(unfold?.48:.16)-attack*(unfold?.6:.11));
-    ray.rotation.x=-.02+.14*wind-(unfold?.7:.21)*attack-.63*stun;
+    const i=j%5,siphon=job?.task==='siphon'?working:0;
+    const fan=siphon*(.5+.5*Math.sin(clock*2.1-i*.67));
+    const collapse=stun*(1.19-.17*i);
+    ray.rotation.z=s*(Math.sin(clock*1.4+i)*.032-.076*run+wind*(unfold?.48:.16)
+      -attack*(unfold?.6:.11)+siphon*(2-i)*.061+.104*fan-collapse);
+    ray.rotation.x=-.02+.14*wind-(unfold?.7:.21)*attack+.18*fan-.24*stun;
+    ray.rotation.y=-s*(.052+.057*i+.11*fan+.38*stun);
   });
 }
