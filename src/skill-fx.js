@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {deviceProgress,dropSite} from './exploration.js';
+import {ease} from './motion.js';
 
 const sat=x=>Math.max(0,Math.min(1,x));
 const palette={thrust:0xffa325,pulse:0xff376f,quake:0xff7714,rift:0xff4e0a,
@@ -16,6 +18,9 @@ const vertexShader=`
     if(kind==2){
       float a=position.x*1.94+sweep;
       p=vec3(sin(a),0.,cos(a))*(.64+.45*v.y);
+    }else if(kind==7){
+      float a=position.x*6.2831853;
+      p=vec3(sin(a),position.y,cos(a));
     }
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`;
@@ -30,7 +35,18 @@ const fragmentShader=`
   void main(){
     vec2 p=v*2.-1.;
     float r=length(p),core,glow;
-    if(kind==0){
+    if(kind==7){
+      // Project the shield from the feet up, leaving a fading honeycomb.
+      vec2 cell=v*vec2(18.,7.);
+      vec2 pitch=vec2(1.,1.73205);
+      vec2 a=mod(cell,pitch)-pitch*.5,b=mod(cell-pitch*.5,pitch)-pitch*.5;
+      vec2 q=abs(dot(a,a)<dot(b,b)?a:b);
+      float edge=.5-max(q.x,dot(q,vec2(.5,.866025)));
+      float front=progress*1.24-v.y;
+      float envelope=smoothstep(-.012,.012,front)*smoothstep(0.,.1,v.y)*(1.-smoothstep(.88,1.,v.y));
+      core=filament(front,.009)*.7+.26*filament(edge,.024)*envelope;
+      glow=.32*filament(front,.11)+.055*envelope;
+    }else if(kind==0){
       core=exp(-13.*r)+.12*filament(r-.38,.024);
       glow=exp(-4.6*r)+.45*filament(p.y,.021)*exp(-3.1*abs(p.x));
     }else if(kind==4){
@@ -121,10 +137,39 @@ export class SkillFX {
     this.normal.crossVectors(this.width,this.axis);
     mesh.quaternion.setFromRotationMatrix(this.basis.makeBasis(this.width,this.axis,this.normal));
   }
-  update(game,foes,hero,camera,reduced){
+  // Terminals borrow the idle combat layers. Nothing is drawn or allocated
+  // for a terminal outside its operation window.
+  operate(game,foes,hero,camera,hub,reduced){
+    const r=game.roam,id=r.operation.node.id,u=deviceProgress(r);
+    const connected=ease(u,.12,.25)*(1-ease(u,.89,1));
+    const sweep=ease(u,.22,.92);
+    this.tint=id==='lift'?0xffb143:id==='scan'?0x71eac6:0x41cdff;
+    const hand=hero.limbs[0].wrist.localToWorld(new T.Vector3(0,-.12,-.03));
+    const flare=this.show(0,connected*.95,u);
+    flare.position.copy(hand);flare.quaternion.copy(camera.quaternion);flare.scale.setScalar(1.65);
+    this.streak(this.show(1,.65*connected,(u*3)%1),hub,hand,.32,camera);
+    const halo=this.show(3,.43*connected,-.65+.44*sweep);
+    halo.position.copy(hub);halo.quaternion.copy(camera.quaternion);halo.scale.setScalar(3.1);
+    if(id==='cell'){
+      const shield=this.show(7,connected,reduced?1:sweep);
+      shield.position.copy(hero.root.position);shield.position.y+=1.7;
+      shield.scale.set(1.66,3.7,1.66);
+    }else if(id==='lift'){
+      const pad=this.show(3,connected*.86,-1+.95*sweep);
+      pad.position.set(dropSite.x,.095,dropSite.z);
+      pad.rotation.set(-Math.PI/2,0,0);pad.scale.setScalar(6.8);
+    }else{
+      for(const b of game.bots){
+        const target=foes[b.id].body.localToWorld(new T.Vector3(0,reduced?0:1.2-2.4*sweep,0));
+        this.streak(this.show(1,.53*connected,sweep),hub,target,.64,camera);
+      }
+    }
+  }
+  update(game,foes,hero,camera,reduced,hub){
     this.clear();
-    if(game.mode!=='battle')return;
     this.strength=reduced?.42:1;
+    if(hub)return this.operate(game,foes,hero,camera,hub,reduced);
+    if(game.mode!=='battle')return;
     for(const bot of game.bots){
       const a=bot.attack;
       if(!bot.hp||!a)continue;

@@ -2,8 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {Particles,SwordTrail} from '../src/effects.js';
+import {SkillFX} from '../src/skill-fx.js';
+import {Combat} from '../src/combat.js';
+import {devices} from '../src/exploration.js';
 
 const matrix=(mesh,id)=>{const m=new T.Matrix4();mesh.getMatrixAt(id,m);return m;};
+test('the three terminals share the combat FX pool and release every layer on interruption',()=>{
+  const fx=new SkillFX(new T.Scene()),camera=new T.PerspectiveCamera();
+  const hero={root:new T.Group(),limbs:[{wrist:new T.Group()}]};
+  const foes=Array.from({length:4},()=>({body:new T.Group()}));
+  camera.position.set(0,4,8);
+  const pool=fx.layers.slice();
+  for(const station of [0,1])for(const node of devices){
+    const game=new Combat();
+    game.start(station,{exploration:true});
+    Object.assign(game.hero,{x:node.x,z:node.z+3});
+    game.step(1);game.interact();game.step(node.duration/2);
+    const hub=new T.Vector3(node.x,3.5,node.z);
+    fx.update(game,foes,hero,camera,false,hub);
+    const kinds=pool.filter(m=>m.visible).map(m=>m.material.uniforms.kind.value);
+    assert.deepEqual(kinds,[0,1,3,...(node.id==='scan'?game.bots.map(()=>1):[node.id==='lift'?3:7])]);
+    game.roam.keys.add('KeyS');game.step(10);
+    fx.update(game,foes,hero,camera,false,null);
+    assert.equal(fx.used,0);assert.ok(pool.every(m=>!m.visible));
+  }
+});
+
 test('particle trajectory is independent of rendering step size',()=>{
   const make=()=>{
     const p=new Particles(new T.Scene());

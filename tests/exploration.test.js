@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Combat,spawnPosition} from '../src/combat.js';
-import {PORT,LINE,ALERT_MS,devices} from '../src/exploration.js';
+import {PORT,LINE,ALERT_MS,devices,deviceProgress,dropSite} from '../src/exploration.js';
 import {INTRO_MS,RAIL} from '../src/motion.js';
 
 function arrive(station=0){
@@ -61,7 +61,10 @@ test('optional equipment is proximity gated, one use, and changes real contacts'
   for(const d of devices){
     Object.assign(g.hero,{x:d.x,z:d.z+2});
     g.step(10);assert.equal(g.roam.near,d);
-    assert.ok(g.interact());g.step(10);assert.ok(!g.interact());
+    assert.ok(g.interact());g.step(d.duration-1);assert.ok(!g.interact());
+    assert.ok(!g.roam.used.has(d.id));
+    g.step(1);assert.ok(g.roam.used.has(d.id));
+    assert.equal(g.roam.near,null);
   }
   assert.equal(g.barrier,25);
   assert.equal(g.bots[0].due,3500);
@@ -73,6 +76,49 @@ test('optional equipment is proximity gated, one use, and changes real contacts'
   g.step(1999);assert.equal(g.barrier,25);
   g.step(1);assert.equal(g.life,100);assert.equal(g.barrier,10);
   g.step(1125);assert.equal(g.life,95);assert.equal(g.barrier,0);
+});
+
+test('both ports require an uninterrupted operation; moving on the last tick gives nothing',()=>{
+  for(const station of [0,1])for(const node of devices){
+    const g=arrive(station),r=g.roam,due=g.bots.map(b=>b.due);
+    Object.assign(g.hero,{x:node.x,z:node.z+2.6,facing:Math.PI});
+    g.step(1);
+    assert.ok(g.interact());g.step(node.duration-1);
+    assert.ok(Math.cos(g.hero.facing)>.99);
+    assert.ok(deviceProgress(r)>.99&&deviceProgress(r)<1);
+    assert.equal(g.barrier,0);assert.ok(!g.scanned);assert.deepEqual(g.bots.map(b=>b.due),due);
+    assert.ok(!r.obstacles.includes(dropSite));
+    r.keys.add('KeyD');g.step(1);r.keys.clear();
+    assert.equal(r.operation,null);assert.equal(deviceProgress(r),0);
+    assert.equal(r.used.size,0);assert.ok(r.notice.interrupted);
+    g.step(3000);
+    assert.equal(r.hoist,0);assert.equal(g.barrier,0);assert.ok(!g.scanned);
+    assert.deepEqual(g.bots.map(b=>b.due),due);
+    assert.equal(r.near,node);assert.ok(g.interact());
+    g.step(node.duration/2);g.pause();g.step(5000);
+    assert.equal(deviceProgress(r),.5);assert.ok(!g.interact());
+    g.pause();g.step(node.duration/2);
+    assert.ok(!r.operation&&!r.near);assert.equal(r.notice.node,node);
+    assert.equal(r.used.size,1);assert.ok(!g.interact());
+    assert.equal(g.barrier,node.id==='cell'?25:0);assert.equal(g.scanned,node.id==='scan');
+    assert.equal(r.obstacles.includes(dropSite),node.id==='lift');
+    assert.deepEqual(g.bots.map(b=>b.due),due.map(t=>t+(node.id==='lift'?1500:0)));
+    assert.deepEqual(g.events.map(e=>e.type).filter(n=>n.startsWith('device')),
+      ['deviceStart','deviceCancel','deviceStart','device']);
+  }
+});
+
+test('a dropped load blocks its own footprint and resets at the next port',()=>{
+  const g=arrive(),lift=devices.find(n=>n.id==='lift');
+  Object.assign(g.hero,{x:lift.x,z:lift.z+2});
+  g.step(1);g.interact();g.step(lift.duration);
+  assert.equal(g.roam.hoist,1);
+  Object.assign(g.hero,{x:dropSite.x,z:dropSite.z+3});
+  g.roam.keys.add('KeyW');g.step(1300);
+  assert.ok(Math.abs(g.hero.z-dropSite.z-dropSite.d/2-.88)<1e-6);
+  g.enter('won');g.depart();g.step(RAIL.ride);
+  assert.equal(g.roam.hoist,0);
+  assert.ok(!g.roam.obstacles.includes(dropSite));
 });
 
 test('rail arrival and retry start in a fresh port, without carrying over movement or upgrades',()=>{

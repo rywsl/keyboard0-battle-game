@@ -86,7 +86,20 @@ export class Sound {
     }
     if(!this.enabled||this.suspended)return;
     if(['depart','arrival','phase','miss'].includes(e.type))this.mix?.cue(e.type,e.pattern?.count===3);
-    if(e.type==='device')this.mix?.clip('chime',{level:.32,rate:1.23});
+    if(e.type==='deviceStart'&&this.mix){
+      const node=e.node;
+      if(node.id==='lift'){
+        this.mix.clip('alarm',{level:.17,rate:.84},node);
+        this.mix.clip('cart',{level:.14,delay:.25},node);
+      }else if(node.id==='scan'){
+        for(const delay of [0,.54,1.08])this.mix.clip('chime',{level:.14,rate:1.85,delay},node);
+      }else this.mix.clip('charge',{level:.26,rate:.56,delay:.2},node);
+    }
+    if(e.type==='deviceCancel'||e.type==='device')this.mix?.stopTransients(e.node);
+    if(e.type==='device'){
+      if(e.node.id==='lift')this.mix?.clip('stomp',{level:.3});
+      this.mix?.clip('chime',{level:.32,rate:1.23});
+    }
     if(e.type==='absorb')this.mix?.clip('guard',{level:.28});
     if(e.type==='alert')this.mix?.clip('alarm',{level:.29});
     if(e.type==='word')this.say(e.word,e.perfect);

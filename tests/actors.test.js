@@ -161,6 +161,18 @@ test('movement alternates toe lift, then returns to rest and resets on cart trav
   assert.equal(r.gait.amount,0);assert.equal(r.gait.phase,0);
 });
 
+test('terminal operation raises the free wrist and returns it to rest without sliding the feet',()=>{
+  const r=factory(-1),left=r.limbs[0];
+  posePilot(r,base);
+  const start=position(left.wrist),feet=r.limbs.map(l=>position(l.ankle));
+  posePilot(r,{...base,link:1,fold:.42,lean:.4});finite(r);
+  const hand=position(left.wrist);
+  assert.ok(hand.y>start.y+.4&&hand.z<start.z-.3);
+  for(const [i,l] of r.limbs.entries())assert.ok(feet[i].distanceTo(position(l.ankle))<1e-6);
+  posePilot(r,base);finite(r);
+  assert.ok(position(left.wrist).distanceTo(start)<1e-6);
+});
+
 test('all pilot action poses remain finite, hold the sword grip and preserve edge length',()=>{
   const r=factory(-1),expected=r.edge.position.distanceTo(r.tip.position),grip=r.blade.position.length();
   for(const flag of ['idle','block','counter','rising','spinning','sidestep','dash','finish','thrust','onCart']){

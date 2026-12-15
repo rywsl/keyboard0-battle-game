@@ -1,16 +1,22 @@
 import {angleDelta,ease} from './motion.js';
 
 export const PORT=48, LINE=8.4, ALERT_MS=1150;
+const reach=3.85;
+// The east hoist sets a real obstacle beside the main track on both maps.
+export const dropSite={x:5,z:18,w:2.9,d:2.2,h:2.05};
 export const devices=[
   {id:'cell',x:-12,z:39,name:'晶矿充能',result:'护盾 +25',code:'01',
+    duration:1800,steps:['连接晶簇','引导能量','展开护盾'],
     use:'引出晶簇里的余电，为机甲撑起护盾。',
     logs:['撤离那晚，矿工把最后一块电池拆了下来。直到今天，这条栈桥的灯还亮着。',
       '炉温最高的那一夜，冷却泵停了。值班员把自己的护盾接进了供电网。']},
   {id:'lift',x:13,z:27,name:'转运吊机',result:'敌方首轮攻击延迟 1.5 秒',code:'02',
+    duration:2000,steps:['锁定吊钩','牵引矿箱','下放矿箱'],
     use:'将矿箱吊到巡逻线上，拖慢守卫出击。',
     logs:['听见三短一长，千万别落钩。那不是钢索在响，是井下还有人敲着吊笼。',
       '封井后的第七天，空吊笼又升了上来。底板上多了一行新刻的字：收到了。']},
   {id:'scan',x:-7,z:16,name:'弱点扫描',result:'首次暴击伤害 +30',code:'03',
+    duration:1600,steps:['校准探头','扫描装甲','标记弱点'],
     use:'扫描装甲接缝，将薄弱处标入瞄准镜。',
     logs:['铜甲出厂时，每块胸甲都由同一个焊工收尾。他总把名字刻在最后一道焊缝旁。',
       '熔冠的热谱里藏着一道冷线。老焊工只看了一眼，就认出了自己的笔迹。']}
@@ -27,23 +33,43 @@ const dist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 export function yard(station){
   const obstacles=[...cargo(station),...devices.map(({x,z})=>({x,z,w:1.6,d:1.6,h:2.4})),
     ...[-1,1].map(side=>({x:15.8*side,z:10.5,w:10,d:14,h:16}))];
-  return {obstacles,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,notice:null};
+  return {obstacles,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0};
+}
+// Work time only advances in exploration. The pose, terminal and HUD sample
+// the same interval, including after a pause or a long render frame.
+export function deviceProgress(r){
+  return r.operation?clamp((r.work-r.operation.start)/r.operation.node.duration,0,1):0;
 }
 export function useDevice(g){
-  const r=g.roam;
-  if(g.mode!=='explore'||!r.near)return false;
-  const node=r.near;
-  r.near=null;
-  if(r.used.has(node.id)||dist(g.hero,node)>3.85)return false;
+  const r=g.roam,node=r.near;
+  if(g.mode!=='explore'||r.operation||!node||r.used.has(node.id)||dist(g.hero,node)>reach)return false;
+  r.operation={node,start:r.work,facing:g.hero.facing};
+  r.notice=null;
+  g.emit('deviceStart',{node});
+  return true;
+}
+
+function operate(g,moving){
+  const r=g.roam,h=g.hero,{node}=r.operation;
+  if(moving||r.near!==node){
+    r.operation=null;
+    r.notice={node,t:r.work,interrupted:true};
+    g.emit('deviceCancel',{node});
+    return;
+  }
+  const yaw=Math.atan2(node.x-h.x,h.z-node.z);
+  h.facing=r.operation.facing+angleDelta(yaw,r.operation.facing)*ease(r.work-r.operation.start,0,280);
+  if(deviceProgress(r)<1)return;
+  r.operation=r.near=null;
   r.used.add(node.id);r.notice={node,t:r.work};
   if(node.id==='cell')g.barrier=25;
   if(node.id==='scan')g.scanned=true;
   if(node.id==='lift'){
-    r.liftStart=r.work;
+    r.hoist=1;
+    r.obstacles.push(dropSite);
     for(const b of g.bots)b.due+=1500;
   }
   g.emit('device',{node});
-  return true;
 }
 
 // Separate axes let a strafe slide along a container instead of sticking.
@@ -91,8 +117,14 @@ export function explore(g,ms){
     h.facing+=angleDelta(yaw,h.facing)*(1-Math.exp(-ms*.016));
     if(Math.hypot(x-h.x,z-h.z)>.0001)r.moved=true;
   }
-  r.near=devices.find(n=>!r.used.has(n.id)&&dist(h,n)<=3.85);
-  if(r.notice&&r.work-r.notice.t>2200)r.notice=null;
+  r.near=devices.find(n=>!r.used.has(n.id)&&dist(h,n)<=reach);
+  if(r.operation)operate(g,f||s);
+  // Rewind an interrupted load instead of teleporting it back to the hook.
+  if(r.hoist<1){
+    const lifting=r.operation?.node.id==='lift';
+    r.hoist=Math.max(r.hoist-ms/700,lifting?deviceProgress(r):0);
+  }
+  if(r.notice&&r.work-r.notice.t>(r.notice.interrupted?850:2200))r.notice=null;
   for(const b of g.bots){
     b.job=duty(b.id,r.work*.001);
     b.position.x=b.job.x;b.position.z=b.job.z;

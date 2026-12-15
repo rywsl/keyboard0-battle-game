@@ -84,7 +84,7 @@ export function footfall(r,l,i,target,lift){
 const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
   sidestep,dash,finish,chase=false,dive=false,switching=false,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
-  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0}){
+  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0,link=0}){
   const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
   const run=(r.gait?.amount??0)*(1-pulse)*(1-liftOff)*(1-seat)*(1-brace);
@@ -93,7 +93,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   const overhead=dive?Math.sin(Math.PI*Math.min(1,pulse+.3*flight)*.5)*flight:0;
   const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
   const hipRoll=.056*step-.12*swing-.085*flight*bank-.19*switching*swing+.09*flourish;
-  const twist=wind+.16*step-.42*brace-.38*flourish-.62*side*slip+.49*switching*swing;
+  const twist=wind+.16*step-.42*brace-.38*flourish-.62*side*slip+.49*switching*swing-.48*link;
   r.pelvis.position.set(sidestep?-.19*pulse:.04*strike,mix(1.83-weight,1.15,seat),-.06*strike);
   r.pelvis.rotation.set(.06*landing,twist*.22,hipRoll*.36);
   r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean-.09*run+.1*flourish,
@@ -102,8 +102,8 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     twist*.44,.05*idle+.12*side*strike+hipRoll*.2);
   // The head leads the return, counter-rotating relative to the shoulders.
   r.neck.rotation.set(.015*idle+.12*flight,-wind*.29+glance*.32,0);
-  r.head.rotation.set(.09*strike-.12*recoil-.1*flourish+.09*seat,
-    -wind*.47-.08+glance*.68+.29*flourish,-.08*side*strike+.09*glance);
+  r.head.rotation.set(.09*strike-.12*recoil-.1*flourish+.09*seat+.27*link,
+    -wind*.47-.08+glance*.68+.29*flourish+.37*link,-.08*side*strike+.09*glance);
   const rest=Math.max(stow,seat);
   for(const [i,l] of r.limbs.entries()){
     const s=i*2-1,lead=i?1:0;
@@ -120,7 +120,15 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
       .34+.84*seat,rest);
     l.twist.rotation.y=s*(.11+.64*brace+.3*strike+.4*seat);
     l.wrist.rotation.set(.04+.12*brace+.15*seat,.1*s,s*(.18*pulse-.06+.13*flourish));
-    const open=i?(onCart?.3:0):.21+.49*brace+.21*liftOff+.18*strike;
+    // Keep the blade low and open the free palm towards the terminal.
+    if(!i){
+      l.arm.rotation.x+=1.18*link;
+      l.arm.rotation.z+=.19*link;
+      l.elbow.rotation.x+=.49*link;
+      l.twist.rotation.y-=1.1*link;
+      l.wrist.rotation.x+=.44*link;
+    }
+    const open=i?(onCart?.3:0):.21+.49*brace+.21*liftOff+.18*strike+.63*link;
     l.digits.forEach((b,j)=>{b.rotation.z=s*open*(1-j*.09);b.rotation.x=(1.5-j)*open*.15;});
     l.thumb.rotation.y=s*(.12+.6*open);
     const flare=pulse*(dash?.28:finish?.32:.15)+liftOff*.53+.23*flourish;

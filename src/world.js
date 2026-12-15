@@ -8,7 +8,7 @@ import {player,foe,cart} from './models.js';
 import {isThreat,spawnPosition} from './combat.js';
 import {Particles,SwordTrail} from './effects.js';
 import {actionBeat,angleDelta,ease,INTRO_MS,railBeat,signalCue,RAIL} from './motion.js';
-import {PORT,duty,ALERT_MS} from './exploration.js';
+import {PORT,duty,deviceProgress,dropSite,ALERT_MS} from './exploration.js';
 import {Director,roamCamera} from './camera.js';
 import {Opening} from './opening.js';
 import {Grounding} from './grounding.js';
@@ -100,7 +100,7 @@ export class World {
     this.action=null;
     this.phraseNumber=0;this.phrase=null;this.boarding=null;this.stageIndex=station;
     this.saluteAt=this.phaseAt=-Infinity;
-    this.hurt=null;this.lead=1;
+    this.hurt=null;this.lead=1;this.link=0;
     this.focus=null;
     this.cart.visible=false;
     this.particles.clear();this.trail.clear();this.skills.clear();this.pyro.clear();
@@ -154,6 +154,14 @@ export class World {
   }
   event(e,game){
     if(e.type==='reset'){this.reset(game.station);return;}
+    if(e.type==='device'&&!this.reduced){
+      if(e.node.id==='lift'){
+        for(const s of [-1,1])this.particles.burst(vec(dropSite.x+s*1.2,.16,dropSite.z+.95),e.t,0xffc879,10,.7);
+      }else{
+        const at=e.node.id==='cell'?local(this.hero.body,0,.08,.4):vec(e.node.x,3.36,e.node.z);
+        this.particles.burst(at,e.t,0x74f6ff,22,.69);
+      }
+    }
     if(e.type==='action'||e.type==='redirect'||e.type==='counter'){
       if(!this.phrase||e.type==='action'&&e.index===0){
         // A target swap is still part of the same camera move. Only an
@@ -380,7 +388,11 @@ export class World {
     stride(r,ms,this.snap||flight>.08||descent>0||g.mode==='dead');
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
-    posePilot(r,{...beat,idle,glance,recoil,flight:Math.max(flight,descent),
+    const progress=deviceProgress(g.roam);
+    const reaching=ease(progress,.05,.23)*(1-ease(progress,.91,1));
+    this.link=lerp(this.link,reaching,dt);
+    posePilot(r,{...beat,idle,glance:glance*(1-this.link),recoil,flight:Math.max(flight,descent),
+      link:this.link,fold:.42*this.link,lean:.4*this.link,
       landing:g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):0,
       guard:block&&age<a.duration?ease(beat.u,0,.2):0,
       onCart:false,leap:0});
@@ -411,7 +423,7 @@ export class World {
     // Freight and hoists keep their place across both origin changes:
     // clicking the title, and rebasing the incoming port after arrival.
     if(g.mode!=='paused'&&!this.reduced)this.portClock+=ms*.001;
-    port.update(rail?.arrival?null:g.roam,this.portClock,this.reduced);
+    const terminal=port.update(rail?.arrival?null:g.roam,this.portClock,this.reduced);
     port.duties(working?g:null,this.foes,working);
     const mark=g.cinematic?.bot??(block&&u<1?a.danger:this.focus);
     // A mid-word riposte can face someone other than the word's owner.
@@ -458,7 +470,7 @@ export class World {
       this.shield.scale.setScalar(.63+beat.pulse*.22);
     }
     this.pyro.update(g.fxTime,this.reduced,this.snap);
-    this.skills.update(g,this.foes,this.hero,this.camera,this.reduced);
+    this.skills.update(g,this.foes,this.hero,this.camera,this.reduced,terminal);
     this.trail.update(t,local(this.hero.edge),local(tip),!rail&&!block&&!beat.evade&&u>.13&&u<.89);
     const drive=g.mode==='intro'&&g.expedition&&!this.reduced?.6*(1-ease(t,1000,1270)):!rail&&g.mode==='battle'?beat.drive:0;
     this.jets.update(ms,clock,drive*(this.reduced?.32:1));
@@ -468,7 +480,7 @@ export class World {
     }
     this.particles.update(t,this.camera);
     this.heroLight.position.copy(local(body,0,.1,.5));
-    this.heroLight.intensity=.76+drive*4;
+    this.heroLight.intensity=.76+drive*4+this.link*1.6;
     this.pipeline.motion.active=!this.reduced&&g.mode!=='paused';
     if(this.opening&&g.mode==='idle'&&!this.opening.primed){
       // A zero-length wake pays for the descent shader before the click.

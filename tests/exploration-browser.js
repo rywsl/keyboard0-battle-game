@@ -20,14 +20,28 @@ async page=>{
   check(await panel.locator('h2').textContent()==='晶矿充能','wrong equipment');
   check((await panel.locator('blockquote').textContent()).includes('矿工'),'missing log');
   check((await panel.locator('.benefit').textContent()).includes('25'),'missing effect');
+  const progress=page.getByRole('progressbar',{name:'晶矿充能'});
+  await page.keyboard.press('e');
+  await progress.waitFor({timeout:1000});
+  await page.waitForTimeout(300);
+  check(!await page.locator('.shield').textContent(),'instant shield');
+  await page.keyboard.press('a',{delay:40});
+  await page.getByText('操作中断').waitFor({timeout:800});
+  check(!await progress.count()&&!await page.locator('.shield').textContent(),'interrupt failed');
+  await page.locator('.cell.near').getByText('E　晶矿充能').waitFor({timeout:1000});
+  await page.keyboard.press('e');
+  await progress.waitFor({timeout:1000});
+  await page.waitForTimeout(450);
   await page.keyboard.press('Escape');await mode('paused');
   check(!await panel.isVisible(),'panel over pause');
+  await page.waitForTimeout(1450);
   await page.keyboard.press('Escape');await mode('explore');
   await panel.waitFor();
+  check(await progress.isVisible()&&!await page.locator('.shield').textContent(),'timer ran during pause');
+  await page.waitForTimeout(440);
   await page.screenshot({path:'output/playwright/charge.png'});
   check(await page.locator('.keys.gone').count()===1,'hint did not fade');
-  await page.keyboard.press('e');
-  await page.locator('.shield').getByText('护盾 25').waitFor();
+  await page.locator('.shield').getByText('护盾 25').waitFor({timeout:2500});
   check(!await page.locator('.cell').isVisible(),'spent terminal');
   await panel.waitFor({state:'hidden',timeout:1200});
   await page.keyboard.press('Escape');await mode('paused');
@@ -46,5 +60,5 @@ async page=>{
   check(await page.locator('.field').getAttribute('data-typed')==='0','held movement leaked into combat');
   check(await page.locator('.bot:visible').count()===3,'missing tags');
   check(errors.length===0,errors.join('; '));
-  return {terminal:true,drag:true,alert:true,errors};
+  return {terminal:true,interrupt:true,resume:true,drag:true,alert:true,errors};
 }

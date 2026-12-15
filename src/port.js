@@ -1,7 +1,8 @@
 import {viaduct} from './skyline.js';
 import * as T from 'three';
 import {pivot,box,armor,tube,ring,glow,crystal,shard} from './geometry.js';
-import {cargo,devices,LINE} from './exploration.js';
+import {cargo,devices,deviceProgress,dropSite,LINE} from './exploration.js';
+import {ease} from './motion.js';
 
 const iron=0x405261,dark=0x162531,rail=0x8294a0,ochre=0xb56d29,cyan=0x66edff,amber=0xffba5e;
 const half=Math.PI/2;
@@ -62,6 +63,37 @@ function gantry(base,z,paint){
     box(base,iron,i*1.9,15.5,z,.25,2.73,.57,0,0,(i%2?1:-1)*.78);
     if(i%2===0)box(base,-amber,i*1.9,14.41,z,.89,.07,.62);
   }
+}
+
+// The transfer gantry is ahead of the console. The independent overhead
+// freight at the arrival gate stays in motion while the pilot works.
+function transferHoist(base){
+  const {x,z,w,h,d}=dropSite;
+  const rig=pivot(base,0,0,z),ropes=pivot(rig,0,13.66,0),load=pivot(rig),grip=pivot(rig);
+  armor(rig,dark,0,14,0,3.3,.68,2.36);
+  container(load,{x:0,z:0,w,h,d},ochre);
+  box(grip,dark,0,0,0,w*.88,.28,.6);
+  const lamps=[];
+  for(const s of [-1,1]){
+    box(base,ochre,x+s*(w*.5+.12),.03,z,.12,.045,d+.22);
+    box(base,ochre,x,.03,z+s*(d*.5+.08),w,.045,.1);
+    tube(ropes,rail,s*.98,-.5,0,.033,.033,1,6);
+    box(grip,-amber,s*.98,0,.33,.43,.12,.03);
+    lamps.push(glow(grip,amber,s*.98,0,.37,2.4));
+  }
+  return (r,t,reduced)=>{
+    const u=reduced?+(r?.hoist===1):r?.hoist??0;
+    const moving=r?.operation?.node.id==='lift';
+    rig.position.x=11.4+(x-11.4)*ease(u,.22,.72);
+    load.position.y=(4.65+.84*ease(u,0,.22))*(1-ease(u,.72,1));
+    const release=u<1?0:reduced||r.notice?.node.id!=='lift'?1:ease(r.work-r.notice.t,120,1150);
+    grip.position.y=load.position.y+h+.14+9.6*release;
+    ropes.scale.y=ropes.position.y-grip.position.y-.14;
+    for(const lamp of lamps){
+      lamp.visible=moving;
+      lamp.material.opacity=reduced?.5:.7+.29*Math.sin(t*9);
+    }
+  };
 }
 
 function workEffects(base,forge){
@@ -163,6 +195,7 @@ export function buildPort(base,forge){
   box(yard,forge?-0xff4a13:0x102533,0,-9,33,79,.2,60);
   for(const [i,block] of cargo(+forge).entries())container(yard,block,i%2?ochre:paint);
   for(const z of [18,43])gantry(yard,z,paint);
+  const transfer=transferHoist(yard);
   const lift=pivot(yard,12,13,43);
   armor(lift,ochre,0,.58,0,3.55,1.2,2.46);
   for(const s of [-1,1])tube(lift,rail,s*.85,-1.83,0,.045,.045,4,6);
@@ -178,16 +211,19 @@ export function buildPort(base,forge){
   const duties=workEffects(yard,forge);
   return {duties,update(r,t,reduced){
     express(reduced?0:t+(forge?16:2));
+    transfer(r,t,reduced);
+    let activeHub=null;
     for(const [i,hub] of stations.entries()){
       const used=r?.used.has(devices[i].id);
-      hub.rotation.y=reduced?0:t*1.4;
-      hub.position.y=used?2.4:3.45+(reduced?0:.15*Math.sin(t*2+i));
-      hub.scale.setScalar(used?.25:1);
+      const active=r?.operation?.node===devices[i];
+      const u=active?deviceProgress(r):0;
+      hub.rotation.y=reduced?0:t*1.4+Math.PI*2*ease(u,.1,.96);
+      hub.position.y=used?2.4:3.45+(reduced?0:.15*Math.sin(t*2+i)+.26*Math.sin(u*Math.PI));
+      hub.scale.setScalar(used?.25:1+.13*Math.sin(u*Math.PI));
+      if(active)activeHub=hub.position;
     }
-    const released=r?.used.has('lift');
-    const route=12+(reduced?0:2*Math.sin(t*.63));
-    const transfer=released?(reduced?1:Math.min(1,(r.work-r.liftStart)/1050)):0;
-    lift.position.x=route+(5-route)*transfer*transfer*(3-2*transfer);
+    lift.position.x=12+(reduced?0:2*Math.sin(t*.63));
     lift.position.y=13+(reduced?0:.35*Math.sin(t*.9));
+    return activeHub;
   }};
 }

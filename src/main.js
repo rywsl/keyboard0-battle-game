@@ -1,5 +1,5 @@
 import {Vector3} from 'three';
-import {devices,LINE} from './exploration.js';
+import {devices,deviceProgress,LINE} from './exploration.js';
 import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
 import {World} from './world.js';
@@ -166,6 +166,8 @@ const nav=q('.navigation'),keys=q('.keys'),notice=q('.notice');
 const dossier=q('.dossier');
 let markerLimit;
 window.addEventListener('resize',()=>{markerLimit=null;});
+const progress=document.createElement('span');
+progress.setAttribute('role','progressbar');
 function showDevice(node){
   if(!node){
     if(dossier.hasAttribute('data-device')){
@@ -200,8 +202,9 @@ function navigate(){
     const [x,y]=world.screen(point.copy(world.hero.root.position).setY(1.69));
     place(keys,x,y);
   }
-  text(notice,alert?'警戒 · 接敌':r.notice?.node.result??'');
+  text(notice,alert?'警戒 · 接敌':r.notice?.interrupted?'操作中断':r.notice?.node.result??'');
   showDevice(r.near);
+  if(!r.operation&&progress.isConnected)progress.remove();
   const taken=[];
   for(const {node:n,el,label} of markers){
     const zone=n.id==='line',near=r.near===n;
@@ -211,11 +214,25 @@ function navigate(){
     el.hidden=alert||r.used.has(n.id)||!near&&(outside||!!r.near);
     if(near&&outside)point.set(0,-.51,0);
     if(el.hidden)continue;
-    const dist=Math.ceil(Math.hypot(h.x-n.x,h.z-n.z));
-    text(label,(near?'E　':'')+n.name+(near?'':' · '+dist+' m'));
+    const active=r.operation?.node===n;
+    label.hidden=active;
+    if(active){
+      const u=deviceProgress(r),percent=Math.floor(u*100);
+      if(progress.parentNode!==el){
+        progress.setAttribute('aria-label',n.name);
+        el.append(progress);
+      }
+      text(progress,n.steps[u<.22?0:u<.72?1:2]+'　'+percent+'%');
+      progress.setAttribute('aria-valuenow',percent);
+      progress.style.setProperty('--progress',u);
+    }else{
+      const dist=Math.ceil(Math.hypot(h.x-n.x,h.z-n.z));
+      text(label,(near?'E　':'')+n.name+(near?'':' · '+dist+' m'));
+    }
     const stacked=near&&w<=height;
-    const right=near&&!stacked?(markerLimit??=dossier.offsetLeft-84):w-70;
-    const x=clamp((1+point.x)*w/2,70,right);
+    const margin=near?clamp(.023*Math.min(w,height),14,24)*5:70;
+    const right=near&&!stacked?(markerLimit??=dossier.offsetLeft):w;
+    const x=clamp((1+point.x)*w/2,margin,right-margin);
     let y=clamp((1-point.y)*height/2-(zone?0:26),Math.min(103,height*.19),height*.74);
     if(stacked)y=height*.77;
     for(let i=0;i<taken.length;i++){
@@ -320,7 +337,11 @@ document.addEventListener('keydown',e=>{
   game.input(e.key.toLowerCase());
   dispatch();updateStatus();project();
 });
-document.addEventListener('keyup',e=>game.roam.keys.delete(e.code));
+document.addEventListener('keyup',e=>{
+  // Even a tap shorter than one rendering frame must interrupt the operation.
+  if(game.roam.operation&&game.roam.keys.has(e.code))sync();
+  game.roam.keys.delete(e.code);
+});
 window.addEventListener('blur',()=>game.roam.keys.clear());
 field.addEventListener('pointerdown',e=>{
   if(game.mode==='explore'&&e.button===0&&!e.target.closest('button'))field.setPointerCapture(e.pointerId);

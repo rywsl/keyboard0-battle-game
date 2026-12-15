@@ -122,6 +122,24 @@ test('intro starts only after launch, score resumes its playhead and fades out a
   assert.deepEqual([...m.loops.keys()],['mill']);
 });
 
+test('port devices cancel their own scheduled effects, not the mine ambience or other cues',t=>{
+  const s=start(t),m=s.mix;
+  s.event({type:'explore'});
+  const mill=m.loops.get('mill');
+  for(const id of ['cell','lift','scan']){
+    const node={id};
+    s.event({type:'deviceStart',node});
+    const owned=[...m.transients].filter(([,owner])=>owner===node);
+    assert.ok(owned.length>0);
+    s.event({type:'deviceCancel',node});
+    assert.ok(owned.every(([source])=>!m.transients.has(source)));
+    assert.equal(m.loops.get('mill'),mill);
+    s.event({type:'deviceStart',node});s.event({type:'device',node});
+    assert.ok(![...m.transients.values()].includes(node));
+    assert.equal([...m.transients.keys()].at(-1).buffer.id,'chime');
+  }
+});
+
 test('readings ease only ambience and music, including pause and a failed clip',t=>{
   const s=start(t,1),m=s.mix;
   s.say('ability',false);s.say('energy',true);
