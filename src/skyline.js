@@ -12,17 +12,27 @@ function mast(city,x,h,z,length){
 
 // Staggered command decks hang from one off-centre service spine.
 function exchange(city,x,z,h){
-  armor(city,dark,x,h-12,z,7,17,7,0,.68,1);
-  box(city,dark,x-6,(h-18)/2,z,5,h-18,6);
+  // The spine must stop inside the projecting decks. Coincident front
+  // faces used to alternate at the subpixel edges during the title drift.
+  armor(city,dark,x,h-12,z,6.2,17,6.23,0,.68,1);
+  const floor=x<0?15:0;
+  box(city,dark,x-6,(h-18+floor)/2,z,5,h-18-floor,6);
   box(city,iron,x-3,h-18,z,13,1.3,6);
   for(let i=0;i<5;i++){
     const y=h-3.4*i,w=7+i*1.22,dx=x-i*.48;
-    armor(city,iron,dx,y-1.65,z,w,3.4,7,0,.91,1);
+    armor(city,iron,dx,y-1.65,z,w,3.27,7,0,.91,1);
     box(city,dark,dx,y-.97,z,w+.24,1.1,7.13);
     box(city,trim,dx,y-.2,z,w+.5,.25,7.4);
+    box(city,dark,dx,y-2.24,z+3.501,w*.72,.79,.08);
+    for(let j=0;j<8;j++){
+      const u=dx+(j-3.5)*w*.083;
+      box(city,j===6?trim:iron,u,y-2.24,z+3.61,w*.066,.68,.17,0,.22);
+    }
     for(let j=0;j<12;j++){
-      if(Math.sin(j*2.4+i)>.52)continue;
-      box(city,i===0?amber:cyan,dx+(j-5.5)*w/12,y-.85,z+3.58,w*.058,.39,.05);
+      const px=dx+(j-5.5)*w/12;
+      const lit=Math.sin(j*2.4+i)<.52;
+      box(city,lit?(i===0?amber:cyan):0x2e5663,px,y-.85,z+3.58,w*.058,.39,.05);
+      box(city,iron,px,y-1.21,z+3.604,w*.062,.075,.13);
     }
     for(let j=0;j<7;j++)box(city,cyan,dx+w/2+.14,y-.93,z+j-.3-3,.06,.31,.79);
   }
@@ -31,10 +41,13 @@ function exchange(city,x,z,h){
   mast(city,x-2.5,h+2.4,z+3.8,5);
 }
 
-function reservoir(city,x,z,h,r){
+function reservoir(city,x,z,h,r,shared=false){
   tube(city,0x456576,x,h-9,z,r,r,18,28);
   const support=x>0?23:x;
-  tube(city,dark,support,(h-18)/2,z,2.5,3.4,h-18,12);
+  if(!shared){
+    const floor=x>0?15:0;
+    tube(city,dark,support,(h-18+floor)/2,z,2.5,3.4,h-18-floor,12);
+  }
   box(city,iron,(x+support)/2,h-18,z,Math.abs(x-support)+2*r,1.4,2*r);
   if(support!==x)box(city,iron,x+4,h-22,z,1,11,1,0,0,.79);
   dome(city,iron,x,h,z,2*r,r*1.07,2*r);
@@ -43,9 +56,13 @@ function reservoir(city,x,z,h,r){
     tube(city,i===1?trim:dark,x,y,z,r+.34,r+.34,.56,28);
     if(i===0||i===3)tube(city,cyan,x,y-.42,z,r+.04,r+.04,.095,28);
   }
-  for(let j=0;j<12;j++){
-    const a=j*Math.PI/6,dx=x+(r+.14)*Math.sin(a),dz=z+(r+.14)*Math.cos(a);
-    tube(city,j%3?iron:trim,dx,h-9,dz,.14,.14,18,8);
+  for(let j=0;j<18;j++){
+    const a=j*Math.PI/9,dx=x+(r+.14)*Math.sin(a),dz=z+(r+.14)*Math.cos(a);
+    tube(city,j%3?iron:trim,dx,h-9,dz,.093,.093,18,8);
+    for(const y of [h-2,h-8.1,h-13.2])tube(city,dark,dx,y,dz,.154,.154,.28,8);
+    if(j%3)continue;
+    armor(city,0xbabbb2,dx,h-5.96,dz,.54,1.56,.37,0,.91,.79,0,a);
+    box(city,dark,dx+.205*Math.sin(a),h-5.96,dz+.205*Math.cos(a),.25,.95,.078,0,a);
   }
   tube(city,dark,x,h+.5*r,z,1.4,1.6,1,12);
   mast(city,x,h+.5*r,z,3);
@@ -89,10 +106,17 @@ export function viaduct(city,local=false){
   bridge.rotation.y=local?0:.083;
   box(bridge,dark,0,-.65,0,116,.62,3.85);
   for(const s of [-1,1]){
-    if(!local)armor(bridge,iron,52*s,14-28.8,0,15,44,9);
+    if(!local){
+      armor(bridge,iron,52*s,-5,0,15,17,9);
+      for(const k of [-1,1]){
+        box(bridge,dark,52*s,-15,k*7,4,12,2.7,-k*.75);
+        box(bridge,iron,52*s,-27,k*11.1,4.3,20,3.4);
+        box(bridge,trim,49.74*s,-26.8,k*11.1,.28,19,2.2);
+      }
+    }
     box(bridge,dark,52*s,1.7,0,15.5,4.2,4);
     box(bridge,trim,52*s,4,0,15.7,.48,5);
-    if(!local)box(bridge,iron,s*21,-16,0,2.6,31,3.2);
+    if(!local)box(bridge,iron,s*21,-7,0,2.6,14.4,3.2);
     for(const d of [-1,1])box(bridge,iron,s*21+d*3,-4,0,.68,9,1.72,0,0,-d*.83);
     box(bridge,iron,0,-.16,s*.8,100,.22,.18);
     box(bridge,trim,0,-1.7,s*1.7,95,.19,.21);
@@ -143,7 +167,7 @@ export function skyline(parent){
   const city=pivot(parent);
   exchange(city,-16,-10,42);
   reservoir(city,15,-12,38,4.1);
-  reservoir(city,21,-12,35,2.65);
+  reservoir(city,23,-15,35,2.65,true);
   const dish=relay(city,-13,-45,41);
   hoist(city,-34,-32,53);
   exchange(city,35,-38,47);

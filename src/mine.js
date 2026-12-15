@@ -104,7 +104,9 @@ export function mine(scene,forge){
       if(Math.round(z*10)%96===0){
         const inPassage=Math.abs(Math.abs(z-RAIL.z-(z>PORT?PORT:0))-RAIL.length/2)<10;
         box(base,inPassage?-0xb0e5f7:-lit,sign*1.1,.018,z,.08,.023,.65);
-        box(base,0x927948,sign*10.55,.023,z,.66,.03,1.27,0,sign*.45,0);
+        box(base,dark,sign*10.55,.01,z,.66,.025,1.27);
+        box(base,steel,sign*10.55,.026,z,.56,.021,1.14);
+        for(const k of [-1,1])box(base,0xb6914f,sign*10.55,.04,z+k*.43,.47,.016,.083);
       }
     }
     for(let i=0;i<4;i++)box(base,iron,0,-.06,z-.9+i*.6,1.7,.1,.17);

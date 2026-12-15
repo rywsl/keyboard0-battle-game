@@ -1,8 +1,10 @@
+import {citadel} from './citadel.js';
+import {escarpment} from './escarpment.js';
 import {freight,container} from './freight.js';
 import {terminals} from './terminals.js';
 import {viaduct} from './skyline.js';
 import * as T from 'three';
-import {pivot,box,armor,tube,glow,crystal,shard,shadow} from './geometry.js';
+import {pivot,box,armor,tube,glow,shadow} from './geometry.js';
 import {dropSite,LINE} from './exploration.js';
 import {ease} from './motion.js';
 
@@ -107,40 +109,39 @@ function workEffects(base,forge){
 export function buildPort(base,forge){
   const paint=forge?0x9b4630:0x1a586b,lit=forge?0xff7832:cyan;
   const yard=pivot(base);
+  const rock=escarpment(yard,forge),district=forge?null:citadel(yard);
   // Three walkable lanes join the original rail deck at the warning lights.
   for(const s of [-1,1]){
+    // The crown sits on overhead girders between the real gantry legs. The
+    // old solid piles went through the deck and blocked both side vistas.
+    box(yard,iron,s*21.4,14.77,30,6.8,.86,43);
+    for(const y of [14.29,15.36])box(yard,dark,s*18.29,y,30,.83,.41,43);
+    for(let j=0;j<14;j++){
+      box(yard,ochre,s*17.94,14.82,10.5+j*3,.18,1.19,.37,.47);
+      box(yard,-lit,s*18.12,14.03,10.5+j*3,.29,.09,1.26);
+    }
+    for(const z of [18,43])for(const k of [-1,1])
+      box(yard,iron,s*19,11.62,z+2.4*k,1.16,7.76,.89,k*.76);
     box(yard,iron,15*s,-1,35,6.36,1.94,46);
     for(let i=0;i<15;i++){
       const z=13.5+i*3;
       box(yard,dark,17.91*s,.26,z,.25,.55,3);
       tube(yard,iron,17.92*s,.8,z,.084,.084,1.6);
-      for(const h of [.83,1.52])tube(yard,rail,17.92*s,h,z,.05,.05,3,8,half);
+      armor(yard,iron,17.85*s,.63,z,.26,.58,.38,-s*.21,.68,1.03);
+      box(yard,ochre,17.74*s,.72,z,.14,.16,.31);
+      for(const h of [.83,1.52]){
+        tube(yard,rail,17.92*s,h,z,.05,.05,3,8,half);
+        tube(yard,dark,17.92*s,h,z,.106,.106,.28,8,half);
+      }
+      if(i%3===0){
+        box(yard,dark,17.92*s,1.32,z,.25,.52,.51);
+        box(yard,-lit,17.77*s,1.32,z,.06,.073,.31);
+      }
       box(yard,-lit,17.73*s,.59,z,.05,.046,1.6);
       if(i%3===0)for(let j=0;j<4;j++)box(yard,ochre,12.64*s,.035,z+j*.24,.68,.03,.14,0,s*.59);
       if(i%2===0)box(yard,-lit,3.63*s,.022,z,.048,.03,1.89);
       box(yard,rail,3.32*s,.024,z,.048,.016,2.94);
       box(yard,iron,3.39*s,.023,z,.083,.01,2.94);
-    }
-    for(let i=0;i<9;i++){
-      const z=10+i*6;
-      const h=14+12*Math.sin(i*17+s)**2;
-      shard(yard,forge?0x372d2a:0x2a3339,28*s,-9,z,16,h+12,12,s*.18,.07,7);
-      if(i===1)continue;
-      if(s<0){
-        for(let j=0;j<5;j++){
-          const x=-21-j*1.23,pz=z+j%3,high=h*(.46+.17*Math.sin(i+j))+(forge?2:4);
-          crystal(yard,forge?0x793121:0x207699,x,-3,pz,3.84,high,3.22,(j-2)*.18);
-          shard(yard,-lit,x+1.12,-1,pz,.14,high*.63,.16,(j-2)*.18);
-        }
-        glow(yard,lit,-20,2,z,6,12,.34);
-      }else{
-        tube(yard,paint,22,-1,z,2.44,2.67,h,16);
-        for(const y of [0,4,6,h*.5-1]){
-          tube(yard,dark,22,y,z,2.65,2.65,.27,16);
-          tube(yard,-amber,22,y-.27,z,2.5,2.5,.11,16);
-        }
-        tube(yard,iron,19.5,1,z,.32,.32,h*.94,10);
-      }
     }
     // The two sides of the arrival gate serve different parts of the port.
     if(s<0){
@@ -187,6 +188,7 @@ export function buildPort(base,forge){
   const stations=terminals(yard);
   const duties=workEffects(yard,forge);
   return {duties,update(r,t,reduced){
+    rock(t,reduced);district?.(t,reduced);
     express(reduced?0:t+(forge?16:2));
     transfer(r,t,reduced);
     const activeHub=stations(r,t,reduced);

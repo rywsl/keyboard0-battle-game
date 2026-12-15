@@ -45,13 +45,16 @@ async page=>{
   assert(config.passes.includes('MotionBlurPass')&&config.passes.includes('ContactAO'),'missing render stages');
   const performance=await page.evaluate(async()=>{
     const {world,game}=renderArena,frames=[];let previous=0;
+    const info=world.renderer.info;
+    info.autoReset=false;
     await new Promise(resolve=>{
       function frame(t){
         const delta=previous?t-previous:16.667;previous=t;
-        game.step(delta);world.update(game,delta);frames.push(delta);
+        info.reset();game.step(delta);world.update(game,delta);frames.push(delta);
         if(frames.length<150)requestAnimationFrame(frame);else resolve();
       }requestAnimationFrame(frame);
     });
+    info.autoReset=true;
     frames.splice(0,30);frames.sort((a,b)=>a-b);
     return {frames:frames.length,median:frames[60],p95:frames[114],draw:world.renderer.info.render.calls,
       triangles:world.renderer.info.render.triangles,renderer:world.renderer.getContext().getParameter(world.renderer.getContext().RENDERER)};

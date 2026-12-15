@@ -32,15 +32,22 @@ function cut(){
   return g;
 }
 const prism=cut();
-export function mineral(parent,hot=false){
+export function mineral(parent,hot=false,count=0){
   const uniforms={time:{value:0},power:{value:.15},tint:{value:new T.Color(hot?0xff6520:0x31d9ff)}};
   const material=new T.ShaderMaterial({uniforms,
     vertexShader:`
       attribute vec3 edge;
       varying vec3 p,N,V,bary;
       void main(){
-        vec4 mv=modelViewMatrix*vec4(position,1.);
-        V=-mv.xyz;N=normalMatrix*normal;p=position;bary=edge;
+        vec4 local=vec4(position,1.);
+        vec3 axis=normal;
+        #ifdef USE_INSTANCING
+          local=instanceMatrix*local;
+          mat3 basis=mat3(instanceMatrix);
+          axis=basis*(axis/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
+        #endif
+        vec4 mv=modelViewMatrix*local;
+        V=-mv.xyz;N=normalMatrix*axis;p=position;bary=edge;
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:`
@@ -57,11 +64,14 @@ export function mineral(parent,hot=false){
         float bevel=1.-min(min(side.x,side.y),side.z);
         float pulse=exp(-abs(p.y+.58-1.16*fract(time*.32)) * 16.);
         float interior=.55+.4*sin(fracture*.51)+.18*cos(19.*p.z-7.*p.y);
-        vec3 light=tint*(.16+facet*.93+power*(interior*.47+.48*pulse));
-        light+=mix(tint,vec3(1.),.55)*(.07*lines+.32*bevel+1.7*f*f*f+pow(facet,18.));
+        vec3 light=tint*(.09+facet*facet*.85+power*(interior*.51+.33*pulse));
+        light+=mix(tint,vec3(1.),.34)*(.14*lines+.06*bevel+1.54*f*f*f+pow(facet,18.));
+        #ifdef USE_INSTANCING
+          light*=vec3(.43,.55,.78)*(.46+.57*smoothstep(-.42,.5,p.y));
+        #endif
         gl_FragColor=vec4(light*(.27+.73*power),1.);
       }`});
-  const mesh=new T.Mesh(prism,material);
+  const mesh=count?new T.InstancedMesh(prism,material,count):new T.Mesh(prism,material);
   parent.add(mesh);
   return mesh;
 }

@@ -466,7 +466,7 @@ export class World {
         const portZ=rail?.arrival?rail.offset:PORT;
         this.opening.update(this.camera,ms,launching?t:INTRO_MS,this.scene.background,this.reduced,portZ,!launching);
         const altitude=launching?1-ease(t/INTRO_MS,.12,.8):0;
-        this.scene.fog.color.copy(this.scene.background).lerp(skyFog,altitude);
+        this.scene.fog.color.copy(this.scene.background).lerp(skyFog,Math.max(altitude,this.stageIndex?0:.56));
         this.scene.fog.density=.015+.003*altitude;
         this.sun.color.copy(daylight).lerp(sunset,altitude);
       }

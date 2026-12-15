@@ -23,6 +23,26 @@ async page=>{
       await page.screenshot({path:'output/playwright/bay-'+station+'-'+name+'.png'});
       views.push({station,name,...info});
     }
+    const dynamics=await page.evaluate(()=>{
+      const {game:g,world:w}=renderArena;
+      const {base,port}=w.stages[g.station];
+      const get=name=>base.getObjectByName(name);
+      const ore=get('Exposed vein'),falls=get('Slag falls'),lane=get('Carrier lane');
+      const clock=()=>falls?falls.material.uniforms.clock.value:get('Customs lock').rotation.z;
+      const check=(ok,why)=>{if(!ok)throw Error(why);};
+      check(ore.isInstancedMesh&&ore.count>=50,'missing mineral deposits');
+      check(g.station?falls&&!lane:lane&&!falls,'crossed station environments');
+      port.update(g.roam,1,false);
+      const before=clock(),z=lane?.position.z;
+      port.update(g.roam,2,false);
+      check(clock()!==before&&(!lane||z!==lane.position.z),'frozen machinery');
+      port.update(g.roam,4,true);
+      const still=clock(),rest=lane?.position.z;
+      port.update(g.roam,9,true);
+      check(still===clock()&&rest===lane?.position.z,'reduced motion not honored');
+      return {ore:ore.count,station:g.station,animated:true};
+    });
+    views.push(dynamics);
   }
   if(errors.length)throw Error(errors.join('; '));
   return views;
