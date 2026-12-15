@@ -81,6 +81,7 @@ export class World {
     this.red=new T.PointLight(0xff4018,0,7);
     this.scene.add(this.red);
     this.rimBase=3.25;
+    this.portClock=0;
     this.reset(0);
     this.resize();
   }
@@ -407,7 +408,10 @@ export class World {
     if(!rail){this.cart.visible=false;this.fight(g,beat,dt,ms,clock,idle);}
     this.placeFoes(g,clock,ms,working);
     const port=this.stages[this.stageIndex].port;
-    port.update(rail?.arrival?{}:g,clock,this.reduced);
+    // Freight and hoists keep their place across both origin changes:
+    // clicking the title, and rebasing the incoming port after arrival.
+    if(g.mode!=='paused'&&!this.reduced)this.portClock+=ms*.001;
+    port.update(rail?.arrival?null:g.roam,this.portClock,this.reduced);
     port.duties(working?g:null,this.foes,working);
     const mark=g.cinematic?.bot??(block&&u<1?a.danger:this.focus);
     // A mid-word riposte can face someone other than the word's owner.

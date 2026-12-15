@@ -1,7 +1,7 @@
 import {viaduct} from './skyline.js';
 import * as T from 'three';
 import {pivot,box,armor,tube,ring,glow,crystal,shard} from './geometry.js';
-import {cargo,devices,LINE,PORT} from './exploration.js';
+import {cargo,devices,LINE} from './exploration.js';
 
 const iron=0x405261,dark=0x162531,rail=0x8294a0,ochre=0xb56d29,cyan=0x66edff,amber=0xffba5e;
 const half=Math.PI/2;
@@ -176,8 +176,7 @@ export function buildPort(base,forge){
   }
   const stations=devices.map(n=>terminal(yard,n,paint));
   const duties=workEffects(yard,forge);
-  return {duties,update(g,t,reduced){
-    const r=g.roam;
+  return {duties,update(r,t,reduced){
     express(reduced?0:t+(forge?16:2));
     for(const [i,hub] of stations.entries()){
       const used=r?.used.has(devices[i].id);
@@ -186,8 +185,9 @@ export function buildPort(base,forge){
       hub.scale.setScalar(used?.25:1);
     }
     const released=r?.used.has('lift');
-    const desired=released?5:12+(reduced?0:2*Math.sin(t*.63));
-    lift.position.x+= (desired-lift.position.x)*(reduced?1:.064);
+    const route=12+(reduced?0:2*Math.sin(t*.63));
+    const transfer=released?(reduced?1:Math.min(1,(r.work-r.liftStart)/1050)):0;
+    lift.position.x=route+(5-route)*transfer*transfer*(3-2*transfer);
     lift.position.y=13+(reduced?0:.35*Math.sin(t*.9));
   }};
 }

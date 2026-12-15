@@ -29,7 +29,10 @@ export function useDevice(g){
   r.used.add(node.id);r.notice={node,t:r.work};
   if(node.id==='cell')g.barrier=25;
   if(node.id==='scan')g.scanned=true;
-  if(node.id==='lift')for(const b of g.bots)b.due+=1500;
+  if(node.id==='lift'){
+    r.liftStart=r.work;
+    for(const b of g.bots)b.due+=1500;
+  }
   g.emit('device',{node});
   return true;
 }
