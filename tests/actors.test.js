@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,Group,Vector3,Quaternion,Matrix4} from 'three';
 import {player} from '../src/actors/player.js';
-import {foe,poseEnemy} from '../src/enemies.js';
-import {plant,posePilot,reachGuard,stride} from '../src/actors/pose.js';
+import {foe,poseEnemy,response} from '../src/enemies.js';
+import {guideStrike,plant,posePilot,reachGuard,stride} from '../src/actors/pose.js';
 import {crewPaces,pilotPace} from '../src/motion.js';
 import {duty} from '../src/exploration.js';
 
@@ -21,6 +21,36 @@ function finite(r){
   }
   assert.ok([...r.skeleton.boneMatrices].every(Number.isFinite));
 }
+
+test('guided contact preserves the arm chain and releases cleanly into idle',()=>{
+  const r=factory(-1),{arm,elbow,twist,wrist}=r.limbs[1];
+  const joints=[arm,elbow,twist,wrist,r.blade,r.tip];
+  posePilot(r,base);
+  const neutral=joints.map(position);
+  let previous=null;
+  for(const phase of [-.3,-.16,-.05,0,.18,.33]){
+    posePilot(r,{...base,cut:.93,pulse:.84});
+    const target=V(.7,2,-1.5);
+    previous=guideStrike(r,target,V(0,0,1),base,phase,16,previous);
+    finite(r);
+    if(!phase){
+      const a=position(r.edge),d=position(r.tip).sub(a);
+      const u=target.clone().sub(a).dot(d)/d.lengthSq();
+      assert.ok(u>0&&u<1&&a.addScaledVector(d,u).distanceTo(target)<1e-5);
+    }
+    for(const joint of joints)assert.ok(Math.abs(position(joint.parent).distanceTo(position(joint))-joint.position.length())<1e-6);
+  }
+  posePilot(r,base);
+  joints.forEach((joint,i)=>assert.ok(position(joint).distanceTo(neutral[i])<1e-6,joint.name));
+});
+
+test('shoulder leads torso and pelvis, with a mirrored response and no residual recoil',()=>{
+  const at=(t,side=1)=>response({t:0,side,strength:1},t);
+  assert.equal(at(20).torso,0);assert.ok(at(20).plate>0);
+  assert.equal(at(42,-1).plate,-1);assert.equal(at(48).sink,0);
+  assert.equal(at(91).torso,1);assert.equal(at(142).sink,1);
+  assert.deepEqual(at(245),response(null,0));
+});
 
 test('all five rebuilt actors have unique rigid bones and valid geometric attributes',()=>{
   for(let id=-1;id<4;id++){

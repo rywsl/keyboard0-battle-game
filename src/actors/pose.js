@@ -1,5 +1,6 @@
 import {Vector3,Quaternion} from 'three';
 import {swingFoot,weightShift} from './gait.js';
+import {ease} from '../motion.js';
 export {stride} from './gait.js';
 
 const v=(...p)=>new Vector3(...p);
@@ -39,6 +40,72 @@ export function reachGuard(l,target,weight,contactOffset=l.contactOffset){
   wrist.quaternion.slerp(end,weight);
 }
 
+// Guide only the middle of a cut. The authored draw and recovery still
+// determine the silhouette; the target is the moving socket on the hull.
+export function guideStrike(r,target,normal,beat,phase,ms,previous){
+  const {side,thrust,rising,dive}=beat;
+  const weight=ease(phase,-.39,-.04)*(1-ease(phase,.035,.38));
+  const {arm,elbow,twist,wrist}=r.limbs[1];
+  const authored=wrist.getWorldQuaternion(new Quaternion());
+  // Work in the clavicle frame so the shoulder, not the world, carries the
+  // arc. A short, off-axis grip leaves room for the hilt on close passes.
+  const delta=arm.parent.worldToLocal(target.clone()).sub(arm.position);
+  const face=normal.clone().applyQuaternion(arm.parent.getWorldQuaternion(new Quaternion()).invert());
+  const across=v(face.z,0,-face.x).normalize();
+  if(!thrust){
+    const swing=phase*4.7;
+    delta.addScaledVector(across,swing*side*(rising||dive?.41:1));
+    delta.y+=swing*(rising?1:dive?-1:-.29);
+  }
+  const lower=wrist.position.clone().applyQuaternion(twist.quaternion).add(twist.position);
+  // At reach the tip scores the hull. At close range keep the wrist
+  // alongside the plate and run the long edge across it, not through it.
+  const depth=delta.dot(face),tight=1-ease(Math.abs(depth),.56,1.12);
+  const reach=Math.max(-.5,Math.min(.79,delta.length()-1.92));
+  const grip=unit(delta).multiplyScalar(reach).addScaledVector(across,.56);
+  const skim=delta.clone().projectOnPlane(face).multiplyScalar(-.62)
+    .addScaledVector(across,.41).clampLength(0,Math.sqrt(Math.max(.03,.79**2-depth**2)))
+    .addScaledVector(face,depth);
+  grip.lerp(skim,thrust?0:tight);
+  // Project into the overlap of the arm's reach and the sharpened part
+  // of the blade. Aerial passes can otherwise hit with the hilt or miss
+  // with the tip when a heavy guard turns its chest.
+  const distanceToGrip=grip.distanceTo(delta);
+  const safe=unit(delta).multiplyScalar(Math.max(-.69,Math.min(.77,delta.length()-1.16)));
+  grip.lerp(safe,1-ease(distanceToGrip,.52,.91)*(1-ease(distanceToGrip,1.72,2.08)));
+  const q=solve(grip,elbow.position,lower,v(.95,-.69,.27));
+  arm.quaternion.slerp(q.shoulder,weight);
+  elbow.quaternion.slerp(q.elbow,weight);
+  // Cap joint speeds across changes of lead and IK pole singularities.
+  if(previous){
+    const lock=weight**4;
+    arm.quaternion.copy(previous.arm.rotateTowards(arm.quaternion,.019*ms).slerp(arm.quaternion,lock));
+    elbow.quaternion.copy(previous.elbow.rotateTowards(elbow.quaternion,.023*ms).slerp(elbow.quaternion,lock));
+  }
+
+  // Preserve the authored world arc as the elbow bends underneath it.
+  // Rotate the grip about the wrist, accounting for the palm-to-hilt
+  // offset; the blade and both arm segments keep their original lengths.
+  const parent=twist.getWorldQuaternion(new Quaternion());
+  const aim=arm.parent.localToWorld(delta.add(arm.position))
+    .sub(wrist.getWorldPosition(v())).applyQuaternion(authored.clone().invert());
+  const origin=r.blade.position;
+  const axis=up.clone().applyQuaternion(r.blade.quaternion);
+  const along=axis.dot(origin);
+  const distance=Math.sqrt(Math.max(0,aim.lengthSq()-origin.lengthSq()+along*along))-along;
+  const point=axis.multiplyScalar(Math.max(r.edge.position.y,Math.min(r.tip.position.y,distance))).add(origin);
+  const desired=authored.clone().multiply(turn(point,aim));
+  const blade=authored.slerp(desired,weight).multiply(r.blade.quaternion);
+  if(previous){
+    // Ease out of a rapid change of heading but never lag behind a hit.
+    const catchUp=phase===0?1:phase>0?0:ms/(ms-145*phase);
+    const step=Math.max(.021*ms,previous.blade.angleTo(blade)*catchUp);
+    blade.copy(previous.blade.rotateTowards(blade,step));
+  }
+  wrist.quaternion.copy(parent.invert()).multiply(blade).multiply(r.blade.quaternion.clone().invert());
+  return {arm:arm.quaternion.clone(),elbow:elbow.quaternion.clone(),blade};
+}
+
 // Solve in character space. Undo both rotations at the ankle to hold the sole
 // parallel to the rail even while the pelvis turns.
 export function plant({leg,knee,ankle,toe},target,forward,lift,step){
@@ -63,11 +130,12 @@ const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
   sidestep,dash,finish,chase=false,dive=false,switching=false,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
   seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0,link=0,tune=0}){
-  const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
+  const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):counter?guard:0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
   const gait=weightShift(r,(1-pulse)*(1-liftOff)*(1-seat)*(1-brace));
   const {move,run,step,sway}=gait;
-  const weight=gait.drop+.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw+.28*slip;
+  const load=block?0:anticipation;
+  const weight=gait.drop+.06+.12*pulse+.15*brace+.17*air+.31*landing+.16*draw+.28*slip+.18*load;
   const overhead=dive?Math.sin(Math.PI*Math.min(1,pulse+.3*flight)*.5)*flight:0;
   const wind=side*(strike*(spinning?1.85:.64)-anticipation*1.46)+.73*swing;
   const hipRoll=-.12*swing-.085*flight*bank-.19*switching*swing+.09*flourish;
@@ -79,7 +147,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   r.waist.rotation.set(-.17*strike+.09*recoil-.23*landing-.16*lean-gait.lean*.68+.1*flourish,
     .11*(1-seat)+twist*.34-hipTurn,hipRoll*.44-.10*side*pulse-.061*sway-.1*gait.bank);
   r.body.rotation.set(-.04-(finish?.3:.13)*strike+.016*idle+.11*brace-.19*flight-.1*seat+.1*flourish-gait.lean*.32,
-    twist*.44-hipTurn,.05*idle+.12*side*strike+hipRoll*.2);
+    twist*.44-hipTurn,.05*idle+.12*side*strike+hipRoll*.2-.21*load);
   // The head leads the return, counter-rotating relative to the shoulders.
   r.neck.rotation.set(.015*idle+.12*flight+gait.lean*.71,-wind*.29+glance*.32+.76*hipTurn,.06*gait.bank);
   r.head.rotation.set(.09*strike-.12*recoil-.1*flourish+.09*seat+.27*link,
@@ -89,7 +157,7 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     const s=i*2-1,lead=i?1:0;
     l.scapula.rotation.set(.045*idle,
       mix(.16*s+.26*s*brace+lead*(strike*.36-anticipation+swing*.6),s*.06,rest),
-      s*(.12*pulse+.035*idle+.07*flourish));
+      s*(.12*pulse+.035*idle+.07*flourish)-lead*.46*load);
     l.shoulder.rotation.set(0,.12*s*brace,s*(.05+.3*pulse+.07*liftOff));
     const reach=i?(rising?.82:thrust?1.28:1.15)*strike-1.2*anticipation:-.68*strike;
     const raise=i?.8*flourish+1.86*overhead:-.18*flourish;
@@ -97,8 +165,8 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     l.arm.rotation.set(mix(.06+.025*idle+.74*brace-pump-.18*run+reach+raise-.22*air-.61*slip,.05+.32*seat,rest),
       mix(s*(.08+.65*brace)+lead*(strike*.48+swing*.56),s*.08,rest),
       s*mix(.23+.16*brace+.33*strike+.48*slip+.65*anticipation+(i?.42:.12)*flourish+(i?.1:.74)*flight,.19,rest));
-    l.elbow.rotation.x=mix(.24+.96*brace+.11*move+(i?.22:.67)*run+(i?anticipation*2.6+(counter?.43:thrust?-.2:.19)*strike+.47*flourish:.5*strike),
-      .34+.84*seat,rest);
+    l.elbow.rotation.set(mix(.24+.96*brace+.11*move+(i?.22:.67)*run+(i?anticipation*2.6+(counter?.43:thrust?-.2:.19)*strike+.47*flourish:.5*strike),
+      .34+.84*seat,rest),0,0);
     l.twist.rotation.y=s*(.11+.64*brace+.3*strike+.4*seat);
     l.wrist.rotation.set(.04+.12*brace+.15*seat,.1*s,s*(.18*pulse-.06+.13*flourish));
     // Keep the blade low and open the free palm towards the terminal.
@@ -135,8 +203,8 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
   r.scabbard.rotation.x=-.12-.28*pulse-1.02*seat;
   r.blade.visible=!onCart;r.stored.visible=onCart;
   // Blade orientation is authored in pilot space and remains palm-mounted.
-  const x=.97-1.04*brace+(side===1?-1.88:.24)*strike-1.45*swing-.7*anticipation;
-  const y=-.68+1.58*brace+(rising?1.76:finish?.33:.68)*strike+4.1*anticipation;
+  const x=.97-1.04*brace+(side===1?-1.88:.24)*strike-1.45*swing-.7*load;
+  const y=-.68+1.58*brace+(rising?1.76:finish?.33:.68)*strike+4.1*load;
   const z=-.24-.36*brace-(thrust?3:1.25)*strike;
   const blade=v(x,y,z)
     .lerp(v(.79,-.39,1.32),.32*move+.68*run)

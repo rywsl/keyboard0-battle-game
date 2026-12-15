@@ -54,12 +54,14 @@ export class Particles {
     for(let i=0;i<this.max;i++)this.mesh.setMatrixAt(i,this.dummy.matrix);
     this.mesh.instanceMatrix.needsUpdate=true;
   }
-  burst(pos,t,color=0x9affff,count=30,force=1,life=1){
+  burst(pos,t,color=0x9affff,count=30,force=1,life=1,tangent=null){
     for(let i=0;i<count;i++){
       const a=i*2.399963+Math.random()*.2,y=Math.random()*1.5-.5;
       const speed=(1.6+Math.random()*5.4)*force;
-      const p={id:this.cursor++%this.max,origin:pos.clone(),velocity:V(Math.cos(a),y,Math.sin(a)).normalize().multiplyScalar(speed),
-        t,duration:(230+Math.random()*440)*life,color,scale:.018+Math.random()*.022};
+      const velocity=V(Math.cos(a),y,Math.sin(a)).normalize();
+      if(tangent)velocity.addScaledVector(tangent,count>10?1.15:1.85).normalize();
+      const p={id:this.cursor++%this.max,origin:pos.clone(),velocity:velocity.multiplyScalar(speed),
+        t,duration:(230+Math.random()*440)*life,color,scale:(.018+Math.random()*.022)*(tangent?.59:1)};
       const previous=this.items.findIndex(x=>x.id===p.id);if(previous>=0)this.items.splice(previous,1);
       this.items.push(p);
     }
@@ -107,6 +109,7 @@ export class SwordTrail {
     // A thin hot rim and two afterimages on one swept surface. Keep the
     // centre translucent so the guard and the pilot read through the arc.
     this.mesh=new T.Mesh(this.geometry,new T.ShaderMaterial({
+      uniforms:{power:{value:1}},
       vertexShader:`
         varying vec2 ribbon;
         void main(){
@@ -115,25 +118,42 @@ export class SwordTrail {
         }`,
       fragmentShader:`
         varying vec2 ribbon;
+        uniform float power;
         void main(){
           float x=ribbon.x,t=ribbon.y;
-          float edge=1.-smoothstep(.002,.035,abs(x-.978));
-          float streak=1.-smoothstep(.0,.014,abs(x-.78-.12*(1.-t)));
-          float wake=x*x*smoothstep(.0,.55,t);
+          float aa=min(.06,.5*fwidth(x));
+          float edge=1.-smoothstep(.002,.024+aa,abs(x-.976));
+          float streak=(1.-smoothstep(.0,.014+aa,abs(x-.78-.12*(1.-t))))*power;
+          float wake=x*x*smoothstep(.0,.55,t)*power*power;
           vec3 light=vec3(.045,.64,1.35)*wake+vec3(1.,2.6,3.)*edge+vec3(.1,.6,.9)*streak;
-          gl_FragColor=vec4(light,t*(.48+.52*t));
+          gl_FragColor=vec4(light,power*t*(.48+.52*t));
         }`,
       transparent:true,side:T.DoubleSide,forceSinglePass:true,depthWrite:false,blending:T.AdditiveBlending}));
     this.mesh.frustumCulled=false;scene.add(this.mesh);
   }
-  clear(){this.samples=[];this.geometry.setDrawRange(0,0);}
+  clear(){this.samples=[];this.action=null;this.geometry.setDrawRange(0,0);}
+  // Velocity of the same point along the edge in consecutive poses,
+  // rather than a screen-space fan or a radial blast at the enemy root.
+  tangent(at,base,tip,action){
+    const last=this.samples.at(-1),axis=tip.clone().sub(base);
+    if(!last||action!==this.action)return axis.normalize();
+    const u=T.MathUtils.clamp(at.clone().sub(base).dot(axis)/axis.lengthSq(),0,1);
+    const delta=base.clone().lerp(tip,u).sub(last.base.clone().lerp(last.tip,u));
+    return (delta.lengthSq()<1e-6?axis:delta).normalize();
+  }
   vertex(i,p,tip,t){
     (tip?p.tip:p.base).toArray(this.vertices,i*3);
     this.uv[i*2]=tip;
-    this.uv[i*2+1]=1-(t-p.t)/135;
+    this.uv[i*2+1]=1-(t-p.t)/this.life;
   }
-  update(t,base,tip,active){
-    this.samples=this.samples.filter(p=>t-p.t<135);
+  update(t,base,tip,active,action=null,power=1){
+    if(active){
+      if(this.action!==action)this.clear();
+      this.action=action;
+      this.life=power<.6?66:120;
+      this.mesh.material.uniforms.power.value=power;
+    }
+    this.samples=this.samples.filter(p=>t-p.t<this.life);
     const last=this.samples.at(-1);
     if(active&&(!last||t>last.t)){
       if(last&&t-last.t>55)this.samples.length=0;

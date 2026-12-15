@@ -1,5 +1,5 @@
-import {poseEnemy} from './enemies.js';
-import {posePilot,stride} from './actors/pose.js';
+import {poseEnemy,response} from './enemies.js';
+import {guideStrike,posePilot,stride} from './actors/pose.js';
 import * as T from 'three';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RenderPipeline} from './rendering.js';
@@ -98,6 +98,8 @@ export class World {
     this.scene.fog=new T.FogExp2(stage.haze,.015);
     this.rim.color.set(stage.sky);
     this.action=null;
+    this.contacts=[];
+    this.grip=null;
     this.phraseNumber=0;this.phrase=null;this.boarding=null;this.stageIndex=station;
     this.saluteAt=this.phaseAt=-Infinity;
     this.hurt=null;this.lead=1;this.link=this.inspect=this.tune=0;
@@ -106,9 +108,10 @@ export class World {
     this.particles.clear();this.trail.clear();this.skills.clear();this.pyro.clear();
     this.jets.mesh.visible=false;
     this.clash=null;this.kick=null;this.lastExhaust=0;
-    this.foes.forEach(f=>{f.root.visible=false;f.hit=f.skidAt=-1000;resetWreck(f);});
+    this.foes.forEach(f=>{f.root.visible=false;f.hit=null;f.skidAt=-1000;resetWreck(f);});
     this.hero.root.position.set(this.homeX,0,startingDepth(station));
     this.hero.root.rotation.set(0,0,0);
+    for(const rig of [this.hero,...this.foes]){rig.aloft=false;rig.touchdown=-1000;}
     this.elapsed=0;
     this.snap=true;
     this.pipeline.reset();
@@ -144,7 +147,7 @@ export class World {
   }
   contact(bot){
     const f=this.foes[bot.id];
-    return local(f.body,-.07,f.id===3?-.54:f.id===1?-.2:-.02,-(f.id===0||f.id===2?57:38)*f.scale);
+    return f.body.localToWorld(f.socket.clone());
   }
   keyPosition(game){
     if(game.slot?.escape)return this.screen(local(this.hero.wings[game.slot.escape.side>0?1:0],0,-.16,.12));
@@ -202,14 +205,18 @@ export class World {
     }
     if(e.type==='parry'){
       this.clash=e;this.kick={t:e.t,strength:.13};
-      this.particles.burst(local(this.hero.limbs[0].wrist,0,0,-.12),e.t,0xe4faff,55,1.2);
+      this.contacts.push(e);
     }
     if(e.type==='execution')startWreck(this.foes[e.bot.id],e,game.hero);
     if(e.type==='hit'){
-      const f=this.foes[e.bot.id];if(!e.armored)f.hit=e.t;
-      this.kick={t:e.t,strength:e.finish?.095:.035};
-      this.particles.burst(this.contact(e.bot),e.t,e.armored?0xffa929:e.finish&&e.perfect?0xffd99b:0x8deeff,
-        e.finish?64:24,e.finish?1.5:.8,e.finish&&!e.bot.hp?.36:1);
+      const f=this.foes[e.bot.id],critical=e.finish&&e.perfect;
+      if(!e.armored){
+        const mass=f.id===3?.48:f.id===2?.7:1;
+        f.hit={t:e.t,side:e.index%2?1:-1,strength:mass*(critical?1:e.counter?.82:.57)*(this.reduced?.36:1)};
+      }
+      this.kick={t:e.t,strength:critical?.095:.021};
+      // Socket transforms still describe the previous frame at dispatch.
+      this.contacts.push(e);
     }
   }
 
@@ -218,6 +225,17 @@ export class World {
     if(!this.compact||g.expedition)return 0;
     if(g.mode==='idle'||g.mode==='intro')return 1;
     return 1-ease(g.time,0,650);
+  }
+  land(rig,g,enabled){
+    const height=rig.root.position.y;
+    if(!enabled||this.reduced||this.snap)rig.aloft=false;
+    else if(height>.48)rig.aloft=true;
+    else if(rig.aloft&&height<.095){
+      rig.aloft=false;rig.touchdown=g.fxTime;
+      for(const l of rig.limbs)this.pyro.dust(g.fxTime,local(l.ankle),rig.id===3?1.57:.91);
+    }
+    const age=g.fxTime-rig.touchdown;
+    return ease(age,0,61)*(1-ease(age,61,215));
   }
   placeFoes(g,clock,ms,working){
     this.red.intensity=0;
@@ -232,7 +250,7 @@ export class World {
       const recovery=a?smooth(sat((t-a.contact)/(a.recoverEnd-a.contact))):0;
       const attack=swing*(1-recovery),move=a?.move,side=a?.side??-1;
       const slam=move==='quake'||move==='rupture'||move==='leap',cross=move==='wing'||move==='surge'||move==='sweep';
-      const recoil=b.armored?0:Math.sin(Math.PI*sat((t-f.hit)/240));
+      const reaction=response(b.armored?null:f.hit,t),recoil=Math.abs(reaction.torso);
       if(f.armor)f.armor.value=b.armored?(this.reduced?.54:.91+.13*Math.sin(clock*12)):0;
       const wobble=Math.sin(clock*2.2+b.id);
       const base=vec(b.position.x,(b.job?.y??0)*working,b.position.z);
@@ -261,7 +279,7 @@ export class World {
       f.lead=this.snap?0:lerp(f.lead??0,lead,1-Math.exp(-ms*.009));
       const yaw=b.job?toward+angleDelta(b.job.yaw,toward)*working:toward+f.lead;
       if(!w)root.rotation.y+=angleDelta(yaw,root.rotation.y)*(this.snap?1:1-Math.exp(-ms*.023));
-      root.rotation.x=-.16*recoil+attack*.2+(move==='leap'?.32*attack:0);
+      root.rotation.x=-.042*recoil+attack*.2+(move==='leap'?.32*attack:0);
       root.rotation.z=(cross?.24:move==='thrust'?.11:0)*side*(prep-attack);
       stride(f,ms,this.snap||!!w||skid>3||base.y>.05);
       if(!this.reduced&&skid>4&&t-(f.skidAt??-Infinity)>60&&b.hp){
@@ -272,7 +290,8 @@ export class World {
       const guard=guarding?local(this.hero.limbs[0].wrist,0,0,-.12):local(this.hero.body,0,0,-.13);
       if(a?.miss)guard.set(aim.x,1.75,aim.z);
       if(slam&&!guarding)guard.y=.18;
-      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,job:b.job,working});
+      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,job:b.job,working,...reaction});
+      this.land(f,g,!!b.hp&&g.mode==='battle');
       if(b.job&&working)this.workPose(f,b.job,working,wobble);
       if(w)wreckPose(f,g.fxTime,this.pyro,this.reduced,this.red);
       if(isThreat(b,t)){
@@ -407,10 +426,11 @@ export class World {
     this.tune=lerp(this.tune,this.reduced?0:cycle*tune,dt);
     const reaching=ease(progress,.05,.23)*(1-ease(progress,.91,1));
     this.link=lerp(this.link,reaching,dt);
+    const plant=this.land(r,g,g.mode==='battle'||g.mode==='intro');
     posePilot(r,{...beat,idle,glance:(glance+this.inspect)*(1-this.link),recoil,flight:Math.max(flight,descent),
       link:this.link,tune:this.tune,fold:.42*this.link,lean:.4*this.link,
-      landing:g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):0,
-      guard:block&&age<a.duration?ease(beat.u,0,.2):0,
+      landing:g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):.53*plant,
+      guard:block&&age<a.duration?ease(beat.u,0,.2):beat.counter?1-ease(age,14,145):0,
       onCart:false,leap:0});
   }
 
@@ -435,6 +455,24 @@ export class World {
     this.stageFrame(rail,clock,t-this.phaseAt);
     if(!rail){this.cart.visible=false;this.fight(g,beat,dt,ms,clock,idle);}
     this.placeFoes(g,clock,ms,working);
+    if(mode==='battle'&&a?.bot&&!block&&!beat.evade&&age<a.duration+100){
+      const contact=g.cinematic?.bot===a.bot ? .56 : (a.hitAt-a.t)/a.duration;
+      const landed=this.contacts.some(e=>e.type==='hit'&&e.bot===a.bot);
+      const normal=this.foes[a.bot.id].body.getWorldDirection(vec()).negate();
+      this.grip=guideStrike(this.hero,this.contact(a.bot),normal,beat,landed?0:u-contact,ms,this.grip);
+    }else this.grip=null;
+    const edge=local(this.hero.edge),point=local(tip);
+    for(const e of this.contacts){
+      if(e.type==='parry'){
+        this.particles.burst(local(limbs[0].wrist,0,0,-.12),e.t,0xe4faff,this.reduced?8:43,1.17,.7);
+        continue;
+      }
+      const at=this.contact(e.bot),critical=e.finish&&e.perfect;
+      const direction=this.trail.tangent(at,edge,point,a);
+      this.particles.burst(at,e.t,e.armored?0xffa929:critical?0xffe3ac:0xffb76d,
+        this.reduced?3:critical?49:8,critical?1.49:1.07,critical&&e.bot.hp?.74:.39,direction);
+    }
+    this.contacts.length=0;
     const port=this.stages[this.stageIndex].port;
     // Freight and hoists keep their place across both origin changes:
     // clicking the title, and rebasing the incoming port after arrival.
@@ -485,7 +523,8 @@ export class World {
     }
     this.pyro.update(g.fxTime,this.reduced,this.snap);
     this.skills.update(g,this.foes,this.hero,this.camera,this.reduced,terminal);
-    this.trail.update(t,local(this.hero.edge),local(tip),!rail&&!block&&!beat.evade&&u>.13&&u<.89);
+    const power=this.reduced?.18:beat.finish&&a.perfect?.93:.42;
+    this.trail.update(t,edge,point,mode==='battle'&&!block&&!beat.evade&&u>.26&&u<.79,a,power);
     const drive=g.mode==='intro'&&g.expedition&&!this.reduced?.6*(1-ease(t,1000,1270)):!rail&&g.mode==='battle'?beat.drive:0;
     this.jets.update(ms,clock,drive*(this.reduced?.32:1));
     if(mode==='battle'&&drive>.27&&t-this.lastExhaust>32&&!this.reduced){

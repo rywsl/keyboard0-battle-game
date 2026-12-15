@@ -12,6 +12,10 @@ export function foe(parent,id){
   r.legs=r.limbs.map(l=>l.leg);
   r.rest=r.pelvis.position.y;
   r.id=id;
+  // In the same drawing units as the hulls: the outer lantern grille,
+  // carrier vent and breastplate gem, not the pivot behind the armour.
+  const socket=id===0?[-7,23,-71]:id===2?[-7,28,-74]:[-4,20,-53];
+  r.socket=new Vector3(...socket).multiplyScalar(r.scale);
   for(const l of r.limbs){
     // Contact anchors from the authored claw, drill and curled knuckle tips.
     const length=l.tool?111:r.waist?42:67;
@@ -27,7 +31,16 @@ export function foe(parent,id){
   return r;
 }
 
-export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1,job,working=1}){
+// The struck plate moves first. Only then does the impulse reach the spine
+// and finally the feet. Braced armour never receives a reaction packet.
+export function response(hit,time){
+  if(!hit)return {plate:0,torso:0,sink:0};
+  const t=time-hit.t;
+  const pulse=(a,b,c)=>hit.strength*ease(t,a,b)*(1-ease(t,b,c));
+  return {plate:hit.side*pulse(0,42,165),torso:hit.side*pulse(23,91,219),sink:pulse(66,142,245)};
+}
+
+export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1,job,working=1,plate=0,torso=0,sink=0}){
   const slam=move==='quake'||move==='rupture'||move==='leap',chop=slam||move==='rift';
   const wing=move==='wing'||move==='surge'||move==='sweep',aim=move==='pulse'||move==='ray';
   const hover=ease(f.root.position.y,0,.45);
@@ -44,21 +57,24 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
   const knight=!!f.waist;
   f.pelvis.position.x=(heavy?.098:.071)*sway;
   f.pelvis.position.y=f.rest-.025-gait.drop-(heavy?.054:.02)*gait.move-.71*bend
-    -(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
-  f.pelvis.rotation.set(0,-turn*.16+hipTurn,.037*sway);
+    -(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble-.13*sink;
+  f.pelvis.rotation.set(0,-turn*.16+hipTurn+.047*torso,.037*sway);
   if(f.waist)f.waist.rotation.y=-turn*.33-hipTurn;
   f.body.rotation.set(-.04-gait.lean*free-.26*bend-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),
-    -turn*(knight?.51:.84)+.04*wobble-(knight?0:hipTurn)-.13*step-.36*track,.03*wobble-.08*wind-.068*sway-.085*gait.bank);
-  f.head.rotation.set(-.035+.08*wind+.66*gait.lean*free,turn*.51+.1*step-.64*track,-.04*wobble+.062*gait.bank);
+    -turn*(knight?.51:.84)+.04*wobble-(knight?0:hipTurn)-.13*step-.36*track+.22*torso,
+    .03*wobble-.08*wind-.068*sway-.085*gait.bank+.105*torso);
+  f.head.rotation.set(-.035+.08*wind+.66*gait.lean*free+.09*recoil,
+    turn*.51+.1*step-.64*track-.15*torso,-.04*wobble+.062*gait.bank-.09*plate);
   if(f.lantern)f.lantern.rotation.z=.084*wobble+.46*attack-.18*wind;
   f.limbs.forEach((l,i)=>{
     const s=i*2-1;
     const lead=s===side;
     const lift=slam||lead&&chop;
     const fan=wing&&(lead||move==='surge');
-    l.shoulder.rotation.z=s*(.033*wobble+.16*wind);
+    const struck=Math.max(0,s*plate);
+    l.shoulder.rotation.set(.16*struck,-.19*s*struck,s*(.033*wobble+.16*wind+.24*struck));
     const pump=(heavy?.21+.14*run:.31+.2*run)*step*s;
-    l.arm.rotation.set(-.09+.035*wobble-pump+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
+    l.arm.rotation.set(-.09+.035*wobble-pump-.27*struck+(lead?-.9*wind+1.35*attack:-.47*attack+.44*wind),
       s*(.08+wind*.22),s*((knight?.11:.045)+(lead?.49:.11)*wind+.11*attack));
     l.elbow.rotation.set(.21+(heavy?.24:.46)*run*free+(lead?1.12*wind-.10*attack:.4*wind+.51*attack),0,0);
     l.wrist.rotation.set(0,0,s*(.08*wobble-.18*attack));

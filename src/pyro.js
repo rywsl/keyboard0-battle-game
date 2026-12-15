@@ -4,7 +4,7 @@ import {noiseTile} from './atmosphere.js';
 
 // One bounded pool, including the hot ground footprints. Lifetime and
 // ballistic motion live on the GPU. No emitter spawns a light or a timer.
-const BLAST=0,FLAME=1,SCORCH=2,SHARD=3,EMBER=4;
+const BLAST=0,FLAME=1,SCORCH=2,SHARD=3,EMBER=4,DUST=5;
 const vertexShader=/* glsl */`
   attribute vec3 origin,drift;
   attribute vec4 life;
@@ -27,7 +27,9 @@ const vertexShader=/* glsl */`
       gl_Position=projectionMatrix*viewMatrix*vec4(at,1.);
       return;
     }
-    if(kind>=3.){
+    if(kind==5.){
+      at+=drift*age*(2.-age);
+    }else if(kind>=3.){
       float s=ms*.001;
       at+=drift*s;
       if(kind==3.)at.y-=7.6*s*s;
@@ -44,7 +46,8 @@ const vertexShader=/* glsl */`
       q.x+=.13*q.y*sin(12.*age+seed);
       q*=size;
     }
-    if(kind>=3.){
+    if(kind==5.)q*=vec2(1.,.49)*size*(.6+age);
+    else if(kind>=3.){
       float a=seed+age*12.;
       q=mat2(cos(a),sin(a),-sin(a),cos(a))*vec2(q.x*.49,q.y)*size;
     }
@@ -69,7 +72,11 @@ const fragmentShader=/* glsl */`
     float r=length(p);
     vec3 color;
     float alpha;
-    if(kind>=3.){
+    if(kind==5.){
+      float f=flow(p*4.+vec2(seed,-age*1.7));
+      color=mix(vec3(.13,.104,.084),vec3(.64,.56,.48),f);
+      alpha=(1.-smoothstep(.12,1.,r+.45*(f-.5)))*smoothstep(.0,.09,age)*(1.-age)*.42;
+    }else if(kind>=3.){
       float rim=max(abs(p.y),abs(p.x+.38*p.y)+.44*p.y);
       if(rim>1.)discard;
       float h=kind==3.?(.28+.32*step(.61,rim)+.1*p.x)*(1.-age):.89-.42*age;
@@ -119,6 +126,12 @@ export class Pyro {
     this.life.setXYZW(i,t,duration,kind,size);
     this.until=Math.max(this.until,t+duration);
     this.dirty=true;
+  }
+  dust(t,{x,z},size){
+    for(let i=0;i<5;i++){
+      const a=i*2.4+x,r=(.46+.09*i)*size;
+      this.put(DUST,t+i*6,380+23*i,size,x,.09,z,Math.cos(a)*r,.13*size,Math.sin(a)*r);
+    }
   }
   explosion(t,at,size,reduced){
     const {x,y,z}=at;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {Particles,SwordTrail} from '../src/effects.js';
+import {Pyro} from '../src/pyro.js';
 import {SkillFX} from '../src/skill-fx.js';
 import {Combat} from '../src/combat.js';
 import {devices} from '../src/exploration.js';
@@ -57,6 +58,33 @@ test('particle pools expire, stay bounded and clear all visible instances',()=>{
   for(let id=0;id<p.max;id++){scale.setFromMatrixScale(matrix(p.mesh,id));assert.equal(scale.length(),0);}
   p.burst(new T.Vector3(),0);p.update(1000);assert.equal(p.items.length,0);
 });
+test('short cuts emit tangential sparks without a pressure ring and never bridge two beats',()=>{
+  const scene=new T.Scene(),trail=new SwordTrail(scene),pool=new Particles(scene);
+  const beat={},base=new T.Vector3(),tip=new T.Vector3(0,2,0);
+  trail.update(0,base,tip,true,beat,.42);
+  tip.x=1;
+  const at=tip.clone().multiplyScalar(.62);
+  const tangent=trail.tangent(at,base,tip,beat);
+  assert.ok(tangent.distanceTo(new T.Vector3(1,0,0))<1e-6);
+  pool.burst(at,8,0xffb76d,8,1,.39,tangent);
+  assert.ok(pool.items.every(p=>p.velocity.dot(tangent)>0));
+  assert.ok(pool.rings.every(r=>!r.mesh.visible));
+  trail.update(8,base,tip,true,beat,.42);
+  assert.equal(trail.geometry.drawRange.count,6);
+  trail.update(31,base,tip,true,{},1);
+  assert.equal(trail.geometry.drawRange.count,0);
+  trail.update(50,base,tip,true,beat,.42);
+  trail.update(120,base,tip,false);
+  assert.equal(trail.samples.length,0);
+});
+
+test('landing dust shares the bounded pyro pass and expires in half a second',()=>{
+  const p=new Pyro(new T.Scene());
+  p.dust(0,{x:2,z:1},1);p.update(80,false);
+  assert.equal(p.cursor,5);assert.ok(p.mesh.visible);
+  p.update(500,false);assert.ok(!p.mesh.visible);
+});
+
 test('sword ribbon is bounded, expires and clears on encounter reset',()=>{
   const trail=new SwordTrail(new T.Scene()),base=new T.Vector3(),tip=new T.Vector3(0,2,0);
   for(let t=0;t<300;t+=5)trail.update(t,base,tip,true);
