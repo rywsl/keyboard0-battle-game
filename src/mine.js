@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {pivot,box,tube,shard,crystal,ring,bake,glow,radial} from './geometry.js';
 import {RAIL} from './motion.js';
+import {refinery} from './refinery.js';
 import {railSignals} from './signals.js';
 import {atmosphere} from './atmosphere.js';
 
@@ -116,6 +117,7 @@ export function mine(scene,forge){
     for(let i=0;i<4;i++)box(base,iron,0,-.06,z-.9+i*.6,1.7,.1,.17);
   }
   machinery(base,forge);
+  const fans=refinery(base,forge);
   // Worn landing paint, docking machinery and scattered deck fittings.
   for(const s of [-1,1]){
     for(let i=0;i<7;i++){
@@ -268,6 +270,7 @@ export function mine(scene,forge){
   base.traverse(n=>{if(n.isMesh)n.castShadow=false;});
   const air=atmosphere(base,forge);
   return {base,dust,air,signals,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t,cue,reduced){
+    fans(t,reduced);
     air.update(t,cue.heat,reduced);
     signals.update(cue,base.position.z,reduced);
     dust.position.y=Math.sin(t*.14)*.5;

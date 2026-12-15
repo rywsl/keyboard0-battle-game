@@ -57,12 +57,16 @@ for(const material of [coat,alloy,darkMetal,whiteCoat]){
           mix(surfaceHash(cell+vec3(0,1,1)),surfaceHash(cell+vec3(1,1,1)),f.x),f.y),f.z);
       }
     `).replace('#include <color_fragment>',/* glsl */`#include <color_fragment>
-      float patina=surfaceNoise(vPartPosition*31.0);
-      float micro=surfaceNoise(vPartPosition*vec3(180.0,940.0,180.0));
-      float microWeight=1.0-smoothstep(.002,.016,length(fwidth(vPartPosition)));
-      diffuseColor.rgb*=.90+.14*patina+.035*(micro-.5)*microWeight;
+      // Oily patches at metre scale, streaks down the vertical plating.
+      // Use the two existing noise taps instead of another texture pass.
+      float patina=surfaceNoise(vPartPosition*vec3(1.31,.54,1.31));
+      float micro=surfaceNoise(vPartPosition*vec3(34.,4.,34.));
+      float microWeight=1.0-smoothstep(.018,.09,length(fwidth(vPartPosition)));
+      float oxide=smoothstep(.52,.9,patina+.27*(micro-.5)*microWeight);
+      diffuseColor.rgb*=mix(vec3(.8,.9,1.),vec3(1.23,.76,.49),oxide)
+        *(.61+.51*patina+.22*(micro-.5)*microWeight);
     `).replace('#include <roughnessmap_fragment>',/* glsl */`#include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor+.10*(patina-.45)+.05*(micro-.5)*microWeight,.19,.68);
+      roughnessFactor=clamp(roughnessFactor+.31*(patina-.45)+.16*(micro-.5)*microWeight+.12*oxide,.19,.76);
     `);
   };
   material.customProgramCacheKey=()=> 'crystal-armor-finish-v1';
