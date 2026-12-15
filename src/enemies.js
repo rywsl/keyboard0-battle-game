@@ -16,6 +16,7 @@ export function foe(parent,id){
     // Contact anchors from the authored claw, drill and curled knuckle tips.
     const length=l.tool?111:r.waist?42:67;
     l.contactOffset=new Vector3(0,-length,-8).multiplyScalar(r.scale);
+    if(id===2)l.cradle=new Vector3(0,-.44,-.06);
   }
   r.finish();
   r.finishState=enemyFinish(r);
@@ -26,7 +27,7 @@ export function foe(parent,id){
   return r;
 }
 
-export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1,carry=0}){
+export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,side=-1,job,working=1}){
   const slam=move==='quake'||move==='rupture'||move==='leap',chop=slam||move==='rift';
   const wing=move==='wing'||move==='surge'||move==='sweep',aim=move==='pulse'||move==='ray';
   const hover=ease(f.root.position.y,0,.45);
@@ -35,16 +36,18 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
   const heavy=f.id===2||f.id===3;
   // Keep walking during the windup, but free the upper body for the strike
   // or the crate. A hovering rig trails a leg instead of pedalling in air.
-  const free=(1-wind)*(1-carry),step=gait.step*free;
+  const grip=(job?.grip??0)*working,bend=grip*(1-(job?.carry??0));
+  const free=(1-wind)*(1-grip),step=gait.step*free;
   const hipTurn=gait.step*(heavy?.095:.14);
   const track=f.lead??0;
   const turn=(move==='sweep'?side*.94*(attack-wind):0)-side*(wind*(wing?1.05:.51)-attack*(wing?1.22:.78));
   const knight=!!f.waist;
   f.pelvis.position.x=(heavy?.098:.071)*sway;
-  f.pelvis.position.y=f.rest-.025-gait.drop-(heavy?.054:.02)*gait.move-(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
+  f.pelvis.position.y=f.rest-.025-gait.drop-(heavy?.054:.02)*gait.move-.71*bend
+    -(slam?.24:.10)*wind-(chop?.34:.056)*attack+.012*wobble;
   f.pelvis.rotation.set(0,-turn*.16+hipTurn,.037*sway);
   if(f.waist)f.waist.rotation.y=-turn*.33-hipTurn;
-  f.body.rotation.set(-.04-gait.lean*free-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),
+  f.body.rotation.set(-.04-gait.lean*free-.26*bend-(chop?.51:.18)*attack+.09*recoil+wind*(chop?.24:0),
     -turn*(knight?.51:.84)+.04*wobble-(knight?0:hipTurn)-.13*step-.36*track,.03*wobble-.08*wind-.068*sway-.085*gait.bank);
   f.head.rotation.set(-.035+.08*wind+.66*gait.lean*free,turn*.51+.1*step-.64*track,-.04*wobble+.062*gait.bank);
   if(f.lantern)f.lantern.rotation.z=.084*wobble+.46*attack-.18*wind;
@@ -79,6 +82,13 @@ export function poseEnemy(f,{clock,prep:wind,attack,wobble,recoil,guard,move,sid
       l.elbow.rotation.x-=.62*(wind+attack);
     }
     if(move!=='ray'&&(lead||slam)&&guard&&attack>0)reachGuard(l,guard,attack*attack*(3-2*attack));
+    if(grip){
+      // Hold the case between the two forearm housings, not the tool tips.
+      // Rebase the job coordinates with the deck during a station arrival.
+      const p=f.root.position;
+      const handle=new Vector3(p.x-s*1.48,job.crateY+.82,p.z+job.crateZ-job.z-.28);
+      reachGuard(l,handle,grip,l.cradle);
+    }
     if(l.grip)l.grip.rotation.x=.13+.33*wind;
     if(l.tool)l.tool.rotation.y=clock*2+attack*7;
     if(l.cape)l.cape.rotation.set(-.06-.22*attack+.04*wobble,.08*wind,.03*wobble);

@@ -97,8 +97,10 @@ export function duty(id,seconds){
   if(id===2){
     const u=seconds%12;
     const carry=ease(u,.1,1)*(1-ease(u,5.5,6.4));
+    const grip=1-ease(u,6.4,6.78)+ease(u,11.62,12);
     const z=-4.45+5.45*(ease(u,1,5.5)-ease(u,7,11.4));
-    return {x:3.8,z,yaw:Math.PI*(ease(u,6.3,7.3)-ease(u,11,12)),task:'haul',carry,crateZ:-3.07+5.45*(ease(u,1,5.5)-ease(u,8.35,9.95))};
+    return {x:3.8,z,yaw:Math.PI*(ease(u,6.4,7.3)-ease(u,11,12)),task:'haul',
+      grip,carry,crateY:1.24*carry,crateZ:-3.07+5.45*(ease(u,1,5.5)-ease(u,8.35,9.95))};
   }
   return {x:.7*Math.sin(cycle),z:-2.8,yaw:Math.PI+.32*Math.cos(cycle),
     y:.46+.23*Math.sin(seconds*1.6),task:'siphon'};

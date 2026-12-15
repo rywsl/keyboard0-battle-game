@@ -27,8 +27,8 @@ function solve(delta,first,second,pole){
 
 // The enemy's leading hand or tool follows the guard point near contact.
 // Blend from the authored windup, without changing the combat clock.
-export function reachGuard(l,target,weight){
-  const {arm,elbow,wrist,contactOffset}=l;
+export function reachGuard(l,target,weight,contactOffset=l.contactOffset){
+  const {arm,elbow,wrist}=l;
   const delta=arm.parent.worldToLocal(target.clone()).sub(arm.position);
   const axis=unit(delta);
   const joint=delta.addScaledVector(axis,-Math.min(contactOffset.length(),delta.length()*.7));

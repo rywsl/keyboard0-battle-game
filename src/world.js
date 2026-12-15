@@ -272,7 +272,7 @@ export class World {
       const guard=guarding?local(this.hero.limbs[0].wrist,0,0,-.12):local(this.hero.body,0,0,-.13);
       if(a?.miss)guard.set(aim.x,1.75,aim.z);
       if(slam&&!guarding)guard.y=.18;
-      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,carry:(b.job?.carry??0)*working});
+      poseEnemy(f,{clock,prep,attack,wobble,recoil,guard,move,side,job:b.job,working});
       if(b.job&&working)this.workPose(f,b.job,working,wobble);
       if(w)wreckPose(f,g.fxTime,this.pyro,this.reduced,this.red);
       if(isThreat(b,t)){
@@ -282,19 +282,15 @@ export class World {
   }
 
   workPose(f,job,alpha,wobble){
-    const carrying=(job.carry??0)*alpha;
     f.head.rotation.y+=wobble*.42*alpha;
     if(job.task==='patrol')return;
     f.head.rotation.x+=.32*alpha;
+    if(job.task==='haul')return;
     f.body.rotation.x+=.12*alpha;
     for(const [i,l] of f.limbs.entries()){
       const s=i*2-1;
-      if(job.task==='haul'){
-        l.arm.rotation.x-=1.08*carrying;
-        l.elbow.rotation.x-=.72*carrying;
-        l.arm.rotation.z-=.18*s*carrying;
-      }else if(job.task==='survey'&&i===0){
-        l.arm.rotation.x-=(1.06+wobble*.27)*alpha;
+      if(job.task==='survey'&&i===0){
+        l.arm.rotation.x+=(1.06+wobble*.27)*alpha;
         l.arm.rotation.y+=wobble*.31*alpha;
       }else if(job.task==='siphon'){
         l.arm.rotation.z+=s*(.91+wobble*.12)*alpha;
@@ -314,7 +310,7 @@ export class World {
       root.position.set(job.x,job.y??0,job.z+q.offset-PORT);
       root.rotation.set(0,job.yaw,0);
       f.gait=null;
-      poseEnemy(f,{clock,prep:0,attack:0,recoil:0,wobble:Math.sin(clock*2.2+id)});
+      poseEnemy(f,{clock,prep:0,attack:0,recoil:0,wobble:Math.sin(clock*2.2+id),job});
       this.workPose(f,job,1,0);
     }
   }

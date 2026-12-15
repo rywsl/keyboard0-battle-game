@@ -5,6 +5,7 @@ import {player} from '../src/actors/player.js';
 import {foe,poseEnemy} from '../src/enemies.js';
 import {plant,posePilot,reachGuard,stride} from '../src/actors/pose.js';
 import {crewPaces,pilotPace} from '../src/motion.js';
+import {duty} from '../src/exploration.js';
 
 const V=(...p)=>new Vector3(...p);
 const position=b=>b.getWorldPosition(V());
@@ -268,6 +269,26 @@ test('floating crews tuck a knee and never take walking steps in the air',()=>{
       ankles().forEach((v,i)=>assert.ok(v.distanceTo(before[i])<1e-6));
     }
   }
+});
+
+test('the carrier squats to lift and keeps the crate between its forearms on every step',()=>{
+  const r=factory(2);
+  let low,high;
+  for(let i=0;i<=320;i++){
+    const clock=i*.02,job=duty(2,clock);
+    r.root.position.set(job.x,0,job.z);
+    r.root.rotation.y=job.yaw;
+    stride(r,20);
+    poseEnemy(r,{job,clock,prep:0,attack:0,recoil:0,wobble:Math.sin(clock*2.2+2)});
+    if(i===0)low=r.pelvis.position.y;
+    if(i===50)high=r.pelvis.position.y;
+    for(const [index,l] of r.limbs.entries()){
+      const contact=l.wrist.localToWorld(l.cradle.clone());
+      const relative=contact.sub(V(job.x,job.crateY,job.crateZ));
+      assert.ok(relative.distanceTo(V(index?-1.48:1.48,.82,-.28))<.001);
+    }
+  }
+  assert.ok(high>low+.6&&r.pelvis.position.y<high-.6);
 });
 
 test('terminal operation raises the free wrist and returns it to rest without sliding the feet',()=>{

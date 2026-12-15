@@ -115,7 +115,7 @@ function workEffects(base,forge){
       const u=t%12;
       const conveyor=Math.min(1,Math.max(0,(u-6.45)/1.85));
       const returning=Math.min(1,Math.max(0,(u-10)/2));
-      cargoArm.position.set(3.8,1.24*job.carry*alpha-1.52*(conveyor-returning),job.crateZ);
+      cargoArm.position.set(job.x,job.crateY*alpha-1.52*(conveyor-returning),job.crateZ);
       cargoArm.scale.setScalar(alpha);
     }
     const rig=foes[forge?3:1];
