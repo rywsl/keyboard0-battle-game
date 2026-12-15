@@ -2,9 +2,18 @@ import {angleDelta,ease} from './motion.js';
 
 export const PORT=48, LINE=8.4, ALERT_MS=1150;
 export const devices=[
-  {id:'cell',x:-12,z:39,name:'晶矿充能',result:'护盾 +25'},
-  {id:'lift',x:13,z:27,name:'转运吊机',result:'敌方首轮延迟 1.5 秒'},
-  {id:'scan',x:-7,z:16,name:'弱点扫描',result:'首次暴击 +30'}
+  {id:'cell',x:-12,z:39,name:'晶矿充能',result:'护盾 +25',code:'01',
+    use:'引出晶簇里的余电，为机甲撑起护盾。',
+    logs:['撤离那晚，矿工把最后一块电池拆了下来。直到今天，这条栈桥的灯还亮着。',
+      '炉温最高的那一夜，冷却泵停了。值班员把自己的护盾接进了供电网。']},
+  {id:'lift',x:13,z:27,name:'转运吊机',result:'敌方首轮攻击延迟 1.5 秒',code:'02',
+    use:'将矿箱吊到巡逻线上，拖慢守卫出击。',
+    logs:['听见三短一长，千万别落钩。那不是钢索在响，是井下还有人敲着吊笼。',
+      '封井后的第七天，空吊笼又升了上来。底板上多了一行新刻的字：收到了。']},
+  {id:'scan',x:-7,z:16,name:'弱点扫描',result:'首次暴击伤害 +30',code:'03',
+    use:'扫描装甲接缝，将薄弱处标入瞄准镜。',
+    logs:['铜甲出厂时，每块胸甲都由同一个焊工收尾。他总把名字刻在最后一道焊缝旁。',
+      '熔冠的热谱里藏着一道冷线。老焊工只看了一眼，就认出了自己的笔迹。']}
 ];
 // Shared by the mesh builder, pilot collision and shoulder camera.
 export function cargo(station){

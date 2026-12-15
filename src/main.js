@@ -163,6 +163,26 @@ function updateStatus(){
   }
 }
 const nav=q('.navigation'),keys=q('.keys'),notice=q('.notice');
+const dossier=q('.dossier');
+let markerLimit;
+window.addEventListener('resize',()=>{markerLimit=null;});
+function showDevice(node){
+  if(!node){
+    if(dossier.hasAttribute('data-device')){
+      dossier.removeAttribute('data-device');
+      dossier.setAttribute('aria-hidden','true');
+    }
+    return;
+  }
+  if(dossier.dataset.device===node.id)return;
+  dossier.dataset.device=node.id;
+  text(q('.dossier small'),STATIONS[game.station]+'　/　设备 '+node.code);
+  text(q('#device-title'),node.name);
+  text(q('.purpose'),node.use);
+  text(q('.dossier blockquote'),node.logs[game.station]);
+  text(q('.benefit'),node.result);
+  dossier.setAttribute('aria-hidden','false');
+}
 const markers=[{id:'line',x:0,z:LINE,name:'警戒区'},...devices].map(node=>{
   const el=document.createElement('div');
   el.className='waypoint '+node.id;
@@ -181,19 +201,23 @@ function navigate(){
     place(keys,x,y);
   }
   text(notice,alert?'警戒 · 接敌':r.notice?.node.result??'');
+  showDevice(r.near);
   const taken=[];
   for(const {node:n,el,label} of markers){
     const zone=n.id==='line',near=r.near===n;
     point.set(n.x,zone?4.45:4.83,n.z).project(camera);
     const outside=Math.abs(point.z)>1||Math.abs(point.x)>1||Math.abs(point.y)>.86;
-    el.hidden=alert||r.used.has(n.id)||!near&&outside;
+    el.classList.toggle('near',near);
+    el.hidden=alert||r.used.has(n.id)||!near&&(outside||!!r.near);
     if(near&&outside)point.set(0,-.51,0);
     if(el.hidden)continue;
     const dist=Math.ceil(Math.hypot(h.x-n.x,h.z-n.z));
     text(label,(near?'E　':'')+n.name+(near?'':' · '+dist+' m'));
-    el.classList.toggle('near',near);
-    const x=clamp((1+point.x)*w/2,64,w-64);
+    const stacked=near&&w<=height;
+    const right=near&&!stacked?(markerLimit??=dossier.offsetLeft-84):w-70;
+    const x=clamp((1+point.x)*w/2,70,right);
     let y=clamp((1-point.y)*height/2-(zone?0:26),Math.min(103,height*.19),height*.74);
+    if(stacked)y=height*.77;
     for(let i=0;i<taken.length;i++){
       if(taken.some(([a,b])=>Math.abs(a-x)<137&&Math.abs(b-y)<54))y+=54;
     }
