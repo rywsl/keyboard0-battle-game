@@ -5,6 +5,7 @@ export function viewInput(field,game,toggle){
   let wanted=false,held=false,pending=false;
   const failed=()=>{pending=false;};
   function capture(){
+    if(field.classList?.contains('touch'))return;
     wanted=true;
     if(ownsMouse()||pending||!field.requestPointerLock)return;
     pending=true;
@@ -38,13 +39,13 @@ export function viewInput(field,game,toggle){
       if(game.walking||game.mode==='battle')toggle();
     }
   });
-  function turn(e){
+  function turn(dx,dy){
     if(!game.walking||game.roam.ride)return;
     const r=game.roam;
-    r.yaw+=e.movementX*.005;
-    r.pitch=Math.max(-.6,Math.min(.76,r.pitch+e.movementY*.003));
+    r.yaw+=dx*.005;
+    r.pitch=Math.max(-.6,Math.min(.76,r.pitch+dy*.003));
   }
-  document.addEventListener('mousemove',e=>{if(ownsMouse())turn(e);});
+  document.addEventListener('mousemove',e=>{if(ownsMouse())turn(e.movementX,e.movementY);});
   field.addEventListener('click',e=>{
     if(e.target.closest('button'))return;
     if(game.mode==='paused')toggle();
@@ -55,12 +56,12 @@ export function viewInput(field,game,toggle){
   // An unsupported or denied lock leaves the cursor visible and the old
   // left-button drag usable. Never consume both pointermove and mousemove.
   field.addEventListener('pointerdown',e=>{
-    if(!ownsMouse()&&game.walking&&e.button===0&&!e.target.closest('button')){
+    if(e.pointerType==='mouse'&&!ownsMouse()&&game.walking&&e.button===0&&!e.target.closest('button')){
       field.setPointerCapture(e.pointerId);
     }
   });
   field.addEventListener('pointermove',e=>{
-    if(!ownsMouse()&&field.hasPointerCapture(e.pointerId))turn(e);
+    if(e.pointerType==='mouse'&&!ownsMouse()&&field.hasPointerCapture(e.pointerId))turn(e.movementX,e.movementY);
   });
-  return {capture,release};
+  return {capture,release,turn};
 }

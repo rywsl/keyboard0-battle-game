@@ -1,4 +1,4 @@
-import {angleDelta,ease} from './motion.js';
+import {angleDelta,ease,releaseMovement} from './motion.js';
 
 // Drawing, traversal and both interaction planes share these endpoints.
 export const platform={x:7.2,y:6.4,z:12.7,w:6.2,d:8.2};
@@ -53,7 +53,7 @@ export function boardLine(g,node){
   const r=g.roam;
   r.ride={from:{...g.hero},start:r.work,down:node.id==='down',yaw:r.yaw};
   r.near=r.notice=null;
-  r.keys.clear();r.travel=r.sprint=0;
+  releaseMovement(r);r.travel=r.sprint=0;
   r.moved=true;
   g.emit('cableStart',{down:r.ride.down});
 }
@@ -74,7 +74,7 @@ export function rideLine(g){
   h.facing=from.facing+angleDelta(turn,from.facing)*join;
   r.height=at.y+.36*r.hang;
   if(ms<2280)return;
-  r.ride=null;r.high=!down;r.keys.clear();
+  r.ride=null;r.high=!down;releaseMovement(r);
   r.nodes=down?furnace:summit;
   g.emit('cableEnd',{down});
 }

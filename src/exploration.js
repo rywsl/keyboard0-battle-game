@@ -1,4 +1,4 @@
-import {angleDelta,ease,pilotPace,cartStop} from './motion.js';
+import {angleDelta,ease,pilotPace,cartStop,releaseMovement} from './motion.js';
 import {furnace,DIVE,divePath,boardLine,rideLine,confinePlatform,openerImpact} from './forge-route.js';
 
 export const PORT=48, LINE=8.4, ALERT_MS=1150;
@@ -33,7 +33,7 @@ export function yard(station){
   const nodes=equipment(station);
   const obstacles=[...cargo(station),...nodes.map(({x,z,w=2.3,d=1.85,h=3.65})=>({x,z,w,d,h})),
     ...[-1,1].map(side=>({x:15.8*side,z:10.5,w:10,d:14,h:16}))];
-  return {obstacles,nodes,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0,
+  return {obstacles,nodes,yaw:0,pitch:0,moved:false,keys:new Set(),stick:null,used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0,
     high:false,height:0,ride:null,hang:0,cable:0,opener:null,approach:0,
     covers:Object.fromEntries(nodes.map(n=>[n.id,0])),travel:0,sprint:0,heading:0};
 }
@@ -123,11 +123,11 @@ export function duty(id,seconds){
 function advancePilot(h,r,ms,yaw){
   if(Math.abs(angleDelta(yaw,r.heading))>2.1)r.travel=r.sprint=0;
   r.heading=yaw;
-  const sprinting=r.keys.has('ShiftLeft')||r.keys.has('ShiftRight');
+  const sprinting=r.stick?.sprint??(r.keys.has('ShiftLeft')||r.keys.has('ShiftRight'));
   const boost=clamp(r.sprint+(sprinting?ms:-ms)/440,0,1);
   const {walk,run,sprint}=pilotPace;
   const base=walk+(run-walk)*ease(r.travel+ms*.5,1500,2500);
-  const pace=base+(sprint-base)*ease((r.sprint+boost)*.5);
+  const pace=(base+(sprint-base)*ease((r.sprint+boost)*.5))*(r.stick?.throttle??1);
   const x=h.x,z=h.z;
   const obstacles=r.high?[]:r.obstacles;
   move(h,obstacles,'x',Math.sin(yaw)*pace*ms*.001);
@@ -146,7 +146,8 @@ function advancePilot(h,r,ms,yaw){
 
 function steer(h,r,ms){
   const k=r.keys;
-  const f=+k.has('KeyW')-k.has('KeyS'),s=+k.has('KeyD')-k.has('KeyA');
+  const f=r.stick?.forward??(+k.has('KeyW')-k.has('KeyS'));
+  const s=r.stick?.side??(+k.has('KeyD')-k.has('KeyA'));
   if(f||s)advancePilot(h,r,ms,r.yaw+Math.atan2(s,f));
   else r.travel=r.sprint=0;
   return f||s;
@@ -155,7 +156,7 @@ function steer(h,r,ms){
 export function clearStation(g){
   const r=g.roam,h=g.hero;
   // Offer a sightline, never a path: the pilot stays at the final hit.
-  r.keys.clear();
+  releaseMovement(r);
   Object.assign(r,{clearedAt:g.time,
     yaw:Math.atan2(cartStop.x-h.x,h.z-cartStop.z),pitch:0,eye:null,
     travel:0,sprint:0,near:null,notice:null,operation:null,opener:null,
@@ -212,7 +213,7 @@ export function explore(g,ms){
 function engage(g,opener=null){
   const r=g.roam;
   r.opener=opener;
-  r.entry={...g.hero};r.keys.clear();r.near=null;r.notice=null;
+  r.entry={...g.hero};releaseMovement(r);r.near=null;r.notice=null;
   g.enter('alert');
   if(opener)g.emit('openerStart',{opener});
 }

@@ -1,7 +1,7 @@
 import {PORT,yard,explore,rally,useDevice,clearStation,freeWalk,byCart} from './exploration.js';
 import verified from './lexicon.json' with {type:'json'};
 import {groupsFor} from './syllables.js';
-import {INTRO_MS,RAIL,guardWreck,bossWreck} from './motion.js';
+import {INTRO_MS,RAIL,guardWreck,bossWreck,releaseMovement} from './motion.js';
 import {pilot,advanceTactics,knockback,escapeRoute,release} from './tactics.js';
 
 // Period is first contact to first contact, including recovery and windup.
@@ -121,13 +121,13 @@ export class Combat {
   get walking(){return this.mode==='explore'||this.mode==='cleared';}
   interact(){
     if(!byCart(this))return useDevice(this);
-    this.roam.keys.clear();
+    releaseMovement(this.roam);
     this.enter('return');
     return true;
   }
   pause(){
     if(this.mode==='battle'||this.walking){
-      this.resumeMode=this.mode;this.roam.keys.clear();this.enter('paused');
+      this.resumeMode=this.mode;releaseMovement(this.roam);this.enter('paused');
     }else if(this.mode==='paused'){this.enter(this.resumeMode);this.plan();}
   }
   depart(){if(this.mode==='won')this.enter('depart');}

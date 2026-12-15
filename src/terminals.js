@@ -212,7 +212,7 @@ export function terminals(base){
       aura.position.y=hub.position.y;
       aura.material.opacity=charge*(reduced?.24:.48+.043*Math.sin(time*2));
       motes?.(time,open,drive,reduced);
-      if(active)activeHub=hub.getWorldPosition(anchor);
+      if(active||r?.near===n)activeHub=hub.getWorldPosition(anchor);
     }
     return activeHub;
   };

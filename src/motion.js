@@ -9,6 +9,19 @@ export const INTRO_MS=1500;
 // The simulation and the gait blend share exploration speeds (m/s).
 // Enemy indices follow the station roster; pursuit timings are in seconds.
 export const pilotPace={walk:5,run:6.5,sprint:8.4};
+export function releaseMovement(r){
+  r.keys.clear();
+  r.stick=null;
+}
+
+// Input is measured in radii of the thumb pad. Leave a neutral zone for
+// resting a thumb, a walking band for docking, and a distinct boost rim.
+export function stickVector(x,y){
+  const radius=Math.hypot(x,y);
+  if(radius<=.14)return null;
+  return {side:x/radius,forward:-y/radius,throttle:Math.min(1,(radius-.14)/.5),
+    sprint:radius>=.91};
+}
 export const crewPaces=[
   {walk:2.3,run:4.65,hold:.32,full:.8},
   {walk:1.65,run:2.86,hold:.48,full:1.14},

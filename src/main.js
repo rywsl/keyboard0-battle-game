@@ -6,6 +6,7 @@ import {Combat,isThreat,STATIONS} from './combat.js';
 import {FlightConsole} from './flight-console.js';
 import {TitleReel,nextFrame} from './title-reel.js';
 import {viewInput} from './view-input.js';
+import {touchInput} from './touch-input.js';
 import {World} from './world.js';
 import {Sound} from './sound.js';
 import {groupsFor} from './syllables.js';
@@ -19,6 +20,7 @@ const sound=new Sound(),game=new Combat();
 game.preparePort();
 let world,ready=false,startRequested=false;
 const view=viewInput(field,game,toggle);
+const touch=touchInput(field,game,{view,sync,interact});
 const nodes=new Map();
 const hudBounds=[q('.stage'),q('.armor')];
 const actionLabel=q('.action');
@@ -90,6 +92,7 @@ function dispatch(){
   game.events.length=0;
 }
 function updateStatus(){
+  touch.update();
   const {mode,life,at,perfect,lock,slot,open,previous}=game;
   const waiting=mode==='dead'&&performance.now()<retryAt;
   const signature=[mode,waiting,game.barrier,game.scanned,at,perfect,life,lock?.word,open,slot?.action,slot?.danger?.id,game.executed,game.queue.length,!!game.cinematic,
@@ -111,7 +114,7 @@ function updateStatus(){
   text(q('.overlay'),paused?'暂停':'机体损毁');
   start.hidden=waiting||!['idle','intro','dead','won'].includes(mode);
   start.disabled=waiting||mode==='intro';
-  text(start,mode==='won'?(game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始游戏');
+  text(start,mode==='won'?(touch.active()?'发车':game.station?'空格 · 再出发':'空格 · 下一站'):mode==='dead'?'重新挑战':'开始游戏');
   text(q('.armor b'),life);
   q('.armor div').setAttribute('aria-valuenow',life);
   q('.armor i').style.width=life+'%';
@@ -175,8 +178,8 @@ function updateStatus(){
 }
 const nav=q('.navigation'),keys=q('.keys'),notice=q('.notice');
 const dossier=q('.dossier');
-let markerLimit;
-window.addEventListener('resize',()=>{markerLimit=null;});
+let markerLimit,markerTop;
+window.addEventListener('resize',()=>{markerLimit=markerTop=null;});
 const progress=document.createElement('span');
 progress.setAttribute('role','progressbar');
 function showDevice(node){
@@ -209,7 +212,7 @@ function guideCart(el,label){
   const pilot=game.hero,near=byCart(game);
   const dx=cartStop.x-pilot.x,dz=cartStop.z-pilot.z;
   const distance=Math.ceil(Math.hypot(dx,dz));
-  text(label,near?'E　上车':'矿车 · '+distance+' m');
+  text(label,near?(touch.active()?'上车':'E　上车'):'矿车 · '+distance+' m');
   el.classList.toggle('near',near);
   el.hidden=false;
   point.set(cartStop.x,cartStop.h+.49,cartStop.z).project(camera);
@@ -224,7 +227,8 @@ function guideCart(el,label){
     el.style.setProperty('--bearing',angle+'rad');
   }
   el.classList.toggle('offscreen',edge);
-  place(el,clamp((1+point.x)*w/2,80,w-80),clamp((1-point.y)*h/2-25,108,h*.79));
+  const offset=near&&touch.active()?0:25;
+  place(el,clamp((1+point.x)*w/2,80,w-80),clamp((1-point.y)*h/2-offset,108,h*.79));
 }
 function navigate(){
   const r=game.roam,h=game.hero;
@@ -249,11 +253,16 @@ function navigate(){
     if(game.mode==='cleared'){el.hidden=true;continue;}
     const zone=n.id==='line',near=r.near===n;
     if(r.ride||(zone?r.high:!r.nodes.includes(n))){el.hidden=true;continue;}
-    point.set(n.x,zone?4.45:n.y?n.y+3.36:4.83,n.z).project(camera);
-    const outside=Math.abs(point.z)>1||Math.abs(point.x)>1||Math.abs(point.y)>.86;
+    const beacon=near&&touch.active();
+    if(beacon&&world.terminal)point.copy(world.terminal);
+    else if(beacon)point.set(n.x,(n.y??0)+.12,n.z);
+    else point.set(n.x,zone?4.45:n.y?n.y+3.36:4.83,n.z);
+    point.project(camera);
+    const extent=touch.active()&&w<height&&!near?1.7:1;
+    const outside=Math.abs(point.z)>1||Math.abs(point.x)>extent||Math.abs(point.y)>.86;
     el.classList.toggle('near',near);
     el.hidden=alert||r.used.has(n.id)||!near&&(outside||!!r.near);
-    if(near&&outside)point.set(0,-.51,0);
+    if(near&&outside&&!beacon)point.set(0,-.51,0);
     if(el.hidden)continue;
     const active=r.operation?.node===n;
     label.hidden=active;
@@ -268,13 +277,20 @@ function navigate(){
       progress.style.setProperty('--progress',u);
     }else{
       const dist=Math.ceil(Math.hypot(h.x-n.x,h.z-n.z));
-      text(label,(near?'E　':'')+n.name+(near?'':' · '+dist+' m'));
+      text(label,(near&&!touch.active()?'E　':'')+n.name+(near?'':' · '+dist+' m'));
+    }
+    if(beacon){
+      const x=clamp((1+point.x)*w/2,76,w-76),y=clamp((1-point.y)*height/2,115,height-48);
+      dossier.classList.toggle('west',x>w*.55);
+      place(el,x,y);
+      continue;
     }
     const stacked=near&&w<=height;
     const margin=near?clamp(.023*Math.min(w,height),14,24)*5:70;
     const right=near&&!stacked?(markerLimit??=dossier.offsetLeft):w;
     const x=clamp((1+point.x)*w/2,margin,right-margin);
     let y=clamp((1-point.y)*height/2-(zone?0:26),Math.min(103,height*.19),height*.74);
+    if(touch.active())y=Math.max(y,(markerTop??=q('.armor').getBoundingClientRect().bottom)+43);
     if(stacked)y=height*.77;
     for(let i=0;i<taken.length;i++){
       if(taken.some(([a,b])=>Math.abs(a-x)<137&&Math.abs(b-y)<54))y+=54;
@@ -358,6 +374,11 @@ function toggle(){
   sync();
   game.pause();dispatch();updateStatus();
 }
+function interact(target){
+  sync();
+  if(!game.walking||target&&target!==(byCart(game)?'cart':game.roam.near?.id))return;
+  game.interact();dispatch();updateStatus();project();
+}
 volume.onclick=()=>{
   sound.setEnabled(!sound.enabled);
   volume.setAttribute('aria-pressed',sound.enabled);
@@ -373,10 +394,10 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();toggle();return;}
   if(game.walking){
     if(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','KeyE'].includes(e.code)){
-      e.preventDefault();sync();
-      if(!game.walking)return;
-      if(e.code==='KeyE'){game.interact();dispatch();updateStatus();}
-      else game.roam.keys.add(e.code);
+      e.preventDefault();
+      if(e.code==='KeyE'){interact();return;}
+      sync();
+      if(game.walking)game.roam.keys.add(e.code);
     }
     return;
   }

@@ -128,7 +128,10 @@ export class World {
     this.compact=aspect<1.11;
     this.camera.fov=Math.max(38,2*Math.atan((this.compact?.478:.562)/aspect)*180/Math.PI);
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,1.25),1.75,Math.sqrt(3200000/(w*h))));
+    // Keep the HDR, depth and motion buffers bounded on high-DPI phones.
+    const touch=this.renderer.domElement.closest('.touch');
+    const pixels=touch?950000:3200000;
+    this.renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,1.25),touch?1.5:1.75,Math.sqrt(pixels/(w*h))));
     this.renderer.setSize(w,h,false);
     this.pipeline.resize(w,h);
     this.pipeline.grade.panel?.resize();
@@ -540,7 +543,7 @@ export class World {
     // Freight and hoists keep their place across both origin changes:
     // clicking the title, and rebasing the incoming port after arrival.
     if(g.mode!=='paused'&&!this.reduced)this.portClock+=ms*.001;
-    const terminal=port.update(rail?.arrival?null:g.roam,this.portClock,this.reduced);
+    this.terminal=port.update(rail?.arrival?null:g.roam,this.portClock,this.reduced);
     port.duties(working?g:null,this.foes,working);
     const mark=g.cinematic?.bot??(block&&u<1?a.danger:this.focus);
     // A mid-word riposte can face someone other than the word's owner.
@@ -590,7 +593,7 @@ export class World {
       this.shield.scale.setScalar(.63+beat.pulse*.22);
     }
     this.pyro.update(g.fxTime,this.reduced,this.snap);
-    this.skills.update(g,this.foes,this.hero,this.camera,this.reduced,terminal);
+    this.skills.update(g,this.foes,this.hero,this.camera,this.reduced,this.terminal);
     const power=this.reduced?.18:plunge||beat.finish&&a?.perfect?.93:.42;
     const tracing=plunge?elapsed>DIVE.pull&&elapsed<DIVE.kick+105:mode==='battle'&&!block&&!beat.evade&&u>.26&&u<.79;
     this.trail.update(t,edge,point,tracing,a,power);

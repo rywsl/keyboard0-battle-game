@@ -80,7 +80,7 @@ function resonator(base){
     light.material.opacity=.14+.33*open+.5*u+kick;
     light.scale.setScalar(2.53+3*u+5*kick);
     if(shot<1)return muzzle.getWorldPosition(v());
-    return active?socket.getWorldPosition(v()):null;
+    return active||r?.near?.id==='turret'?socket.getWorldPosition(v()):null;
   };
 }
 
@@ -168,7 +168,7 @@ function cableway(base){
     bail.scale.y=.35+.65*ease(reach);
     if(r?.ride)bail.scale.y=1;
     cube.material.opacity=reduced?.34:.36+.17*Math.sin(time*3);
-    return ['zip','down'].includes(r?.operation?.node.id)?bail.localToWorld(v(0,-.75,0)):null;
+    return ['zip','down'].includes(r?.near?.id)?bail.localToWorld(v(0,-.75,0)):null;
   };
 }
 
