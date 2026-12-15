@@ -71,6 +71,24 @@ test('errors preserve letter and queued work and remove this word critical',()=>
   assert.equal(e.perfect,false);assert.equal(e.damage,54);
   assert.equal(g.bots[0].hp,176);assert.equal(g.perfect,true);
 });
+test('scan applies to all contacts for the station, independent of syllables, accuracy or counters',()=>{
+  for(const station of [0,1]){
+    const g=new Combat();g.start(station);g.scanned=true;
+    for(const b of g.bots)b.due=Infinity;
+    const target=g.bots[0];
+    target.word='ability';
+    assert.equal(playWord(g).damage,90);
+    assert.deepEqual(g.events.filter(e=>e.type==='hit').map(e=>e.damage),[10,10,10,60]);
+    target.word='flight';
+    assert.equal(playWord(g,true).damage,59);
+    target.hp=target.maxHP;
+    g.lock=target;
+    g.hit({bot:target,counter:true,finish:true,word:'flight'});
+    assert.equal(g.events.filter(e=>e.type==='word').at(-1).damage,110);
+    assert.ok(g.scanned);
+    g.reset(1-station);assert.equal(g.scanned,false);assert.equal(g.scanCarry,0);
+  }
+});
 test('a complete word restores 10 HP once, regardless of mistakes or station, capped at 100',()=>{
   for(const station of [0,1]){
     for(const miss of [false,true]){

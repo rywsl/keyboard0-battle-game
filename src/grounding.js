@@ -21,7 +21,10 @@ export function trackSun(sun,x,z){
 // Retain the visibility already computed for the key; don't sample PCF twice.
 const lights=T.ShaderChunk.lights_fragment_begin.replace(
   /directLight\.color \*= (.*getShadow\( directionalShadowMap.*);/,
-  'keyVisibility = $1; directLight.color *= keyVisibility;'
+  `keyVisibility = $1;
+   vec2 shadowEdge=abs(vDirectionalShadowCoord[i].xy-.5);
+   keyVisibility=mix(keyVisibility,1.,smoothstep(.4,.495,max(shadowEdge.x,shadowEdge.y)));
+   directLight.color *= keyVisibility;`
 );
 export function shadeMetal(shader,armor){
   const floor=armor?'vec3(.48,.53,.61)':'vec3(.19,.235,.3)';

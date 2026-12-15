@@ -261,7 +261,7 @@ export function mine(scene,forge){
   const signals=railSignals(base);
   bake(base);
   // The environment has static contact shadowing and receives character shadows.
-  base.traverse(n=>{if(n.isMesh)n.castShadow=false;});
+  base.traverse(n=>{if(n.isMesh)n.castShadow=!!n.parent.userData.propShadow&&n.receiveShadow;});
   const air=atmosphere(base,forge);
   return {base,port,dust,air,signals,haze:forge?0x1a1515:0x0c181f,sky:forge?0xff974f:0x7fc9dd,update(t,cue,reduced){
     fans(t,reduced);

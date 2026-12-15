@@ -100,7 +100,7 @@ export class World {
     this.action=null;
     this.phraseNumber=0;this.phrase=null;this.boarding=null;this.stageIndex=station;
     this.saluteAt=this.phaseAt=-Infinity;
-    this.hurt=null;this.lead=1;this.link=0;
+    this.hurt=null;this.lead=1;this.link=this.inspect=this.tune=0;
     this.focus=null;
     this.cart.visible=false;
     this.particles.clear();this.trail.clear();this.skills.clear();this.pyro.clear();
@@ -395,10 +395,20 @@ export class World {
     const glance=-.78*scan-lead*engage*(.54+.26*flight+.27*beat.cut)*(1-flourish)+.47*side*slip+
       (this.reduced?0:(.5+.5*Math.sin(clock*.87))*.36*Math.sin(clock*1.42))*(1-engage);
     const progress=deviceProgress(g.roam);
+    const near=g.roam.near;
+    const bearing=near?Math.atan2(near.x-g.hero.x,g.hero.z-near.z):0;
+    const look=near&&!this.reduced?-.74*Math.sin(bearing-g.hero.facing):0;
+    this.inspect=lerp(this.inspect,look,dt);
+    // The pilot looks over before reaching, turns the wrist to aim, then
+    // relaxes the hand ahead of the elbow when releasing the link.
+    const instrument=g.roam.operation?.node.id;
+    const cycle=Math.sin(Math.PI*progress);
+    const tune=instrument==='scan'?Math.sin(progress*2*Math.PI):instrument==='lift'?1-2*progress:.78;
+    this.tune=lerp(this.tune,this.reduced?0:cycle*tune,dt);
     const reaching=ease(progress,.05,.23)*(1-ease(progress,.91,1));
     this.link=lerp(this.link,reaching,dt);
-    posePilot(r,{...beat,idle,glance:glance*(1-this.link),recoil,flight:Math.max(flight,descent),
-      link:this.link,fold:.42*this.link,lean:.4*this.link,
+    posePilot(r,{...beat,idle,glance:(glance+this.inspect)*(1-this.link),recoil,flight:Math.max(flight,descent),
+      link:this.link,tune:this.tune,fold:.42*this.link,lean:.4*this.link,
       landing:g.mode==='intro'?ease(g.time,1190,1310)*(1-ease(g.time,1310,1490)):0,
       guard:block&&age<a.duration?ease(beat.u,0,.2):0,
       onCart:false,leap:0});

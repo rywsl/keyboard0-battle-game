@@ -97,11 +97,27 @@ test('optional equipment is proximity gated, one use, and changes real contacts'
   Object.assign(g.hero,{x:0,z:LINE});g.step(10+ALERT_MS);
   for(const c of 'ability')g.input(c);
   g.step(1500);
-  assert.equal(g.scanned,false);
-  assert.equal(g.bots[0].hp,230-112);
+  assert.equal(g.scanned,true);
+  assert.equal(g.bots[0].hp,230-90);
   g.step(1999);assert.equal(g.barrier,25);
   g.step(1);assert.equal(g.life,100);assert.equal(g.barrier,10);
   g.step(1125);assert.equal(g.life,95);assert.equal(g.barrier,0);
+});
+
+test('equipment unfolds before operating range and reverses smoothly without a camera cut',()=>{
+  for(const station of [0,1])for(const n of devices){
+    const g=arrive(station),r=g.roam;
+    Object.assign(g.hero,{x:n.x,z:n.z+5});
+    g.step(225);const halfway=r.covers[n.id];
+    assert.ok(halfway>0&&halfway<1);assert.ok(!r.near&&!g.interact());
+    g.pause();g.step(700);g.pause();assert.equal(r.covers[n.id],halfway);
+    g.hero.z+=2;g.step(130);assert.ok(r.covers[n.id]>0&&r.covers[n.id]<halfway);
+    g.hero.z=n.z+3;g.step(600);assert.equal(r.covers[n.id],1);
+    assert.ok(g.interact());g.step(n.duration+570);
+    assert.ok(r.covers[n.id]>0&&r.covers[n.id]<1);
+    g.step(320);assert.equal(r.covers[n.id],0);
+    assert.equal(r.yaw,0);assert.equal(r.pitch,0);
+  }
 });
 
 test('both ports require an uninterrupted operation; moving on the last tick gives nothing',()=>{

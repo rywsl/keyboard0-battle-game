@@ -62,7 +62,7 @@ export function footfall(r,l,i,target,lift,amount){
 const mix=(a,b,t)=>a+(b-a)*t;
 export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,rising,spinning,
   sidestep,dash,finish,chase=false,dive=false,switching=false,onCart,leap,recoil,thrust,flight=0,swing=0,flourish=0,glance=0,
-  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0,link=0}){
+  seat=0,fold=0,landing=0,stow=0,lean=0,guard=0,slip=0,bank=side,draw=0,stroke=0,drive=0,link=0,tune=0}){
   const brace=block?Math.max(guard,Math.min(1,pulse*1.75)):0,strike=block?0:cut;
   const air=Math.sin(Math.PI*leap),liftOff=Math.max(air,flight);
   const gait=weightShift(r,(1-pulse)*(1-liftOff)*(1-seat)*(1-brace));
@@ -104,10 +104,10 @@ export function posePilot(r,{idle,pulse,cut,anticipation,side,block,counter,risi
     // Keep the blade low and open the free palm towards the terminal.
     if(!i){
       l.arm.rotation.x+=1.18*link;
-      l.arm.rotation.z+=.19*link;
-      l.elbow.rotation.x+=.49*link;
-      l.twist.rotation.y-=1.1*link;
-      l.wrist.rotation.x+=.44*link;
+      l.arm.rotation.z+=.19*link+.17*tune;
+      l.elbow.rotation.x+=.49*link-.15*tune;
+      l.twist.rotation.y-=1.1*link+.34*tune;
+      l.wrist.rotation.x+=.44*link+.18*tune;
     }
     const open=i?(onCart?.3:0):.21+.49*brace+.21*liftOff+.18*strike+.63*link;
     l.digits.forEach((b,j)=>{b.rotation.z=s*open*(1-j*.09);b.rotation.x=(1.5-j)*open*.15;});

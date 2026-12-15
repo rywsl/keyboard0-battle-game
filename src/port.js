@@ -1,7 +1,8 @@
+import {terminals} from './terminals.js';
 import {viaduct} from './skyline.js';
 import * as T from 'three';
-import {pivot,box,armor,tube,ring,glow,crystal,shard} from './geometry.js';
-import {cargo,devices,deviceProgress,dropSite,LINE} from './exploration.js';
+import {pivot,box,armor,tube,glow,crystal,shard} from './geometry.js';
+import {cargo,dropSite,LINE} from './exploration.js';
 import {ease} from './motion.js';
 
 const iron=0x405261,dark=0x162531,rail=0x8294a0,ochre=0xb56d29,cyan=0x66edff,amber=0xffba5e;
@@ -23,30 +24,6 @@ function container(g,{x,z,w,d,h},paint){
     box(g,dark,x,h*.5,z+s*d*.5,w*.33,h*.35,.07);
     box(g,-amber,x,h*.52,z+s*(d*.5+.041),w*.2,.07,.03);
   }
-}
-
-function terminal(base,n,paint){
-  const {x,z}=n;
-  tube(base,iron,x,.13,z,1.12,1.34,.28,8);
-  armor(base,dark,x,1.02,z,1.3,2,.89,0,.9,.7);
-  armor(base,paint,x,1.89,z,1.96,1.34,1);
-  for(const s of [-1,1]){
-    box(base,dark,x,1.96,z+s*.51,1.52,.88,.08);
-    for(let j=0;j<4;j++)box(base,-cyan,x-.19+j*.041,2.18-j*.15,z+s*.56,.9-j*.12,.043,.027);
-  }
-  const hub=pivot(base,x,3.15,z);
-  ring(hub,-cyan,0,0,0,.58,.022);
-  ring(hub,rail,0,0,0,.68,.049);
-  if(n.id==='cell')crystal(hub,-cyan,0,-.47,0,.51,1.01,.51);
-  if(n.id==='lift'){
-    box(hub,-amber,0,.19,0,.73,.08,.07);
-    for(const s of [-1,1])box(hub,-amber,.26*s,0,0,.22,.44,.1,0,0,-s*.52);
-  }
-  if(n.id==='scan'){
-    ring(hub,-amber,0,0,0,.31,.045);
-    tube(hub,-cyan,0,0,0,.13,.13,.1,10,half);
-  }
-  return hub;
 }
 
 function gantry(base,z,paint){
@@ -210,21 +187,12 @@ export function buildPort(base,forge){
     box(yard,dark,3.8,.027,z,2.58,.04,1.54);
     for(const side of [-1,1])box(yard,ochre,3.8+1.31*side,.041,z,.06,.05,1.59);
   }
-  const stations=devices.map(n=>terminal(yard,n,paint));
+  const stations=terminals(yard);
   const duties=workEffects(yard,forge);
   return {duties,update(r,t,reduced){
     express(reduced?0:t+(forge?16:2));
     transfer(r,t,reduced);
-    let activeHub=null;
-    for(const [i,hub] of stations.entries()){
-      const used=r?.used.has(devices[i].id);
-      const active=r?.operation?.node===devices[i];
-      const u=active?deviceProgress(r):0;
-      hub.rotation.y=reduced?0:t*1.4+Math.PI*2*ease(u,.1,.96);
-      hub.position.y=used?2.4:3.45+(reduced?0:.15*Math.sin(t*2+i)+.26*Math.sin(u*Math.PI));
-      hub.scale.setScalar(used?.25:1+.13*Math.sin(u*Math.PI));
-      if(active)activeHub=hub.position;
-    }
+    const activeHub=stations(r,t,reduced);
     lift.position.x=12+(reduced?0:2*Math.sin(t*.63));
     lift.position.y=13+(reduced?0:.35*Math.sin(t*.9));
     return activeHub;

@@ -76,7 +76,7 @@ export class Combat {
   reset(station,{transfer=false}={}){
     Object.assign(this,{station,mode:'idle',time:0,fxTime:0,since:0,life:MAX_LIFE,completed:0,
       lock:null,at:0,perfect:true,readyAt:0,previous:null,slot:null,bag:[],
-      queue:[],executed:0,airUntil:0,wordDamage:0,wordBaseDamage:0,inFlight:null,
+      queue:[],executed:0,airUntil:0,wordDamage:0,wordBaseDamage:0,scanCarry:0,inFlight:null,
       cinematic:null,sequence:0,lastTurn:null,hero:pilot(station),barrier:0,scanned:false,roam:yard(station)});
     this.bots=(station?[3]:[0,1,2]).map(id=>({
       id,name:NAMES[id],boss:id===3,role:ROLES[id],word:FIRST[id],
@@ -244,9 +244,14 @@ export class Combat {
     const budget=this.perfect?82:54;
     const base=token.finish?Math.max(12,budget-this.wordBaseDamage):Math.max(5,Math.floor(36/this.groups.length));
     const bonus=token.counter?18:0;
-    const scan=token.finish&&this.scanned&&this.perfect;
-    if(scan)this.scanned=false;
-    const raw=base+bonus+(scan?30:0);
+    let raw=base+bonus;
+    if(this.scanned){
+      // Carry fractional tenths to the next contact of this word, including
+      // a redirected counter. More syllables must not change its total bonus.
+      const extra=Math.round((raw+this.scanCarry)/10);
+      this.scanCarry+=raw-extra*10;
+      raw+=extra;
+    }
     const damage=Math.min(token.finish?bot.hp:Math.max(0,bot.hp-1),raw);
     bot.hp-=damage;this.wordDamage+=damage;this.wordBaseDamage+=base;
     const armored=bot.armored&&!!bot.hp;
@@ -272,7 +277,7 @@ export class Combat {
     // The counter may have landed on a different enemy, even on the
     // final beat. Rotate the word that was actually typed.
     if(this.lock.hp)this.lock.word=this.draw();
-    Object.assign(this,{lock:null,at:0,perfect:true,executed:0,wordDamage:0,wordBaseDamage:0,queue:[]});
+    Object.assign(this,{lock:null,at:0,perfect:true,executed:0,wordDamage:0,wordBaseDamage:0,scanCarry:0,queue:[]});
   }
   // Close a fallen guard's slot without moving a committed combo or
   // shortening an incoming warning. The next turn follows the last opener.

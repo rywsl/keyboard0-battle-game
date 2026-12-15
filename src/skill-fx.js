@@ -49,6 +49,12 @@ const fragmentShader=`
     }else if(kind==0){
       core=exp(-13.*r)+.12*filament(r-.38,.024);
       glow=exp(-4.6*r)+.45*filament(p.y,.021)*exp(-3.1*abs(p.x));
+    }else if(kind==8){
+      float front=progress*1.38-v.y;
+      float track=abs(p.x+.055*sin(v.y*19.));
+      float flow=smoothstep(-.04,.01,front)*(1.-smoothstep(.0,.7,front));
+      core=flow*(filament(track,.018)+.5*filament(abs(track-.21),.023));
+      glow=flow*(.58*filament(track,.29)+.45*filament(front,.16)*filament(track,.77));
     }else if(kind==4){
       float d=abs(p.x);
       core=(filament(d-.36,.035)+.68*filament(d-.78,.016))*v.y;
@@ -148,12 +154,17 @@ export class SkillFX {
     const flare=this.show(0,connected*.95,u);
     flare.position.copy(hand);flare.quaternion.copy(camera.quaternion);flare.scale.setScalar(1.65);
     this.streak(this.show(1,.65*connected,(u*3)%1),hub,hand,.32,camera);
-    const halo=this.show(3,.43*connected,-.65+.44*sweep);
+    const halo=this.show(3,.18*connected,-.65+.44*sweep);
     halo.position.copy(hub);halo.quaternion.copy(camera.quaternion);halo.scale.setScalar(3.1);
     if(id==='cell'){
-      const shield=this.show(7,connected,reduced?1:sweep);
+      const shield=this.show(7,.78*connected*ease(u,.41,.57),reduced?1:ease(u,.44,.94));
       shield.position.copy(hero.root.position);shield.position.y+=1.7;
       shield.scale.set(1.66,3.7,1.66);
+      const dx=hero.root.position.x-hub.x,dz=hero.root.position.z-hub.z;
+      const transfer=this.show(8,1.08*connected,reduced?.67:ease(u,.16,.78));
+      transfer.position.set(hub.x+dx*.5,.09,hub.z+dz*.5);
+      transfer.scale.set(1.68,Math.hypot(dx,dz),1);
+      transfer.rotation.set(-Math.PI/2,Math.atan2(-dx,-dz),0,'YXZ');
     }else if(id==='lift'){
       const pad=this.show(3,connected*.86,-1+.95*sweep);
       pad.position.set(dropSite.x,.095,dropSite.z);

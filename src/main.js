@@ -96,7 +96,7 @@ function updateStatus(){
   q('.navigation').hidden=mode!=='explore'&&mode!=='alert';
   q('.enemies').hidden=roaming||mode==='alert'||mode==='dead';
   q('.crown').hidden=!game.station||q('.enemies').hidden;
-  text(q('.shield'),game.barrier?'护盾 '+game.barrier:'');
+  text(q('.shield'),[game.barrier?'护盾 '+game.barrier:'',game.scanned?'攻击 +10%':''].filter(Boolean).join('　'));
   pause.setAttribute('aria-label',paused?'继续':'暂停');
   pause.querySelector('path').setAttribute('d',paused?'M7 4l12 8-12 8Z':'M8 5v14M16 5v14');
   q('.overlay').hidden=!paused&&mode!=='dead';

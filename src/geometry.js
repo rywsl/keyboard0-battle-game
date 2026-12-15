@@ -131,6 +131,9 @@ export function bake(root){
   root.traverse(g=>{
     const parts=g.userData.parts;
     if(!parts)return;
+    // Small moving assemblies use a common satin finish, leaving only
+    // two batches per hinge: opaque plating and emissive inlays.
+    if(g.userData.satin)parts[0].push(...parts.splice(2).flat());
     parts.forEach((list,i)=>{
       if(!list.length)return;
       const geo=mergeGeometries(list);

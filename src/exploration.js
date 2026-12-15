@@ -15,7 +15,7 @@ export const devices=[
     use:'将矿箱吊到巡逻线上，拖慢守卫出击。',
     logs:['听见三短一长，千万别落钩。那不是钢索在响，是井下还有人敲着吊笼。',
       '封井后的第七天，空吊笼又升了上来。底板上多了一行新刻的字：收到了。']},
-  {id:'scan',x:-7,z:16,name:'弱点扫描',result:'首次暴击伤害 +30',code:'03',
+  {id:'scan',x:-7,z:16,name:'弱点扫描',result:'本场攻击伤害 +10%',code:'03',
     duration:1600,steps:['校准探头','扫描装甲','标记弱点'],
     use:'扫描装甲接缝，将薄弱处标入瞄准镜。',
     logs:['铜甲出厂时，每块胸甲都由同一个焊工收尾。他总把名字刻在最后一道焊缝旁。',
@@ -31,10 +31,10 @@ export function cargo(station){
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const dist=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 export function yard(station){
-  const obstacles=[...cargo(station),...devices.map(({x,z})=>({x,z,w:1.6,d:1.6,h:2.4})),
+  const obstacles=[...cargo(station),...devices.map(({x,z})=>({x,z,w:2.3,d:1.85,h:3.65})),
     ...[-1,1].map(side=>({x:15.8*side,z:10.5,w:10,d:14,h:16}))];
   return {obstacles,yaw:0,pitch:0,moved:false,keys:new Set(),used:new Set(),work:0,near:null,operation:null,notice:null,hoist:0,
-    travel:0,sprint:0,heading:0};
+    covers:{cell:0,lift:0,scan:0},travel:0,sprint:0,heading:0};
 }
 // Work time only advances in exploration. The pose, terminal and HUD sample
 // the same interval, including after a pause or a long render frame.
@@ -137,6 +137,12 @@ export function explore(g,ms){
   else r.travel=r.sprint=0;
   r.near=devices.find(n=>!r.used.has(n.id)&&dist(h,n)<=reach);
   if(r.operation)operate(g,f||s);
+  // Start opening a little before E is in range. Reversals, cancellations
+  // and a pause all keep the same mechanical travel rather than snapping.
+  for(const n of devices){
+    const opening=!r.used.has(n.id)&&dist(h,n)<(r.covers[n.id]?5.95:5.55);
+    r.covers[n.id]=clamp(r.covers[n.id]+ms/(opening?510:-820),0,1);
+  }
   // Rewind an interrupted load instead of teleporting it back to the hook.
   if(r.hoist<1){
     const lifting=r.operation?.node.id==='lift';
